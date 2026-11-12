@@ -1,4 +1,4 @@
-import {PROFILES,createState,tick,collect,place,drop,changeLevel,startClimb,targetStatus,profileFor,snapshot,validateReplay,habLevel,frozen} from './engine.js';
+import {PROFILES,createState,tick,collect,place,drop,changeLevel,startClimb,targetStatus,profileFor,snapshot,validateReplay,habLevel,frozen,portLabel} from './engine.js';
 import {DriverInput} from './input.js';
 import {createScene} from './scene.js';
 const $=id=>document.getElementById(id),input=new DriverInput();
@@ -121,6 +121,7 @@ function updateUI(){
   document.querySelectorAll('[data-piece]').forEach(b=>{const active=b.dataset.piece===s.selectedPiece;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||frozen(s)||p.hatchOnly&&b.dataset.piece==='cargo';});
   document.querySelectorAll('[data-level]').forEach(b=>{const active=Number(b.dataset.level)===r.level;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||frozen(s)||Number(b.dataset.level)>p.maxLevel;});
   $('level-readout').textContent=['','LOW','MID','HIGH'][r.level];$('target-hint').textContent=status.message;$('target-distance').textContent=status.distance===undefined?'':status.distance.toFixed(1)+' M';
+  $('target-name').textContent=status.highlight&&status.port?portLabel(status.port,r.held||s.selectedPiece):s.assist?.type==='station'?'Loading station · fixed intake height':r.level>1?`ROCKET L${r.level} ONLY`:'';
   const liftTarget=Number.isFinite(r.liftTarget)?r.liftTarget:r.lift,liftMoving=Math.abs(liftTarget-r.lift)>.025;
   $('lift-status').textContent=liftMoving?(liftTarget>r.lift?'Elevator raising…':'Elevator lowering…'):'Elevator at height';$('lift-height').value=r.lift.toFixed(2)+' m';
   $('lift-fill').style.width=Math.max(0,Math.min(100,(r.lift-.10)/(Math.max(1.12,.48+(p.maxLevel-1)*.71)-.10)*100))+'%';$('lift-status').closest('.lift-progress').classList.toggle('moving',liftMoving);

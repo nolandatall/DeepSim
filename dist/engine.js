@@ -1,4 +1,5 @@
 import {updateLift,updateDrive} from './handling.js';
+import {stepAlignment} from './alignment.js';
 export const FIELD={length:16.46,width:8.23};
 export const CARGO_RADIUS=.1651;
 export const PROFILES=[
@@ -12,7 +13,9 @@ export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const approach=(a,b,amount)=>a+clamp(b-a,-amount,amount);
 export const profileFor=s=>PROFILES.find(p=>p.id===s.profileId)||PROFILES[0];
-export const portAnchor=(p,kind='hatch')=>kind==='cargo'&&p.structure==='rocket'?{x:Math.sign(p.x)*2.44,z:Math.sign(p.z)*3.55-Math.sign(p.z)*.52,nx:0,nz:-Math.sign(p.z),y:.70+(p.level-1)*.71}:{x:p.x,z:p.z,nx:p.nx,nz:p.nz,y:kind==='cargo'?1.12:.48+(p.level-1)*.71};
+export const portAnchor=(p,kind='hatch')=>kind==='cargo'&&p.structure==='rocket'?{x:Math.sign(p.x)*2.44,z:Math.sign(p.z)*3.55-Math.sign(p.z)*.52,nx:0,nz:-Math.sign(p.z),y:.70+(p.level-1)*.71}:{x:p.x,z:p.z,nx:p.nx,nz:p.nz,y:kind==='cargo'?1.12:p.structure==='ship'?.48:.48+(p.level-1)*.71};
+export const validPort=p=>p.structure==='ship'?p.level===1:p.structure==='rocket'&&[1,2,3].includes(p.level);
+export const portLabel=(p,kind='hatch')=>(p.structure==='ship'?'Cargo ship':`Rocket L${p.level}`)+(kind==='hatch'?' · hatch':' · cargo');
 export function makePorts(){
   const ports=[];
   for(const alliance of ['red','blue']){
@@ -71,26 +74,31 @@ function moveRobot(s,vx,vz,dt){
 }
 function addPiece(s,p){const index=s.pieces.findIndex(p=>!p.active);if(index>=0)s.pieces[index]=p;else if(s.pieces.length<120)s.pieces.push(p);}
 function eligible(s,p,kind){
-  if(p.alliance!==s.alliance||p.level!==s.robot.level||p.cooldown>0)return false;
+  if(!validPort(p)||p.alliance!==s.alliance||p.level!==s.robot.level||p.cooldown>0)return false;
   if(kind==='hatch')return s.mode==='sandbox'||!p.hatch;
   if(kind==='cargo')return (s.mode==='sandbox'||!p.cargo)&&(p.hatch||(p.structure==='ship'&&s.phase==='sandstorm'));
   return true;
 }
 export function nearestPort(s,kind=s.robot.held||s.selectedPiece,onlyEligible=false){
-  const candidates=s.ports.filter(p=>p.alliance===s.alliance&&p.level===s.robot.level&&(!onlyEligible||eligible(s,p,kind)));
+  const candidates=s.ports.filter(p=>validPort(p)&&p.alliance===s.alliance&&p.level===s.robot.level&&(!onlyEligible||eligible(s,p,kind)));
   return candidates.map(port=>{const anchor=portAnchor(port,kind);return {port,anchor,distance:Math.hypot(s.robot.x-anchor.x,s.robot.z-anchor.z)};}).sort((a,b)=>a.distance-b.distance)[0];
 }
 export function targetStatus(s){
   if(frozen(s))return {ready:false,message:s.phase==='field-reset'?'Field reset — controls resume in a moment.':'Match complete.'};
   if(s.robot.climb)return {ready:false,message:'HAB climb in progress.'};
-  if(s.assist){if(s.assist.type==='station')return {ready:false,message:s.assist.stage==='transfer'?'Human player feeding piece…':'Aligning with loading station…'};const p=s.ports.find(p=>p.id===s.assist.portId);return {ready:false,port:p,anchor:portAnchor(p,s.robot.held||s.assist.kind),distance:Math.hypot(s.robot.x-p.x,s.robot.z-p.z),message:s.assist.stage==='transfer'?'Transferring game piece…':'Auto-aligning: drive to cancel.'};}
+  if(s.assist){if(s.assist.type==='station')return {ready:false,highlight:false,message:s.assist.stage==='transfer'?'Human player feeding piece…':'Aligning with loading station…'};const p=s.ports.find(p=>p.id===s.assist.portId);return {ready:false,highlight:!!p&&validPort(p),port:p,anchor:portAnchor(p,s.robot.held||s.assist.kind),distance:Math.hypot(s.robot.x-p.x,s.robot.z-p.z),message:s.assist.stage==='transfer'?'Transferring game piece…':'Auto-aligning: drive to cancel.'};}
+  if(!s.robot.held)return {ready:false,highlight:false,message:s.robot.level>1?`Level ${s.robot.level} scoring is on the rockets. Collect a piece with E.`:'Collect a game piece with E.'};
   const result=nearestPort(s,s.robot.held||s.selectedPiece,true)||nearestPort(s);
-  if(!s.robot.held)return {...result,ready:false,message:'Collect a game piece with E.'};
-  if(!result||!eligible(s,result.port,s.robot.held))return {...result,ready:false,message:'No eligible port at this height. Change level or place a hatch first.'};
-  if(result.distance>1.65)return {...result,ready:false,message:'Out of reach. Move closer; releasing here will drop the piece.'};
+  if(!result||!eligible(s,result.port,s.robot.held))return {...result,ready:false,highlight:false,message:'No eligible port at this height. Change level or place a hatch first.'};
+  if(result.distance>1.65)return {...result,ready:false,highlight:false,message:s.robot.level>1?`L${s.robot.level}: rocket targets only. Move closer before releasing.`:'Out of reach. Move closer; releasing here will drop the piece.'};
   const a=result.anchor,r=s.robot;
-  if((r.x-a.x)*a.nx+(r.z-a.z)*a.nz<.1)return {...result,ready:false,message:'Approach the open face of the structure.'};
-  return {...result,ready:true,message:'Press Space to align and score.'};
+  if((r.x-a.x)*a.nx+(r.z-a.z)*a.nz<.1||!clearApproach(s,a))return {...result,ready:false,highlight:false,message:'Approach the open face of the structure.'};
+  return {...result,ready:true,highlight:true,message:'Press Space to align and score.'};
+}
+function clearApproach(s,anchor){
+  const x=anchor.x+anchor.nx*.91,z=anchor.z+anchor.nz*.91;
+  for(let i=1;i<=20;i++){const t=i/20;if(blocked(s.robot.x+(x-s.robot.x)*t,s.robot.z+(z-s.robot.z)*t))return false;}
+  return true;
 }
 export function place(s){
   if(frozen(s)||s.action||s.robot.climb)return 'Robot is busy or stopped.';
@@ -152,14 +160,9 @@ function updateAssist(s,dt){
   if(s.assist.type==='station'){updateStationAssist(s,dt);return;}
   const a=s.assist,r=s.robot,p=profileFor(s),port=s.ports.find(p=>p.id===a.portId),anchor=portAnchor(port,a.kind);
   a.time+=dt;if(a.time>10){s.assist=null;announce(s,'Auto-align timed out. Approach from the port’s open face.');return;}
-  const tx=anchor.x+anchor.nx*.91,tz=anchor.z+anchor.nz*.91;
-  const dx=tx-r.x,dz=tz-r.z,dist=Math.hypot(dx,dz);
-  const desired=dist>.13?Math.atan2(dx,dz):Math.atan2(-anchor.nx,-anchor.nz);
-  const turn=p.turn*(s.turnScale||1.35),error=wrap(desired-r.heading);r.omega=clamp(error*5,-turn,turn);r.heading=wrap(r.heading+r.omega*dt);
-  let speed=dist>.13?Math.min(.9,dist*2.5)*Math.max(0,Math.cos(error)):0;
-  r.vx=Math.sin(r.heading)*speed;r.vz=Math.cos(r.heading)*speed;r.driveVelocity=speed;moveRobot(s,r.vx,r.vz,dt);
+  const aligned=stepAlignment(r,p,a,{x:anchor.x+anchor.nx*.91,z:anchor.z+anchor.nz*.91,heading:Math.atan2(-anchor.nx,-anchor.nz)},s.turnScale||1.35,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step));
   const height=anchor.y-r.y;updateLift(r,p,height,dt);
-  if(dist<.14&&Math.abs(wrap(r.heading-Math.atan2(-anchor.nx,-anchor.nz)))<.08&&Math.abs(r.lift-height)<.025){
+  if(aligned&&Math.abs(r.lift-height)<.025){
     a.stage='transfer';a.stageTime+=dt;r.vx=0;r.vz=0;r.driveVelocity=0;
     if(a.stageTime>=(a.kind==='hatch'?.62:.28)){
       if(a.kind==='hatch'){scorePiece(s,port,'hatch');r.held=null;}
@@ -175,13 +178,9 @@ function updateAssist(s,dt){
 function updateStationAssist(s,dt){
   const a=s.assist,r=s.robot,p=profileFor(s),side=s.alliance==='red'?-1:1;
   a.time+=dt;if(a.time>10){s.assist=null;announce(s,'Station alignment timed out. Approach from the open field.');return;}
-  const dx=side*7.14-r.x,dz=a.stationZ-r.z,dist=Math.hypot(dx,dz),facing=side*Math.PI/2;
-  const desired=dist>.12?Math.atan2(dx,dz):facing,error=wrap(desired-r.heading);
-  const turn=p.turn*(s.turnScale||1.35);r.omega=clamp(error*5,-turn,turn);r.heading=wrap(r.heading+r.omega*dt);
-  const speed=dist>.12?Math.min(.8,dist*2.4)*Math.max(0,Math.cos(error)):0;
-  r.vx=Math.sin(r.heading)*speed;r.vz=Math.cos(r.heading)*speed;r.driveVelocity=speed;moveRobot(s,r.vx,r.vz,dt);
+  const aligned=stepAlignment(r,p,a,{x:side*7.14,z:a.stationZ,heading:side*Math.PI/2},s.turnScale||1.35,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step));
   const height=(a.kind==='cargo'?.93:.48)-r.y;updateLift(r,p,height,dt);
-  if(dist<.13&&Math.abs(wrap(r.heading-facing))<.08&&Math.abs(r.lift-height)<.025){
+  if(aligned&&Math.abs(r.lift-height)<.025){
     a.stage='transfer';a.stageTime+=dt;r.vx=0;r.vz=0;r.driveVelocity=0;
     if(a.stageTime>=.65){r.held=a.kind;event(s,'collect',{piece:a.kind,source:'station'});announce(s,`${a.kind==='hatch'?'Hatch panel':'Cargo'} collected from human player station`);s.assist=null;}
   }else{a.stage='approach';a.stageTime=0;}

@@ -56,8 +56,10 @@ export function createScene(container,initial){
       const port=new THREE.Mesh(new THREE.CircleGeometry(.19,32),mat('#101b2c'));port.position.set(0,.48,.05);station.add(port);
       const rim=new THREE.Mesh(new THREE.TorusGeometry(.205,.019,8,48),metal);rim.position.copy(port.position);station.add(rim);
       const panel=hatch();panel.position.set(0,.48,.065);station.add(panel);const ball=cargo();ball.position.set(0,.94,-.035);station.add(ball);
+      const hatchIndicator=box(.10,.018,.018,new THREE.MeshBasicMaterial({color:'#536174'}),-.35,.48,.075,station);
+      const cargoIndicator=box(.10,.018,.018,new THREE.MeshBasicMaterial({color:'#536174'}),-.35,.94,.075,station);
       const ready=box(.65,.014,1.1,mat('#dcaa46',{emissive:'#bb7811',emissiveIntensity:.08}),side*7.63,.012,z);
-      stations.push({side,z,panel,ball,station});label('LOAD',side*7.25,z,.55,'#ffe29c');
+      stations.push({side,z,panel,ball,station,hatchIndicator,cargoIndicator});label('LOAD',side*7.25,z,.55,'#ffe29c');
     }
     // Open cargo bays and separators, with no solid roof obscuring the cargo.
     box(2.43,.14,1.42,dark,side*1.445,.17,0);box(2.43,.04,1.45,metal,side*1.445,.26,0);
@@ -85,7 +87,7 @@ export function createScene(container,initial){
     const ball=cargo(),ca=portAnchor(p,'cargo');ball.position.set(ca.x-ca.nx*.19,ca.y-(p.structure==='ship'?.22:.06),ca.z-ca.nz*.19);scene.add(ball);
     return {panel,ball};
   });
-  const target=new THREE.Mesh(new THREE.TorusGeometry(.275,.011,6,48),new THREE.MeshBasicMaterial({color:'#ffdf70',transparent:true,opacity:.8,depthTest:false}));target.renderOrder=5;scene.add(target);
+  const target=new THREE.Mesh(new THREE.TorusGeometry(.275,.011,6,48),new THREE.MeshBasicMaterial({color:'#ffdf70',transparent:true,opacity:.8,depthTest:true,depthWrite:false}));target.renderOrder=5;scene.add(target);
   ink.outlineTree(scene);
   let robot,carriage,movingMast,liftCable,heldPanel,heldCargo,transferPiece,rollers=[],wheels=[],legs=[],profileId='',allianceId='';
   function buildRobot(s){
@@ -160,18 +162,23 @@ export function createScene(container,initial){
       const v=pieceVisuals[i];v.visible=g.active;if(v.visible){v.position.set(g.x,g.y,g.z);if(g.kind==='hatch')v.rotation.set(-Math.PI/2,0,0);else{v.rotation.x=g.spin;v.rotation.z=g.spin*.31;}}
     }
     s.ports.forEach((p,i)=>{ports[i].panel.visible=p.hatch;ports[i].ball.visible=p.cargo;});
-    for(const station of stations){station.panel.visible=s.selectedPiece==='hatch';station.ball.visible=s.selectedPiece==='cargo'&&!p.hatchOnly;}
+    for(const station of stations){
+      station.panel.visible=true;station.ball.visible=true;
+      const own=station.side===(s.alliance==='red'?-1:1);
+      station.hatchIndicator.material.color.set(own&&s.selectedPiece==='hatch'?'#ffd258':'#536174');
+      station.cargoIndicator.material.color.set(own&&s.selectedPiece==='cargo'?'#ffd258':'#536174');
+    }
     transferPiece.visible=false;
     if(s.assist?.type==='station'&&s.assist.stage==='transfer'){
       const a=s.assist,t=THREE.MathUtils.clamp(a.stageTime/.65,0,1),side=s.alliance==='red'?-1:1,start=new THREE.Vector3(side*8.02,a.kind==='cargo'?.94:.48,a.stationZ),end=new THREE.Vector3(r.x+Math.sin(r.heading)*.59,r.y+r.lift,r.z+Math.cos(r.heading)*.59);
       transferPiece.visible=true;transferPiece.position.lerpVectors(start,end,t);transferPiece.rotation.set(0,r.heading,0);transferPanel.visible=a.kind==='hatch';transferCargo.visible=a.kind==='cargo';
-      const station=stations.find(st=>st.side===side&&st.z===a.stationZ);if(station){station.panel.visible=false;station.ball.visible=false;}
+      const station=stations.find(st=>st.side===side&&st.z===a.stationZ);if(station){if(a.kind==='hatch')station.panel.visible=false;else station.ball.visible=false;}
     }else if(s.action?.source==='floor'){
       const a=s.action,g=s.pieces[a.pieceIndex],t=THREE.MathUtils.clamp(a.time/a.duration,0,1);
       if(g&&g.active){pieceVisuals[a.pieceIndex].visible=false;transferPiece.visible=true;transferPiece.position.lerpVectors(new THREE.Vector3(g.x,g.y,g.z),new THREE.Vector3(r.x+Math.sin(r.heading)*.59,r.y+r.lift,r.z+Math.cos(r.heading)*.59),t);transferPiece.rotation.set(-Math.PI/2*(1-t),r.heading,0);transferPanel.visible=a.kind==='hatch';transferCargo.visible=a.kind==='cargo';}
     }
     while(flightVisuals.length<s.flights.length){const b=cargo();scene.add(b);flightVisuals.push(b);}flightVisuals.forEach((b,i)=>{b.visible=i<s.flights.length;if(b.visible){const f=s.flights[i];b.position.set(f.x,f.y,f.z);b.rotation.x+=dt*5;}});
-    const status=targetStatus(s);target.visible=!!status.port&&screen==='game';
+    const status=targetStatus(s);target.visible=!!status.highlight&&screen==='game';
     if(status.port){const a=portAnchor(status.port,r.held||s.selectedPiece);target.position.set(a.x+a.nx*.05,a.y,a.z+a.nz*.05);target.lookAt(target.position.clone().add(new THREE.Vector3(a.nx,0,a.nz)));target.material.color.set(status.ready?'#a6ffb1':'#ffe090');}
     const force=!replayView&&s.phase==='sandstorm'&&screen==='game'&&s.mode==='match';
     const effective=force?'robot':screen==='menu'||screen==='setup'||screen==='robots'?'overview':cameraMode;

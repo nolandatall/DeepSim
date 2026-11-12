@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createState,tick,collect,place,drop,changeLevel,startClimb,habLevel,newPiece,phaseAt,validateReplay,snapshot} from '../dist/engine.js';
+import {createState,tick,collect,place,drop,changeLevel,startClimb,habLevel,newPiece,phaseAt,validateReplay,snapshot,targetStatus,portAnchor,validPort,wrap} from '../dist/engine.js';
 import {DriverInput} from '../dist/input.js';
 function advance(s,input={},seconds=1){for(let i=0;i<Math.ceil(seconds*60);i++)tick(s,input,1/60);}
 test('simultaneous driver keys remain independent of piece switching',()=>{
@@ -100,4 +100,49 @@ test('reach restrictions and replay validation remain enforced',()=>{
   const s=createState('ground-swerve');changeLevel(s,3);assert.equal(s.robot.level,1);s.ports[0].x=900;
   const data={format:'deepspacesim-replay-v2',frames:[{time:0,state:snapshot(s)}]};assert.notEqual(validateReplay(data).frames[0].state.ports[0].x,900);
   data.frames[0].state.robot.x=Infinity;assert.throws(()=>validateReplay(data));
+});
+test('cargo ship hatch anchors stay at their single physical height',()=>{
+  const s=createState(),ship=s.ports.find(p=>p.structure==='ship');
+  assert.equal(portAnchor({...ship,level:2},'hatch').y,.48);
+  assert.equal(validPort({...ship,level:2}),false);
+  assert.equal(validPort({...ship,level:3}),false);
+});
+test('upper rocket targets are not highlighted over the ship or station',()=>{
+  const s=createState();s.robot.held='hatch';changeLevel(s,2);
+  for(const pose of [{x:-3.53,z:-.37},{x:-7.14,z:-2.85}]){
+    Object.assign(s.robot,pose);const target=targetStatus(s);assert.equal(target.highlight,false);assert.equal(target.ready,false);
+  }
+  Object.assign(s.robot,{x:-3.6,z:-2.67,y:0});const target=targetStatus(s);
+  assert.equal(target.highlight,true);assert.equal(target.port.structure,'rocket');assert.equal(target.port.level,2);assert.equal(target.anchor.y,1.19);
+  s.robot.held=null;assert.equal(targetStatus(s).highlight,false);
+});
+test('too-close tank scoring reverses without the old 360-degree turn',()=>{
+  const s=createState();Object.assign(s.robot,{x:-3.2,z:-.37,y:0,heading:Math.PI/2,held:'hatch'});
+  place(s);let angle=0,reversed=false;
+  for(let i=0;i<600&&s.assist;i++){const before=s.robot.heading;tick(s);angle+=Math.abs(wrap(s.robot.heading-before));reversed||=s.robot.driveVelocity<-.01;}
+  assert.equal(s.score.red,2);assert.ok(reversed);assert.ok(angle<.01);assert.equal(s.assist,null);
+});
+test('scoring from varied headings completes without a full spin',()=>{
+  for(const id of ['elevator','swerve'])for(const x of [-3.2,-3.53,-3.9])for(let i=0;i<8;i++){
+    const s=createState(id);Object.assign(s.robot,{x,z:-.37,y:0,heading:-Math.PI+i*Math.PI/4,held:'hatch'});
+    place(s);let angle=0;
+    for(let frame=0;frame<600&&s.assist;frame++){const before=s.robot.heading;tick(s);angle+=Math.abs(wrap(s.robot.heading-before));}
+    assert.equal(s.score.red,2,`${id}, x=${x}, heading=${i}`);assert.ok(angle<Math.PI*1.1,`${id} rotated ${angle} radians`);
+  }
+});
+test('station alignment can back out without spinning or using scoring height',()=>{
+  const s=createState();Object.assign(s.robot,{x:-7.55,z:-2.85,y:0,heading:-Math.PI/2,level:2,lift:1.19});
+  collect(s);let angle=0,reversed=false;
+  for(let i=0;i<600&&s.assist;i++){const before=s.robot.heading;tick(s);angle+=Math.abs(wrap(s.robot.heading-before));reversed||=s.robot.driveVelocity<-.01;}
+  assert.equal(s.robot.held,'hatch');assert.ok(reversed);assert.ok(angle<.01);assert.ok(Math.abs(s.robot.lift-.48)<.03);
+});
+test('both alliances can back into hatch and cargo poses at ships and rockets',()=>{
+  for(const alliance of ['red','blue'])for(const id of ['elevator','swerve'])for(const kind of ['hatch','cargo'])for(const structure of ['ship','rocket']){
+    const s=createState(id,alliance);if(kind==='cargo')for(const p of s.ports)p.hatch=true;
+    const p=s.ports.find(p=>p.alliance===alliance&&p.structure===structure&&p.level===1),a=portAnchor(p,kind);
+    Object.assign(s.robot,{x:a.x+a.nx*.55,z:a.z+a.nz*.55,y:0,heading:Math.atan2(-a.nx,-a.nz),held:kind});
+    assert.equal(targetStatus(s).ready,true);place(s);let angle=0;
+    for(let i=0;i<600&&(s.assist||s.flights.length);i++){const before=s.robot.heading;tick(s);angle+=Math.abs(wrap(s.robot.heading-before));}
+    assert.equal(s.score[alliance],kind==='hatch'?2:3,`${alliance}/${id}/${kind}/${structure}`);assert.ok(angle<.02);
+  }
 });

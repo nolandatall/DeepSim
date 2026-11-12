@@ -1,7 +1,7 @@
 {
   "name": "DeepSpaceSim",
-  "version": "0.3.0",
-  "stage": "Illustrated graphics and adjustable handling update",
+  "version": "0.3.1",
+  "stage": "Targeting, station visibility, and auto-alignment fixes",
   "implemented": [
     "Main menu with Singleplayer, Multiplayer availability panel, and Replays",
     "Separate five-archetype robot hangar",
@@ -31,7 +31,13 @@
     "Drive acceleration/braking with adjustable 2.4-8.64 m/s\u00b2 acceleration",
     "Handling sliders in setup and the in-session Controls panel",
     "Toon shading with thin black geometry edges and curved silhouettes",
-    "Stronger alliance red and blue shared by field structures and robot bumpers"
+    "Stronger alliance red and blue shared by field structures and robot bumpers",
+    "Scoring markers require a held piece and a reachable eligible port; markers respect scene depth",
+    "Cargo ship and loading station hatches keep fixed heights; upper target labels explicitly identify rockets",
+    "Station hatch and cargo supplies stay visible independently from selected next piece",
+    "Only the piece currently being fed temporarily leaves the station display",
+    "Tank auto-alignment chooses forward or reverse once and stops before its final facing turn",
+    "Swerve auto-alignment translates independently from chassis facing"
   ],
   "limitations": [
     "One controlled robot; no AI opponents",
@@ -43,8 +49,8 @@
     "No measured frame-rate guarantee"
   ],
   "validation": {
-    "automated": "18 engine/input tests pass, including gradual empty lift travel, acceleration/braking, independent handling settings, reset freeze during lift travel, and all prior match/scoring/intake/climb tests.",
-    "browser": "Verified new toon rendering and outlines with no browser warnings/errors. Empty elevator rises from 0.48 to 1.90 m over about 2.12 seconds in a sampled exported replay, then lowers over about 1.95 seconds. Live turn slider changed 135% to 180%; live acceleration changed 4.8 to 2.4 m/s\u00b2. Keyboard driving and turning verified after adjustments. Existing v0.2 full-match/replay validation retained in research/deepspacesim-v0.2-browser-validation.json.",
+    "automated": "24 engine/input tests pass, including 48 varied-heading scoring poses and 16 alliance/drive/piece/structure combinations. Too-close tank scoring and station intake reverse into position without rotation. Single-height ship geometry, upper-target visibility, and valid L2 rocket targets are checked.",
+    "browser": "Verified station hatch acquisition, persistent hatch and cargo supply after K changes the selected type, no L2 target ring at the station, explicit ROCKET L2 ONLY guidance, and fixed-height station intake while changing selected next piece. No browser warnings/errors observed. v0.3 handling/graphics validation and v0.2 match validation retained in research/.",
     "performance": "Not benchmarked."
   }
 }
