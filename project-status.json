@@ -1,0 +1,13 @@
+{
+  "name": "DeepSpaceSim",
+  "version": "0.1.0",
+  "stage": "First playable solo practice prototype",
+  "implemented": ["Procedural 3D field with 2019 field envelope", "Three provisional anonymous archetypes", "Tank and swerve movement", "WASD and J/K controls", "Adjustable travel speed", "Red or blue alliance solo practice", "Station hatch/cargo acquisition", "Floor cargo acquisition", "Hatch and cargo placement with range, orientation, height, and retention checks", "Game-piece practice scoring", "150-second timed drill with 15-second robot-camera Sandstorm", "Overview, follow, and robot cameras", "Replay recording, seeking, playback, export, and import"],
+  "limitations": ["Structures and contact geometry simplified", "Acquisition and mechanism motion simplified", "No drivetrain or cycle-time calibration", "No HAB climbing or points", "No penalties or ranking points", "No autonomous planning or execution", "No blind-manual Sandstorm choice yet", "No bots or multiplayer", "No private alliance rehearsal worlds yet", "No measured frame-rate guarantee"],
+  "validation": {
+    "automated": "Seven simulation tests passed: drive differences, collisions, one-piece limit, placement constraints, retention, reach and timer, replay validation.",
+    "browser": "Verified 3D rendering, desktop and narrow layouts, swerve driving, loading-station hatch acquisition, alignment feedback, successful +2 hatch placement, replay download, replay seeking/playback, and timed Sandstorm camera restrictions.",
+    "browser_replay_import": "Not exercised through the file chooser; import validation covered by simulation test.",
+    "performance": "Not benchmarked."
+  }
+}

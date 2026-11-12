@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101c27">
+  <meta name="description" content="Explore the 2019 Deep Space field in a playable 3D strategy-training prototype.">
+  <title>DeepSpaceSim · Practice Lab</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="DeepSpaceSim home"><span class="brand-icon">D<span>↗</span></span><span>DEEP<span class="brand-light">SPACE</span>SIM<small>STRATEGY PRACTICE LAB / 2019</small></span></a>
+    <div class="build-status"><span class="status-dot"></span>FIRST PLAYABLE <span class="version">v0.1</span></div>
+    <button id="about-button" class="quiet">What’s included <span>↗</span></button>
+  </header>
+  <main class="app-layout">
+    <aside class="workshop">
+      <div class="section-heading"><span class="eyebrow">01 / CONFIGURE</span><span class="mini-dot">●</span></div>
+      <h1>Your robot.<br>Your approach.</h1>
+      <p class="subtle intro">Pick a mechanism, find a route,<br>and put your strategy on the field.</p>
+      <div class="label-row"><h2>Robot archetype</h2><span>03 AVAILABLE</span></div>
+      <div id="profile-list" class="profile-list"></div>
+      <p id="profile-description" class="profile-description"></p>
+      <div class="label-row"><label for="speed">Drive speed</label><output id="speed-value">100%</output></div>
+      <input id="speed" aria-label="Drive speed" type="range" min="70" max="120" value="100" step="5">
+      <div class="range-labels"><span>CONTROLLED</span><span>QUICK</span></div>
+      <div class="label-row alliance-label"><h2>Alliance</h2><span>SOLO PRACTICE</span></div>
+      <div class="segmented" id="alliance-options"><button data-alliance="red" class="active red" aria-pressed="true"><i></i> Red</button><button data-alliance="blue" class="blue" aria-pressed="false"><i></i> Blue</button></div>
+      <div class="workshop-note"><span>↗</span><p>Mechanism families informed by 2019 footage. Speeds and handling are provisional.</p></div>
+      <div class="bottom-wordmark">BUILD A PLAN. TEST THE ASSUMPTION.</div>
+    </aside>
+    <section class="field-panel" aria-label="3D practice field">
+      <div class="field-toolbar"><div class="field-title"><span class="eyebrow">02 / EXPLORE</span><h2>Destination: Deep Space</h2></div><button id="reset" class="quiet">↺ <span>Reset field</span></button></div>
+      <div class="field-stage" id="field-stage">
+        <div id="viewport" tabindex="0" role="application" aria-label="3D field. W and S drive; J and K rotate; E collects; Space places."></div>
+        <div class="field-top-overlay"><span class="field-live"><span class="status-dot"></span><span id="mode-label">FREE PRACTICE</span></span><div class="scoreboard"><span class="red-dot"></span><strong id="red-score">0</strong><span class="score-divider"></span><strong id="blue-score">0</strong><span class="blue-dot"></span></div><span id="timer" class="timer">∞</span></div>
+        <div id="sandstorm-banner" class="sandstorm-banner" hidden><span>SANDSTORM</span><strong>Robot camera only</strong></div>
+        <div class="field-legend"><span><i class="legend-robot"></i>Your robot</span><span><i class="legend-target"></i>Nearest port</span></div>
+        <div class="camera-controls"><button data-camera="overview" class="active" aria-pressed="true">Overview</button><button data-camera="follow" aria-pressed="false">Follow</button><button data-camera="robot" aria-pressed="false">Robot cam</button></div>
+        <div id="renderer-error" class="renderer-error" hidden><h2>3D graphics could not start</h2><p>Try opening this page in a current Safari or Chrome browser with hardware acceleration enabled.</p></div>
+      </div>
+      <div class="field-bottom"><span><i></i>16.46 × 8.23 m field envelope</span><span>Drag to orbit · Scroll to zoom</span><span id="drive-label">TANK DRIVE</span></div>
+      <div class="session-bar"><div><span class="eyebrow">PRACTICE WITH A PURPOSE</span><p id="session-description">Find your loading station. Collect a hatch. Secure an empty port.</p></div><button id="start-timed" class="primary">Start timed drill <span>→</span></button></div>
+      <div class="replay-strip"><div class="replay-heading"><span class="eyebrow">SESSION REPLAY</span><span id="replay-status">Recording your practice</span></div><div class="replay-actions"><button id="watch-replay" class="quiet">▶ Review run</button><button id="export-replay" class="quiet">↓ Save replay</button><button id="import-button" class="quiet">↑ Open replay</button><input id="replay-file" type="file" accept=".json,application/json" hidden></div></div>
+      <div id="replay-player" class="replay-player" hidden><button id="replay-play" class="quiet" aria-label="Play replay">▶</button><input id="replay-slider" type="range" aria-label="Replay position" min="0" max="1" step="1" value="0"><output id="replay-time">0:00</output><button id="exit-replay" class="quiet">Return to field</button></div>
+    </section>
+    <aside class="driver-panel">
+      <span class="eyebrow">03 / DRIVE</span><h2>Driver station</h2>
+      <div class="piece-card"><span class="eyebrow">INTAKE</span><div class="piece-status"><span id="held-icon" class="piece-icon">○</span><div><strong id="held-label">Empty intake</strong><small id="held-detail">Ready to collect a game piece</small></div></div><div class="segmented" id="piece-options"><button data-piece="hatch" class="active" aria-pressed="true">◉ Hatch</button><button data-piece="cargo" aria-pressed="false">● Cargo</button></div><button id="collect-button" class="secondary"><span>Collect piece</span><kbd>E</kbd></button></div>
+      <div class="label-row height-heading"><h3>Placement height</h3><span id="level-readout">LEVEL 1</span></div><div class="level-buttons" id="level-options"><button data-level="1" class="active" aria-pressed="true">1 <small>LOW</small></button><button data-level="2" aria-pressed="false">2 <small>MID</small></button><button data-level="3" aria-pressed="false">3 <small>HIGH</small></button></div>
+      <div id="target-card" class="target-card"><div class="label-row"><span class="eyebrow">PLACEMENT CHECK</span><span id="target-distance">—</span></div><p id="target-hint">Collect a hatch or cargo first.</p><button id="place-button" class="secondary"><span>Place game piece</span><kbd>SPACE</kbd></button></div>
+      <div class="controls-heading"><h3>Keyboard controls</h3><button id="controls-focus" class="quiet">Focus field ↗</button></div>
+      <dl class="key-list"><div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>Forward / reverse</dd></div><div><dt><kbd>J</kbd><kbd>K</kbd></dt><dd>Rotate left / right</dd></div><div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd id="strafe-label">Strafe: swerve only</dd></div><div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Placement height</dd></div><div><dt><kbd>Q</kbd><kbd>X</kbd></dt><dd>Piece type / drop</dd></div><div><dt><kbd>C</kbd></dt><dd>Change camera</dd></div></dl>
+      <div class="practice-stats"><div><strong id="hatch-count">0</strong><span>HATCHES</span></div><div><strong id="cargo-count">0</strong><span>CARGO</span></div><div><strong id="points-count">0</strong><span>POINTS</span></div></div>
+      <p class="prototype-note">Practice prototype · Simplified structures and contact physics. HAB climbs, penalties, autonomous plans, bots, and multiplayer are still to come.</p>
+    </aside>
+  </main>
+  <div id="toast" role="status" aria-live="polite" class="toast" hidden></div>
+  <dialog id="about-dialog"><button id="close-about" class="close-dialog" aria-label="Close">×</button><span class="eyebrow">DEEPSPACESIM / FIRST PLAYABLE</span><h2>A place to test<br>your first ideas.</h2><p>This version is a solo mechanism and driving lab for the 2019 game. Practice with three anonymous robot archetypes, switch alliances, collect game pieces, place hatches and cargo, and save or review your run.</p><p>The timed drill runs for 150 seconds, including a 15-second Sandstorm with robot-camera vision. Scores count only game pieces placed during your run: hatch +2, cargo +3. Six ship bays per alliance begin with practice hatches.</p><p>Field structures, acquisition, lift motion, and contact physics are simplified. This is not a complete 2019 match implementation. No HAB points, penalties, ranking points, or robot-performance calibration are claimed.</p><p>Everything runs in your browser. Replays download to your device; there are no accounts, opponents, or multiplayer connections in this version.</p><button id="about-done" class="primary">Back to practice →</button></dialog>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
