@@ -133,7 +133,7 @@ export function startClimb(s){
   const heading=side*Math.PI/2;
   if(Math.abs(wrap(r.heading-heading))>.55)return 'Face your alliance wall before climbing.';
   r.climb={time:0,duration:6.2,fromX:r.x,fromY:r.y,targetX:side*7.48,targetY:target===3?.56:.23,target,stage:'lift'};
-  r.vx=0;r.vz=0;event(s,'climb-start',{level:target});return `Level ${target} climb: lift, traverse, retract.`;
+  r.vx=0;r.vz=0;r.driveVelocity=0;r.omega=0;event(s,'climb-start',{level:target});return `Level ${target} climb: lift, traverse, retract.`;
 }
 export function habLevel(s){
   const r=s.robot,side=s.alliance==='red'?-1:1;

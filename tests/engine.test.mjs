@@ -92,8 +92,8 @@ test('robot bumpers push cargo and momentum decays on the carpet',()=>{
   const speed=Math.abs(g.vx);advance(s,{},1);assert.ok(Math.abs(g.vx)<speed);
 });
 test('higher HAB decks require the supported climb sequence',()=>{
-  const s=createState();Object.assign(s.robot,{x:-6.4,z:0,y:.08,heading:-Math.PI/2});s.climbTarget=3;
-  startClimb(s);assert.ok(s.robot.climb);advance(s,{},2);assert.equal(s.robot.climb.stage,'traverse');assert.equal(habLevel(s),0);advance(s,{},5);assert.equal(habLevel(s),3);
+  const s=createState();Object.assign(s.robot,{x:-6.4,z:0,y:.08,heading:-Math.PI/2,driveVelocity:1.5,vx:-1.5,omega:.5});s.climbTarget=3;
+  startClimb(s);assert.ok(s.robot.climb);assert.equal(s.robot.driveVelocity,0);assert.equal(s.robot.omega,0);advance(s,{},2);assert.equal(s.robot.climb.stage,'traverse');assert.equal(habLevel(s),0);advance(s,{},5);assert.equal(habLevel(s),3);assert.equal(s.robot.x,-7.48);
   s.mode='match';s.elapsed=152.99;tick(s);assert.equal(s.breakdown.hab,12);assert.equal(s.mode,'finished');
 });
 test('reach restrictions and replay validation remain enforced',()=>{
