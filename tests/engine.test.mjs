@@ -1,0 +1,78 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createState,tick,collect,place,drop,changeLevel,startClimb,habLevel,newPiece,phaseAt,validateReplay,snapshot} from '../dist/engine.js';
+import {DriverInput} from '../dist/input.js';
+function advance(s,input={},seconds=1){for(let i=0;i<Math.ceil(seconds*60);i++)tick(s,input,1/60);}
+test('simultaneous driver keys remain independent of piece switching',()=>{
+  const i=new DriverInput();i.down('KeyW');i.down('KeyA');i.down('KeyJ');i.down('KeyK');let v=i.sample();
+  assert.ok(Math.abs(v.forward-Math.SQRT1_2)<1e-9);assert.ok(Math.abs(v.strafe-Math.SQRT1_2)<1e-9);assert.equal(v.turn,1);
+  i.up('KeyW');v=i.sample();assert.equal(v.forward,0);assert.equal(v.strafe,1);assert.equal(v.turn,1);
+  i.down('KeyL');assert.equal(i.sample().turn,0);i.clear();assert.deepEqual(i.sample(),{forward:0,strafe:0,turn:0});
+});
+test('swerve translation stays field oriented during diagonal rotation',()=>{
+  const a=createState('swerve'),b=createState('swerve');for(const s of [a,b])Object.assign(s.robot,{x:-4.6,z:1.3,y:0});
+  advance(a,{forward:1,strafe:1,turn:1},.3);advance(b,{forward:1,strafe:1},.3);
+  assert.ok(Math.abs(a.robot.x-b.robot.x)<1e-9);assert.ok(Math.abs(a.robot.z-b.robot.z)<1e-9);
+  assert.ok(Math.hypot(a.robot.vx,a.robot.vz)<=3.7);assert.notEqual(a.robot.heading,b.robot.heading);
+});
+test('tank ignores strafe and physical barriers stop travel',()=>{
+  const s=createState();Object.assign(s.robot,{x:-4,z:0,y:0,heading:Math.PI/2});advance(s,{strafe:1});assert.equal(s.robot.x,-4);
+  advance(s,{forward:1},4);assert.ok(s.robot.x<=-3.10);s.robot.heading=-Math.PI/2;advance(s,{forward:1},5);assert.ok(s.robot.x>=-7.81);
+});
+test('match has Sandstorm, frozen three-second reset, teleop, endgame, and finish',()=>{
+  const s=createState('elevator','red',1,'match');s.elapsed=14.99;tick(s,{forward:1},1/60);assert.equal(s.phase,'field-reset');
+  const x=s.robot.x,z=s.robot.z;advance(s,{forward:1,turn:1},2.5);assert.equal(s.robot.x,x);assert.equal(s.robot.z,z);assert.equal(s.robot.vx,0);assert.equal(s.matchTime,15);
+  s.elapsed=18.1;tick(s);assert.equal(s.phase,'teleop');s.elapsed=123.1;tick(s);assert.equal(s.phase,'endgame');s.elapsed=152.99;tick(s);assert.equal(s.mode,'finished');assert.equal(s.matchTime,150);
+  const score=s.score.red;advance(s,{},2);assert.equal(s.score.red,score);
+});
+test('sandbox has no timer and permits repeat scoring at the same bay',()=>{
+  const s=createState(),p=s.ports.find(p=>p.id==='red-ship-front--0.37');
+  Object.assign(s.robot,{x:p.x-.91,z:p.z,y:0,heading:Math.PI/2,held:'hatch',lift:.48});
+  place(s);assert.equal(s.score.red,0);advance(s,{},2);assert.equal(s.score.red,2);assert.equal(p.hatch,true);
+  s.robot.held='hatch';place(s);advance(s,{},2);assert.equal(s.score.red,4);
+  s.elapsed=1000;tick(s);assert.equal(s.mode,'sandbox');assert.equal(phaseAt(s),'sandbox');
+});
+test('cargo travels before being retained and scoring is not immediate',()=>{
+  const s=createState(),p=s.ports.find(p=>p.id==='red-ship-front--0.37');p.hatch=true;
+  Object.assign(s.robot,{x:p.x-.91,z:p.z,y:0,heading:Math.PI/2,held:'cargo',lift:1.12});
+  place(s);advance(s,{},.32);assert.equal(s.score.red,0);assert.ok(s.flights.length>0);advance(s,{},1);assert.equal(s.score.red,3);assert.equal(p.cargo,true);
+});
+test('uncovered ship cargo spills after Sandstorm and the score reconciles',()=>{
+  const s=createState('elevator','red',1,'match'),p=s.ports.find(p=>p.id==='red-ship-front--0.37');
+  p.cargo=true;s.score.red+=3;s.breakdown.pieces=3;s.scored.cargo=1;s.elapsed=14.99;tick(s);
+  assert.equal(p.cargo,false);assert.equal(s.score.red,12);assert.equal(s.breakdown.pieces,0);assert.equal(s.scored.cargo,0);assert.equal(s.events.at(-1).type,'cargo-spill');
+});
+test('tank assist can complete an angled approach without strafing',()=>{
+  const s=createState();Object.assign(s.robot,{x:-3.85,z:-1.12,y:0,heading:Math.PI/2,held:'hatch'});
+  place(s);advance(s,{},8);assert.equal(s.score.red,2);assert.equal(s.robot.held,null);assert.equal(s.assist,null);
+});
+test('out-of-reach release misses, leaves a physical piece, and gives no score',()=>{
+  const s=createState();s.robot.held='hatch';const before=s.pieces.filter(p=>p.active).length;place(s);
+  assert.equal(s.robot.held,null);assert.equal(s.score.red,0);assert.equal(s.pieces.filter(p=>p.active).length,before+1);assert.equal(s.pieces.at(-1).kind,'hatch');
+});
+test('station assist aligns and animates either piece before acquisition',()=>{
+  for(const kind of ['hatch','cargo']){const s=createState();Object.assign(s.robot,{x:-7.14,z:-2.85,y:0,heading:-Math.PI/2});s.selectedPiece=kind;
+    collect(s);assert.equal(s.robot.held,null);assert.equal(s.assist.type,'station');advance(s,{},3);assert.equal(s.robot.held,kind);assert.equal(s.assist,null);
+  }
+});
+test('only ground-intake archetypes can collect flat panels',()=>{
+  for(const id of ['elevator','ground-tank','ground-swerve']){
+    const s=createState(id);Object.assign(s.robot,{x:4,z:1,y:0,heading:0});s.pieces=[newPiece('hatch',4,1.65)];collect(s);advance(s,{},1);
+    assert.equal(s.robot.held,id==='elevator'?null:'hatch');
+  }
+});
+test('robot bumpers push cargo and momentum decays on the carpet',()=>{
+  const s=createState();Object.assign(s.robot,{x:4,z:0,y:0,heading:Math.PI/2});s.pieces=[newPiece('cargo',4.72,0)];
+  advance(s,{forward:1},.45);const g=s.pieces[0];assert.ok(g.x>4.9);assert.ok(g.vx>0);s.robot.x=-4;
+  const speed=Math.abs(g.vx);advance(s,{},1);assert.ok(Math.abs(g.vx)<speed);
+});
+test('higher HAB decks require the supported climb sequence',()=>{
+  const s=createState();Object.assign(s.robot,{x:-6.4,z:0,y:.08,heading:-Math.PI/2});s.climbTarget=3;
+  startClimb(s);assert.ok(s.robot.climb);advance(s,{},2);assert.equal(s.robot.climb.stage,'traverse');assert.equal(habLevel(s),0);advance(s,{},5);assert.equal(habLevel(s),3);
+  s.mode='match';s.elapsed=152.99;tick(s);assert.equal(s.breakdown.hab,12);assert.equal(s.mode,'finished');
+});
+test('reach restrictions and replay validation remain enforced',()=>{
+  const s=createState('ground-swerve');changeLevel(s,3);assert.equal(s.robot.level,1);s.ports[0].x=900;
+  const data={format:'deepspacesim-replay-v2',frames:[{time:0,state:snapshot(s)}]};assert.notEqual(validateReplay(data).frames[0].state.ports[0].x,900);
+  data.frames[0].state.robot.x=Infinity;assert.throws(()=>validateReplay(data));
+});

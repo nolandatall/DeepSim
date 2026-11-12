@@ -1,13 +1,42 @@
 {
   "name": "DeepSpaceSim",
-  "version": "0.1.0",
-  "stage": "First playable solo practice prototype",
-  "implemented": ["Procedural 3D field with 2019 field envelope", "Three provisional anonymous archetypes", "Tank and swerve movement", "WASD and J/K controls", "Adjustable travel speed", "Red or blue alliance solo practice", "Station hatch/cargo acquisition", "Floor cargo acquisition", "Hatch and cargo placement with range, orientation, height, and retention checks", "Game-piece practice scoring", "150-second timed drill with 15-second robot-camera Sandstorm", "Overview, follow, and robot cameras", "Replay recording, seeking, playback, export, and import"],
-  "limitations": ["Structures and contact geometry simplified", "Acquisition and mechanism motion simplified", "No drivetrain or cycle-time calibration", "No HAB climbing or points", "No penalties or ranking points", "No autonomous planning or execution", "No blind-manual Sandstorm choice yet", "No bots or multiplayer", "No private alliance rehearsal worlds yet", "No measured frame-rate guarantee"],
+  "version": "0.2.0",
+  "stage": "Singleplayer match and sandbox build",
+  "implemented": [
+    "Main menu with Singleplayer, Multiplayer availability panel, and Replays",
+    "Separate five-archetype robot hangar",
+    "Separate match/sandbox setup",
+    "150-second match clock with Sandstorm and final 30-second endgame",
+    "Requested 3-second robot freeze between Sandstorm and teleoperated play; clock paused",
+    "Sandstorm robot-camera or blind manual driving",
+    "Follow camera after Sandstorm; wider follow/robot FOV; whole-field overview fitting around HUD",
+    "Field-oriented swerve, normalized diagonals, independent simultaneous key states",
+    "J/L rotation, K piece selection, Q drop, Tab camera",
+    "Persistent held/selected piece and controls HUD",
+    "Two new floor-hatch/cargo intake archetypes",
+    "Loading-station opening with selected-piece preview, auto-alignment, and feed animation",
+    "Animated scoring alignment, lift motion, hatch transfer, and cargo flight",
+    "Deterministic misses for out-of-range releases and interrupted transfers",
+    "Physical loose cargo with bumper pushing, wall/structure collisions, ball collisions, bounce, roll, and damping",
+    "Flat 19-inch hatch model with 6-inch hole and outer white loop tape",
+    "Textured 13-inch rubber cargo model",
+    "Sandbox unlimited station supply and repeat scoring",
+    "Supported lift/traverse/retract HAB climb and final HAB points",
+    "Sandstorm HAB exit points and uncovered ship-cargo release",
+    "Replay recording, playback, seeking, save/open with v1 import compatibility"
+  ],
+  "limitations": [
+    "One controlled robot; no AI opponents",
+    "Online multiplayer is explicitly unavailable in this version",
+    "No autonomous route editor/execution yet",
+    "No penalties, ranking points, or full referee adjudication",
+    "Contact, support, and mechanism physics remain simplified and uncalibrated",
+    "HAB support and climb behavior use an explicit simplified state machine",
+    "No measured frame-rate guarantee"
+  ],
   "validation": {
-    "automated": "Seven simulation tests passed: drive differences, collisions, one-piece limit, placement constraints, retention, reach and timer, replay validation.",
-    "browser": "Verified 3D rendering, desktop and narrow layouts, swerve driving, loading-station hatch acquisition, alignment feedback, successful +2 hatch placement, replay download, replay seeking/playback, and timed Sandstorm camera restrictions.",
-    "browser_replay_import": "Not exercised through the file chooser; import validation covered by simulation test.",
+    "automated": "14 meaningful engine/input tests cover multi-key input, diagonal swerve while rotating, tank behavior, collisions, phase clock/freeze, repeat sandbox scoring, cargo flight, Sandstorm spill reconciliation, angled tank alignment, missed releases, station acquisition, ground-hatch capabilities, cargo pushing, climbing/final scoring, and replay validation.",
+    "browser": "Verified the main menu, separate five-robot hangar, sandbox setup, simultaneous swerve movement/rotation, K piece selection, station cargo alignment/feed, out-of-range miss, Tab camera, and ground-hatch retrieval. Played a full 153-second session (150-second match clock plus 3-second reset), scored an assisted hatch, completed a level-three HAB climb, verified final 26 points, exported the replay, and sought to its final state. Recorded replay contains every match phase and 14 frozen reset frames with unchanged robot pose. Follow camera after Sandstorm verified. Browser replay import succeeded through the file chooser; narrow hangar layout has no horizontal overflow at 390px. No browser warnings/errors observed.",
     "performance": "Not benchmarked."
   }
 }
