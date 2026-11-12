@@ -1,18 +1,19 @@
 import * as THREE from './vendor/three.module.js';
 import {FIELD,CARGO_RADIUS,profileFor,portAnchor,targetStatus} from './engine.js';
+import {createIllustratedMaterials} from './ink.js';
 
 export function createScene(container,initial){
   const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
-  renderer.setClearColor('#111b35');renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.17;container.appendChild(renderer.domElement);
+  renderer.setClearColor('#111b35');renderer.toneMapping=THREE.NoToneMapping;container.appendChild(renderer.domElement);
   const scene=new THREE.Scene();scene.fog=new THREE.Fog('#111b35',35,70);
   const camera=new THREE.PerspectiveCamera(52,1,.035,100);
-  scene.add(new THREE.HemisphereLight('#e4efff','#3f4354',2.6));
-  const sun=new THREE.DirectionalLight('#fff2df',3.5);sun.position.set(-3,13,8);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);
+  scene.add(new THREE.HemisphereLight('#ffffff','#58647d',1.45));
+  const sun=new THREE.DirectionalLight('#ffffff',2.1);sun.position.set(-3,13,8);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);
   Object.assign(sun.shadow.camera,{left:-12,right:12,top:10,bottom:-10,near:.5,far:35});sun.shadow.normalBias=.035;scene.add(sun);
-  const fill=new THREE.DirectionalLight('#7ca8ff',1.3);fill.position.set(8,8,-5);scene.add(fill);
-  const mat=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.7,metalness:.1,...opts});
-  const metal=mat('#b2bac5',{metalness:.65,roughness:.43}),dark=mat('#25303f'),cream=mat('#dce1e5'),red=mat('#f72d47'),blue=mat('#2668fa'),white=mat('#faf8e7');
+  const fill=new THREE.DirectionalLight('#ffffff',.45);fill.position.set(8,8,-5);scene.add(fill);
+  const ink=createIllustratedMaterials(),mat=ink.material;
+  const metal=mat('#aab3c3'),dark=mat('#202835'),cream=mat('#dce1e5'),red=mat('#ed1c24'),blue=mat('#0057dc'),white=mat('#faf8e7');
   function box(w,h,d,material,x=0,y=0,z=0,parent=scene){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
   function cylinder(rt,rb,h,material,x,y,z,parent=scene,sides=24){const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,sides),material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
   function label(text,x,z,size=1.6,color='#e4e7ee'){const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.font='600 40px sans-serif';ctx.textAlign='center';ctx.fillText(text,256,77);const m=new THREE.Mesh(new THREE.PlaneGeometry(size,size/4),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set(x,.015,z);scene.add(m);return m;}
@@ -28,8 +29,8 @@ export function createScene(container,initial){
   const panelGeometry=new THREE.ExtrudeGeometry(panelShape,{depth:.00476,bevelEnabled:false,curveSegments:48});
   const panelMat=mat('#eadfa9',{transparent:true,opacity:.73,roughness:.3,metalness:0,side:THREE.DoubleSide});
   const tapeGeometry=new THREE.RingGeometry(.2159,.2413,64);
-  function hatch(){const g=new THREE.Group();const panel=new THREE.Mesh(panelGeometry,panelMat);panel.castShadow=true;g.add(panel);for(const z of [-.001,.0058]){const tape=new THREE.Mesh(tapeGeometry,white);tape.material.side=THREE.DoubleSide;tape.position.z=z;g.add(tape);}const inner=new THREE.Mesh(new THREE.TorusGeometry(.0762,.0025,6,48),white);inner.position.z=.002;g.add(inner);return g;}
-  function cargo(){const o=new THREE.Mesh(ballGeometry,cargoMat);o.castShadow=true;o.receiveShadow=true;return o;}
+  function hatch(){const g=new THREE.Group();const panel=new THREE.Mesh(panelGeometry,panelMat);panel.castShadow=true;g.add(panel);for(const z of [-.001,.0058]){const tape=new THREE.Mesh(tapeGeometry,white);tape.material.side=THREE.DoubleSide;tape.position.z=z;g.add(tape);}const inner=new THREE.Mesh(new THREE.TorusGeometry(.0762,.0025,6,48),white);inner.position.z=.002;g.add(inner);ink.outlineTree(g);return g;}
+  function cargo(){const o=new THREE.Mesh(ballGeometry,cargoMat);o.castShadow=true;o.receiveShadow=true;ink.outline(o);return o;}
   box(80,.08,80,mat('#121e37'),0,-.25,0);box(FIELD.length,.12,FIELD.width,mat('#606978'),0,-.06,0);
   const lines=[];for(let x=-8;x<=8;x+=.5)lines.push(new THREE.Vector3(x,.004,-4.115),new THREE.Vector3(x,.004,4.115));for(let z=-4;z<=4;z+=.5)lines.push(new THREE.Vector3(-8.23,.004,z),new THREE.Vector3(8.23,.004,z));scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines),new THREE.LineBasicMaterial({color:'#9199a9',transparent:true,opacity:.12})));
   for(const z of [-4.115,4.115]){box(16.6,.09,.09,metal,0,.07,z);box(16.6,.045,.04,metal,0,.54,z);box(16.5,.44,.018,mat('#d0dded',{transparent:true,opacity:.16,metalness:.3}),0,.30,z);for(let x=-8;x<=8;x+=2)box(.035,.54,.035,metal,x,.28,z);}
@@ -85,9 +86,10 @@ export function createScene(container,initial){
     return {panel,ball};
   });
   const target=new THREE.Mesh(new THREE.TorusGeometry(.275,.011,6,48),new THREE.MeshBasicMaterial({color:'#ffdf70',transparent:true,opacity:.8,depthTest:false}));target.renderOrder=5;scene.add(target);
-  let robot,carriage,heldPanel,heldCargo,transferPiece,rollers=[],wheels=[],legs=[],profileId='',allianceId='';
+  ink.outlineTree(scene);
+  let robot,carriage,movingMast,liftCable,heldPanel,heldCargo,transferPiece,rollers=[],wheels=[],legs=[],profileId='',allianceId='';
   function buildRobot(s){
-    if(robot){scene.remove(robot);robot.traverse(o=>{if(o.isMesh&&o.geometry!==panelGeometry&&o.geometry!==ballGeometry&&o.geometry!==tapeGeometry)o.geometry.dispose();});}
+    if(robot){scene.remove(robot);robot.traverse(o=>{if(o.isMesh&&!o.userData.ink&&o.geometry!==panelGeometry&&o.geometry!==ballGeometry&&o.geometry!==tapeGeometry)o.geometry.dispose();});}
     const p=profileFor(s);robot=new THREE.Group();scene.add(robot);wheels=[];legs=[];rollers=[];
     const bumper=s.alliance==='red'?red:blue;
     box(.79,.16,.90,bumper,0,.23,0,robot);box(.67,.11,.77,dark,0,.35,0,robot);box(.64,.022,.73,metal,0,.42,0,robot);
@@ -96,8 +98,12 @@ export function createScene(container,initial){
     for(const x of [-.39,.39])for(const z of p.drive==='tank'?[-.29,0,.29]:[-.29,.29]){
       const module=new THREE.Group();module.position.set(x,.14,z);robot.add(module);const wheel=new THREE.Mesh(wheelGeo,dark);module.add(wheel);box(.04,.09,.19,metal,0,.13,0,module);wheels.push({module,wheel,x,z});
     }
-    const mastHeight=p.maxLevel>1?1.58:.49;
+    const mastHeight=p.maxLevel>1?1.05:.90;
     for(const x of [-.23,.23])box(.035,mastHeight,.035,metal,x,.42+mastHeight/2,.16,robot);box(.5,.035,.04,metal,0,.42+mastHeight,.16,robot);
+    movingMast=new THREE.Group();robot.add(movingMast);
+    const movingHeight=p.maxLevel>1?.95:.67;
+    for(const x of [-.18,.18])box(.028,movingHeight,.028,metal,x,.42+movingHeight/2,.205,movingMast);box(.39,.028,.035,dark,0,.42+movingHeight,.205,movingMast);
+    liftCable=cylinder(.008,.008,1,dark,0,.5,.21,robot,8);
     carriage=new THREE.Group();robot.add(carriage);box(.54,.05,.24,mat(p.color),0,0,.29,carriage);
     for(const x of [-.28,.28])box(.035,.08,.34,metal,x,-.025,.36,carriage);
     const roller=cylinder(.052,.052,.52,mat('#252c37'),0,-.035,.49,carriage,16);roller.rotation.z=Math.PI/2;rollers.push(roller);
@@ -109,7 +115,7 @@ export function createScene(container,initial){
     }
     const ring=new THREE.Mesh(new THREE.RingGeometry(.58,.598,64),new THREE.MeshBasicMaterial({color:'#ffdb75',side:THREE.DoubleSide,transparent:true,opacity:.85}));ring.rotation.x=-Math.PI/2;ring.position.y=-s.robot.y+.014;robot.add(ring);robot.userData.ring=ring;
     const arrow=new THREE.Mesh(new THREE.ConeGeometry(.085,.23,3),new THREE.MeshBasicMaterial({color:'#ffe09b'}));arrow.rotation.x=Math.PI/2;arrow.position.set(0,.025,.72);robot.add(arrow);
-    profileId=s.profileId;allianceId=s.alliance;
+    ink.outlineTree(robot);profileId=s.profileId;allianceId=s.alliance;
   }
   let pieceVisuals=[],flightVisuals=[];
   transferPiece=new THREE.Group();const transferPanel=hatch(),transferCargo=cargo();transferPiece.add(transferPanel,transferCargo);scene.add(transferPiece);
@@ -119,7 +125,7 @@ export function createScene(container,initial){
   container.addEventListener('pointermove',e=>{if(drag){orbitYaw-=(e.clientX-drag.x)*.005;orbitElevation=THREE.MathUtils.clamp(orbitElevation+(e.clientY-drag.y)*.005,.48,1.46);drag={x:e.clientX,y:e.clientY};}});
   for(const event of ['pointerup','pointercancel'])container.addEventListener(event,()=>drag=null);
   container.addEventListener('wheel',e=>{if(currentCamera==='overview'&&currentScreen==='game'){e.preventDefault();zoom=THREE.MathUtils.clamp(zoom+e.deltaY*.0006,.62,1.5);}},{passive:false});
-  const resize=new ResizeObserver(()=>{renderer.setSize(container.clientWidth,container.clientHeight,false);camera.aspect=container.clientWidth/container.clientHeight;camera.updateProjectionMatrix();});resize.observe(container);
+  const resize=new ResizeObserver(()=>{renderer.setSize(container.clientWidth,container.clientHeight,false);ink.resize(container.clientWidth,container.clientHeight);camera.aspect=container.clientWidth/container.clientHeight;camera.updateProjectionMatrix();});resize.observe(container);
   const fitPoints=[];for(const x of [-8.45,8.45])for(const z of [-4.4,4.4])fitPoints.push(new THREE.Vector3(x,.1,z));for(const x of [-2.44,2.44])for(const z of [-3.55,3.55])fitPoints.push(new THREE.Vector3(x,3.17,z));
   function overviewPosition(screen){
     const reserve=screen==='game'&&container.clientWidth>=700&&!document.body.classList.contains('replaying')?Math.min(250,container.clientWidth*.25)/container.clientWidth:0;
@@ -133,6 +139,9 @@ export function createScene(container,initial){
     if(profileId!==s.profileId||allianceId!==s.alliance)buildRobot(s);
     const r=s.robot,p=profileFor(s);robot.position.set(r.x,r.y,r.z);robot.rotation.y=r.heading;robot.userData.ring.position.y=.014;
     carriage.position.y=r.lift;const extension=s.assist?.stage==='transfer'&&s.assist.type!=='station'?Math.min(1,s.assist.stageTime/.5)*.18:0;carriage.position.z=extension;
+    movingMast.position.y=p.maxLevel>1?Math.max(0,r.lift-.7)*.54:0;
+    const cableTop=.42+(p.maxLevel>1?.95:.67)+movingMast.position.y;
+    liftCable.scale.y=Math.max(.025,Math.abs(cableTop-r.lift));liftCable.position.y=(cableTop+r.lift)/2;
     heldPanel.visible=r.held==='hatch';heldCargo.visible=r.held==='cargo';
     for(const {module,wheel,x,z} of wheels){
       const sin=Math.sin(r.heading),cos=Math.cos(r.heading),wx=x*cos+z*sin,wz=-x*sin+z*cos;

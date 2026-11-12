@@ -1,7 +1,7 @@
 {
   "name": "DeepSpaceSim",
-  "version": "0.2.0",
-  "stage": "Singleplayer match and sandbox build",
+  "version": "0.3.0",
+  "stage": "Illustrated graphics and adjustable handling update",
   "implemented": [
     "Main menu with Singleplayer, Multiplayer availability panel, and Replays",
     "Separate five-archetype robot hangar",
@@ -23,7 +23,15 @@
     "Sandbox unlimited station supply and repeat scoring",
     "Supported lift/traverse/retract HAB climb and final HAB points",
     "Sandstorm HAB exit points and uncovered ship-cargo release",
-    "Replay recording, playback, seeking, save/open with v1 import compatibility"
+    "Replay recording, playback, seeking, save/open with v1 import compatibility",
+    "Finite-speed elevator with acceleration/deceleration, including empty level changes",
+    "Moving elevator inner stage, carriage, and lift cable",
+    "Live elevator status, height readout, and progress bar",
+    "Default turn rate increased to 135% with independent 75-200% turn adjustment",
+    "Drive acceleration/braking with adjustable 2.4-8.64 m/s\u00b2 acceleration",
+    "Handling sliders in setup and the in-session Controls panel",
+    "Toon shading with thin black geometry edges and curved silhouettes",
+    "Stronger alliance red and blue shared by field structures and robot bumpers"
   ],
   "limitations": [
     "One controlled robot; no AI opponents",
@@ -35,8 +43,8 @@
     "No measured frame-rate guarantee"
   ],
   "validation": {
-    "automated": "14 meaningful engine/input tests cover multi-key input, diagonal swerve while rotating, tank behavior, collisions, phase clock/freeze, repeat sandbox scoring, cargo flight, Sandstorm spill reconciliation, angled tank alignment, missed releases, station acquisition, ground-hatch capabilities, cargo pushing, climbing/final scoring, and replay validation.",
-    "browser": "Verified the main menu, separate five-robot hangar, sandbox setup, simultaneous swerve movement/rotation, K piece selection, station cargo alignment/feed, out-of-range miss, Tab camera, and ground-hatch retrieval. Played a full 153-second session (150-second match clock plus 3-second reset), scored an assisted hatch, completed a level-three HAB climb, verified final 26 points, exported the replay, and sought to its final state. Recorded replay contains every match phase and 14 frozen reset frames with unchanged robot pose. Follow camera after Sandstorm verified. Browser replay import succeeded through the file chooser; narrow hangar layout has no horizontal overflow at 390px. No browser warnings/errors observed.",
+    "automated": "18 engine/input tests pass, including gradual empty lift travel, acceleration/braking, independent handling settings, reset freeze during lift travel, and all prior match/scoring/intake/climb tests.",
+    "browser": "Verified new toon rendering and outlines with no browser warnings/errors. Empty elevator rises from 0.48 to 1.90 m over about 2.12 seconds in a sampled exported replay, then lowers over about 1.95 seconds. Live turn slider changed 135% to 180%; live acceleration changed 4.8 to 2.4 m/s\u00b2. Keyboard driving and turning verified after adjustments. Existing v0.2 full-match/replay validation retained in research/deepspacesim-v0.2-browser-validation.json.",
     "performance": "Not benchmarked."
   }
 }

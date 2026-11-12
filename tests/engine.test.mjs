@@ -57,9 +57,34 @@ test('station assist aligns and animates either piece before acquisition',()=>{
 });
 test('only ground-intake archetypes can collect flat panels',()=>{
   for(const id of ['elevator','ground-tank','ground-swerve']){
-    const s=createState(id);Object.assign(s.robot,{x:4,z:1,y:0,heading:0});s.pieces=[newPiece('hatch',4,1.65)];collect(s);advance(s,{},1);
+    const s=createState(id);Object.assign(s.robot,{x:4,z:1,y:0,heading:0});s.pieces=[newPiece('hatch',4,1.65)];collect(s);advance(s,{},.2);assert.equal(s.robot.held,null);advance(s,{},2);
     assert.equal(s.robot.held,id==='elevator'?null:'hatch');
   }
+});
+test('empty elevators move gradually to selected levels and back down',()=>{
+  const s=createState();changeLevel(s,3);assert.equal(s.robot.lift,.48);assert.equal(s.robot.held,null);
+  tick(s);assert.ok(s.robot.lift>.48&&s.robot.lift<.49);advance(s,{},.4);assert.ok(s.robot.lift>.5&&s.robot.lift<1);
+  advance(s,{},4);assert.ok(Math.abs(s.robot.lift-1.90)<.001);assert.equal(s.robot.liftVelocity,0);
+  changeLevel(s,1);advance(s,{},.4);assert.ok(s.robot.lift<1.90&&s.robot.lift>.48);advance(s,{},4);assert.ok(Math.abs(s.robot.lift-.48)<.001);
+});
+test('tank and swerve accelerate and brake rather than snapping to speed',()=>{
+  for(const id of ['elevator','swerve']){
+    const s=createState(id);Object.assign(s.robot,{x:-4.5,z:1.3,y:0});tick(s,{forward:1});const start=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(start>0&&start<.12);
+    advance(s,{forward:1},.25);const mid=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(mid>start&&mid<1.5);
+    advance(s,{forward:1},.5);const fast=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(fast>mid&&fast<=3.71);
+    tick(s,{});const braking=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(braking>0&&braking<fast);advance(s,{},1);assert.ok(Math.hypot(s.robot.vx,s.robot.vz)<.001);
+  }
+});
+test('turning and acceleration settings change handling without affecting the selected drive speed',()=>{
+  const slow=createState('swerve','red',1,'sandbox',{turnScale:.75,acceleration:2.4});
+  const quick=createState('swerve','red',1,'sandbox',{turnScale:2,acceleration:8.64});
+  for(const s of [slow,quick])Object.assign(s.robot,{x:4,z:0,y:0});
+  advance(slow,{forward:1,turn:1},.3);advance(quick,{forward:1,turn:1},.3);
+  assert.ok(quick.robot.omega>slow.robot.omega);assert.ok(Math.hypot(quick.robot.vx,quick.robot.vz)>Math.hypot(slow.robot.vx,slow.robot.vz));assert.equal(quick.speedScale,slow.speedScale);
+});
+test('field reset freezes an elevator in mid-travel',()=>{
+  const s=createState('elevator','red',1,'match');changeLevel(s,3);advance(s,{},.5);s.elapsed=14.99;tick(s);
+  const lift=s.robot.lift;advance(s,{},2);assert.equal(s.robot.lift,lift);assert.equal(s.robot.liftVelocity,0);
 });
 test('robot bumpers push cargo and momentum decays on the carpet',()=>{
   const s=createState();Object.assign(s.robot,{x:4,z:0,y:0,heading:Math.PI/2});s.pieces=[newPiece('cargo',4.72,0)];

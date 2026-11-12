@@ -1,3 +1,4 @@
+import {updateLift,updateDrive} from './handling.js';
 export const FIELD={length:16.46,width:8.23};
 export const CARGO_RADIUS=.1651;
 export const PROFILES=[
@@ -29,8 +30,8 @@ export function createState(profileId='elevator',alliance='red',speedScale=1,mod
   const profile=PROFILES.find(p=>p.id===profileId)||PROFILES[0],side=alliance==='red'?-1:1;
   const startingLevel=options.startingLevel===2?2:1;
   const preload=options.preload==='cargo'&&!profile.hatchOnly?'cargo':options.preload==='none'?null:'hatch';
-  return {version:2,profileId:profile.id,alliance,speedScale,mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
-    robot:{x:side*(startingLevel===2?7.25:6.32),z:-1.12,y:startingLevel===2?.23:.08,heading:-side*Math.PI/2,vx:0,vz:0,level:1,lift:.48,held:mode==='match'?preload:null,omega:0,climb:null},
+  return {version:3,profileId:profile.id,alliance,speedScale,turnScale:clamp(Number(options.turnScale)||1.35,.75,2),acceleration:clamp(Number(options.acceleration)||4.8,2.4,8.64),mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
+    robot:{x:side*(startingLevel===2?7.25:6.32),z:-1.12,y:startingLevel===2?.23:.08,heading:-side*Math.PI/2,vx:0,vz:0,driveVelocity:0,level:1,lift:.48,liftTarget:.48,liftVelocity:0,held:mode==='match'?preload:null,omega:0,climb:null},
     ports:makePorts(),pieces:[...[-2.65,0,2.65].flatMap(z=>[-1,1].map(side=>newPiece('cargo',side*5.28,z))),...(mode==='sandbox'?[-1,1].flatMap(side=>[-1.85,1.85].map(z=>newPiece('hatch',side*4.7,z))):[])],
     score:{red:mode==='match'?12:0,blue:mode==='match'?12:0},scored:{hatch:0,cargo:0},breakdown:{pieces:0,sandstorm:0,hab:0},
     selectedPiece:profile.hatchOnly?'hatch':options.preload==='cargo'?'cargo':'hatch',events:[],notice:'',noticeId:0,assist:null,action:null,flights:[],startingLevel,sandstormAwarded:false,climbTarget:profile.climbLevel,driveFrame:'field',transitionDone:false};
@@ -63,6 +64,7 @@ export function blocked(x,z,radius=.43){
 function moveRobot(s,vx,vz,dt){
   const r=s.robot;
   const nx=r.x+vx*dt,nz=r.z+vz*dt;
+  if(profileFor(s).drive==='tank'&&(blocked(nx,nz)||terrainHeight(nx,nz)>r.y+.105)){r.vx=0;r.vz=0;r.driveVelocity=0;return;}
   if(!blocked(nx,r.z)&&terrainHeight(nx,r.z)<=r.y+.105)r.x=nx;else r.vx=0;
   if(!blocked(r.x,nz)&&terrainHeight(r.x,nz)<=r.y+.105)r.z=nz;else r.vz=0;
   r.y=approach(r.y,terrainHeight(r.x,r.z),dt*1.8);
@@ -120,7 +122,7 @@ export function drop(s){
   p.vx=r.vx+Math.sin(r.heading)*.65;p.vz=r.vz+Math.cos(r.heading)*.65;
   addPiece(s,p);event(s,'drop',{piece:r.held});r.held=null;
 }
-export function changeLevel(s,level){if(frozen(s)||s.robot.climb)return;s.assist=null;s.robot.level=clamp(level,1,profileFor(s).maxLevel);}
+export function changeLevel(s,level){if(frozen(s)||s.robot.climb)return;s.assist=null;s.robot.level=clamp(level,1,profileFor(s).maxLevel);s.robot.liftTarget=.48+(s.robot.level-1)*.71;}
 export function startClimb(s){
   const r=s.robot,p=profileFor(s),side=s.alliance==='red'?-1:1,target=clamp(s.climbTarget,2,p.climbLevel);
   if(frozen(s)||s.phase==='sandstorm'||s.action||s.assist)return 'Climb is unavailable right now.';
@@ -153,12 +155,12 @@ function updateAssist(s,dt){
   const tx=anchor.x+anchor.nx*.91,tz=anchor.z+anchor.nz*.91;
   const dx=tx-r.x,dz=tz-r.z,dist=Math.hypot(dx,dz);
   const desired=dist>.13?Math.atan2(dx,dz):Math.atan2(-anchor.nx,-anchor.nz);
-  const error=wrap(desired-r.heading);r.omega=clamp(error*5,-p.turn,p.turn);r.heading=wrap(r.heading+r.omega*dt);
+  const turn=p.turn*(s.turnScale||1.35),error=wrap(desired-r.heading);r.omega=clamp(error*5,-turn,turn);r.heading=wrap(r.heading+r.omega*dt);
   let speed=dist>.13?Math.min(.9,dist*2.5)*Math.max(0,Math.cos(error)):0;
-  r.vx=Math.sin(r.heading)*speed;r.vz=Math.cos(r.heading)*speed;moveRobot(s,r.vx,r.vz,dt);
-  const height=anchor.y-r.y;r.lift=approach(r.lift,height,p.liftSpeed*dt);
+  r.vx=Math.sin(r.heading)*speed;r.vz=Math.cos(r.heading)*speed;r.driveVelocity=speed;moveRobot(s,r.vx,r.vz,dt);
+  const height=anchor.y-r.y;updateLift(r,p,height,dt);
   if(dist<.14&&Math.abs(wrap(r.heading-Math.atan2(-anchor.nx,-anchor.nz)))<.08&&Math.abs(r.lift-height)<.025){
-    a.stage='transfer';a.stageTime+=dt;r.vx=0;r.vz=0;
+    a.stage='transfer';a.stageTime+=dt;r.vx=0;r.vz=0;r.driveVelocity=0;
     if(a.stageTime>=(a.kind==='hatch'?.62:.28)){
       if(a.kind==='hatch'){scorePiece(s,port,'hatch');r.held=null;}
       else{
@@ -175,12 +177,12 @@ function updateStationAssist(s,dt){
   a.time+=dt;if(a.time>10){s.assist=null;announce(s,'Station alignment timed out. Approach from the open field.');return;}
   const dx=side*7.14-r.x,dz=a.stationZ-r.z,dist=Math.hypot(dx,dz),facing=side*Math.PI/2;
   const desired=dist>.12?Math.atan2(dx,dz):facing,error=wrap(desired-r.heading);
-  r.omega=clamp(error*5,-p.turn,p.turn);r.heading=wrap(r.heading+r.omega*dt);
+  const turn=p.turn*(s.turnScale||1.35);r.omega=clamp(error*5,-turn,turn);r.heading=wrap(r.heading+r.omega*dt);
   const speed=dist>.12?Math.min(.8,dist*2.4)*Math.max(0,Math.cos(error)):0;
-  r.vx=Math.sin(r.heading)*speed;r.vz=Math.cos(r.heading)*speed;moveRobot(s,r.vx,r.vz,dt);
-  const height=(a.kind==='cargo'?.93:.48)-r.y;r.lift=approach(r.lift,height,p.liftSpeed*dt);
+  r.vx=Math.sin(r.heading)*speed;r.vz=Math.cos(r.heading)*speed;r.driveVelocity=speed;moveRobot(s,r.vx,r.vz,dt);
+  const height=(a.kind==='cargo'?.93:.48)-r.y;updateLift(r,p,height,dt);
   if(dist<.13&&Math.abs(wrap(r.heading-facing))<.08&&Math.abs(r.lift-height)<.025){
-    a.stage='transfer';a.stageTime+=dt;r.vx=0;r.vz=0;
+    a.stage='transfer';a.stageTime+=dt;r.vx=0;r.vz=0;r.driveVelocity=0;
     if(a.stageTime>=.65){r.held=a.kind;event(s,'collect',{piece:a.kind,source:'station'});announce(s,`${a.kind==='hatch'?'Hatch panel':'Cargo'} collected from human player station`);s.assist=null;}
   }else{a.stage='approach';a.stageTime=0;}
 }
@@ -236,14 +238,14 @@ function updateClimb(s,dt){
   if(t>=1){r.x=c.targetX;r.y=c.targetY;event(s,'climb-complete',{level:c.target});announce(s,`HAB level ${c.target} reached. Stay supported until the match ends.`);r.climb=null;}
 }
 function beginReset(s){
-  s.transitionDone=true;s.robot.vx=0;s.robot.vz=0;s.robot.omega=0;
+  s.transitionDone=true;s.robot.vx=0;s.robot.vz=0;s.robot.omega=0;s.robot.driveVelocity=0;s.robot.liftVelocity=0;
   // At Sandstorm's end uncovered cargo-ship bays tip and release their cargo.
   for(const p of s.ports)if(p.structure==='ship'&&p.cargo&&!p.hatch){p.cargo=false;s.score[p.alliance]-=3;if(p.alliance===s.alliance){s.breakdown.pieces-=3;s.scored.cargo=Math.max(0,s.scored.cargo-1);}const a=portAnchor(p,'cargo');addPiece(s,newPiece('cargo',a.x+a.nx*.45,a.z+a.nz*.45,.75));event(s,'cargo-spill',{portId:p.id,points:-3});}
   announce(s,'Field reset · 3 seconds · robots stopped');
 }
 function finish(s){
   const level=habLevel(s),points=[0,3,6,12][level];s.breakdown.hab=points;s.score[s.alliance]+=points;s.mode='finished';s.phase='finished';s.robot.vx=0;s.robot.vz=0;
-  event(s,'match-end',{habLevel:level,habPoints:points});announce(s,`Match complete · HAB +${points}`);
+  s.robot.driveVelocity=0;s.robot.liftVelocity=0;event(s,'match-end',{habLevel:level,habPoints:points});announce(s,`Match complete · HAB +${points}`);
 }
 export function tick(s,input={},dt=1/60){
   if(s.mode==='finished')return;
@@ -259,18 +261,11 @@ export function tick(s,input={},dt=1/60){
   if(r.climb)updateClimb(s,dt);
   else if(s.assist)updateAssist(s,dt);
   else{
-    r.omega=(input.turn||0)*p.turn;r.heading=wrap(r.heading+r.omega*dt);
-    let f=clamp(input.forward||0,-1,1),l=p.drive==='swerve'?clamp(input.strafe||0,-1,1):0;
-    const length=Math.max(1,Math.hypot(f,l));f/=length;l/=length;
-    const speed=p.speed*s.speedScale;
-    // Swerve is field oriented. Rotating the chassis never rotates the translation vector.
-    const tx=p.drive==='swerve'&&s.driveFrame==='field'?-l*speed:(Math.sin(r.heading)*f+Math.cos(r.heading)*l)*speed;
-    const tz=p.drive==='swerve'&&s.driveFrame==='field'?-f*speed:(Math.cos(r.heading)*f-Math.sin(r.heading)*l)*speed;
-    const alpha=1-Math.exp(-dt*10);r.vx+=(tx-r.vx)*alpha;r.vz+=(tz-r.vz)*alpha;
+    updateDrive(r,p,input,s.speedScale,s.turnScale||1.35,s.acceleration||4.8,s.driveFrame,dt);
     moveRobot(s,r.vx,r.vz,dt);
-    const desiredLift=s.action?.source==='floor'?(s.action.kind==='hatch'?.12:.19):r.held?(.48+(r.level-1)*.71):.31;r.lift=approach(r.lift,desiredLift,p.liftSpeed*dt);
+    const desiredLift=s.action?.source==='floor'?(s.action.kind==='hatch'?.12:.19):.48+(r.level-1)*.71;updateLift(r,p,desiredLift,dt);
   }
-  if(s.action){const a=s.action;a.time+=dt;
+  if(s.action){const a=s.action;if(a.source!=='floor'||Math.abs(r.lift-r.liftTarget)<.04||a.time>0)a.time+=dt;
     if(a.time>=a.duration){const piece=a.pieceIndex===undefined?null:s.pieces[a.pieceIndex];
       if(!piece||piece.active&&Math.hypot(piece.x-r.x,piece.z-r.z)<1.3){r.held=a.kind;if(piece)piece.active=false;event(s,'collect',{piece:a.kind,source:a.source});announce(s,`${a.kind==='hatch'?'Hatch panel':'Cargo'} collected`);}else announce(s,'Piece moved out of the intake.');s.action=null;
     }
@@ -289,7 +284,8 @@ export function validateReplay(data){
     if(!r||!['x','z','heading'].every(k=>Number.isFinite(r[k]))||Math.abs(r.x)>10||Math.abs(r.z)>6||![1,2,3].includes(r.level)||![null,'hatch','cargo'].includes(r.held))throw Error('Invalid replay robot.');
     if(!Array.isArray(s.ports)||s.ports.length!==40||!Array.isArray(s.pieces)||s.pieces.length>500||!s.pieces.every(g=>Number.isFinite(g.x)&&Number.isFinite(g.z)&&Math.abs(g.x)<20&&Math.abs(g.z)<10))throw Error('Invalid replay field.');
     const clean=createState(s.profileId,s.alliance,clamp(Number(s.speedScale)||1,.7,1.25));
-    Object.assign(clean.robot,{x:r.x,z:r.z,heading:r.heading,level:r.level,held:r.held,y:clamp(Number(r.y)||0,0,1),lift:clamp(Number(r.lift)||.48,.15,2.5)});
+    clean.turnScale=clamp(Number(s.turnScale)||1.35,.75,2);clean.acceleration=clamp(Number(s.acceleration)||4.8,2.4,8.64);
+    Object.assign(clean.robot,{x:r.x,z:r.z,heading:r.heading,level:r.level,held:r.held,y:clamp(Number(r.y)||0,0,1),lift:clamp(Number(r.lift)||.48,.10,2.5),liftTarget:clamp(Number(r.liftTarget)||Number(r.lift)||.48,.10,2.5),liftVelocity:clamp(Number(r.liftVelocity)||0,-2,2)});
     for(let i=0;i<40;i++){clean.ports[i].hatch=!!s.ports[i].hatch;clean.ports[i].cargo=!!s.ports[i].cargo;}
     clean.pieces=s.pieces.map(g=>({...newPiece(g.kind==='hatch'?'hatch':'cargo',g.x,g.z),y:clamp(Number(g.y)||CARGO_RADIUS,.005,4),spin:Number(g.spin)||0,active:!!g.active}));
     if(r.climb&&['time','duration','fromX','fromY','targetX','targetY','target'].every(k=>Number.isFinite(r.climb[k]))&&r.climb.duration>0&&r.climb.duration<20&&[2,3].includes(r.climb.target)&&['lift','traverse','retract'].includes(r.climb.stage))clean.robot.climb={time:clamp(r.climb.time,0,20),duration:r.climb.duration,fromX:clamp(r.climb.fromX,-9,9),fromY:clamp(r.climb.fromY,0,1),targetX:clamp(r.climb.targetX,-9,9),targetY:clamp(r.climb.targetY,0,1),target:r.climb.target,stage:r.climb.stage};

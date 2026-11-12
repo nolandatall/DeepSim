@@ -11,10 +11,10 @@ function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTi
 function setScreen(value){screen=value;document.body.dataset.screen=value;input.clear();updateUI();}
 function capture(force=false){if(!hasSession||replay)return;if(force||state.elapsed-lastCaptured>=.2){frames.push({time:state.elapsed,state:snapshot(state)});if(frames.length>4500)frames.shift();lastCaptured=state.elapsed;}}
 const visibleState=()=>replay?replay.frames[replayIndex].state:['menu','setup','robots'].includes(screen)?preview:state;
-function refreshPreview(id=selectedProfile){preview=createState(id,selectedAlliance,Number($('speed').value)/100);updateUI();}
+function refreshPreview(id=selectedProfile){preview=createState(id,selectedAlliance,Number($('speed').value)/100,'sandbox',options());updateUI();}
 function openSetup(){replay=null;refreshPreview();setScreen('setup');}
 function openMenu(){replay=null;setScreen('menu');}
-function options(){return {preload:$('preload').value,startingLevel:Number($('starting-level').value),sandstormView:$('sandstorm-view').value};}
+function options(){return {preload:$('preload').value,startingLevel:Number($('starting-level').value),sandstormView:$('sandstorm-view').value,turnScale:Number($('turn-speed').value)/100,acceleration:Number($('acceleration').value)/100*4.8};}
 function startSession(){
   state=createState(selectedProfile,selectedAlliance,Number($('speed').value)/100,selectedMode,options());sessionMode=selectedMode;
   hasSession=true;replay=null;frames=[];lastCaptured=-1;lastNoticeId=0;cameraMode='follow';scene?.resetOverview();setScreen('game');capture(true);$('viewport').focus();
@@ -48,7 +48,14 @@ $('start-session').addEventListener('click',startSession);
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{selectedMode=b.dataset.mode;updateUI();}));
 document.querySelectorAll('[data-alliance]').forEach(b=>b.addEventListener('click',()=>{selectedAlliance=b.dataset.alliance;refreshPreview();}));
 $('speed').addEventListener('input',()=>{$('speed-value').value=$('speed').value+'%';});
-function openControls(){input.clear();$('controls-dialog').showModal();}
+function updateHandling(turnValue,accelerationValue){
+  $('turn-speed').value=$('live-turn-speed').value=String(turnValue);$('acceleration').value=$('live-acceleration').value=String(accelerationValue);
+  state.turnScale=preview.turnScale=Number(turnValue)/100;state.acceleration=preview.acceleration=Number(accelerationValue)/100*4.8;
+  $('turn-speed-value').value=$('live-turn-value').value=turnValue+'%';$('acceleration-value').value=$('live-acceleration-value').value=(Number(accelerationValue)/100*4.8).toFixed(1)+' m/s²';
+}
+for(const id of ['turn-speed','live-turn-speed'])$(id).addEventListener('input',()=>updateHandling($(id).value,$('acceleration').value));
+for(const id of ['acceleration','live-acceleration'])$(id).addEventListener('input',()=>updateHandling($('turn-speed').value,$(id).value));
+function openControls(){input.clear();updateHandling($('turn-speed').value,$('acceleration').value);$('controls-dialog').showModal();}
 $('controls-button').addEventListener('click',openControls);$('close-controls').addEventListener('click',()=>$('controls-dialog').close());
 $('multiplayer-button').addEventListener('click',()=>$('multiplayer-dialog').showModal());$('close-multiplayer').addEventListener('click',()=>$('multiplayer-dialog').close());
 $('multiplayer-solo').addEventListener('click',()=>{$('multiplayer-dialog').close();openSetup();});
@@ -114,6 +121,9 @@ function updateUI(){
   document.querySelectorAll('[data-piece]').forEach(b=>{const active=b.dataset.piece===s.selectedPiece;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||frozen(s)||p.hatchOnly&&b.dataset.piece==='cargo';});
   document.querySelectorAll('[data-level]').forEach(b=>{const active=Number(b.dataset.level)===r.level;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||frozen(s)||Number(b.dataset.level)>p.maxLevel;});
   $('level-readout').textContent=['','LOW','MID','HIGH'][r.level];$('target-hint').textContent=status.message;$('target-distance').textContent=status.distance===undefined?'':status.distance.toFixed(1)+' M';
+  const liftTarget=Number.isFinite(r.liftTarget)?r.liftTarget:r.lift,liftMoving=Math.abs(liftTarget-r.lift)>.025;
+  $('lift-status').textContent=liftMoving?(liftTarget>r.lift?'Elevator raising…':'Elevator lowering…'):'Elevator at height';$('lift-height').value=r.lift.toFixed(2)+' m';
+  $('lift-fill').style.width=Math.max(0,Math.min(100,(r.lift-.10)/(Math.max(1.12,.48+(p.maxLevel-1)*.71)-.10)*100))+'%';$('lift-status').closest('.lift-progress').classList.toggle('moving',liftMoving);
   $('collect-button').disabled=!!replay||!!r.held||!!s.action||!!s.assist||!!r.climb||frozen(s);$('place-button').disabled=!!replay||!r.held||!!s.action||!!r.climb||frozen(s);$('drop-button').disabled=!!replay||!r.held||frozen(s);
   $('place-button').firstChild.textContent=s.assist?'Cancel assist ':'Align & score ';$('hatch-count').textContent=s.scored.hatch;$('cargo-count').textContent=s.scored.cargo;
   $('climb-level').querySelector('option[value="3"]').disabled=p.climbLevel<3;$('climb-level').value=String(s.climbTarget);$('climb-level').disabled=!!r.climb||frozen(s);$('climb-button').disabled=!!replay||frozen(s)||s.phase==='sandstorm'||!!r.climb;
