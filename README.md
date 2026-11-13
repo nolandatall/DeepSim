@@ -1,4 +1,4 @@
-# DeepSim 0.9.4
+# DeepSim 0.9.5
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 114 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 116 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -77,3 +77,7 @@ When pressed against the L3 riser, climb assist first backs away to clear the ch
 Space shoots cargo into the cargo ship without moving or rotating the robot: the intake rises, then ejects along the current heading with inherited driving momentum. Gravity, aperture clearance, bay frames, net, and floor determine whether it is retained; missed shots become loose cargo. Rocket cargo and cargo-ship hatches retain auto-alignment. Cargo can enter an uncovered rocket level and roll out of either side without points. Ground pickups cancel immediately when reach is lost during lowering or transfer. Carpet rolling resistance is stronger.
 
 Manual sections 4.2–4.5 informed the 32 white 18-inch alignment marks, alliance-colored HAB and cargo-ship lines, L1 front/side ramps with mitered corners, and flat rocket faces with cutouts. The gap between the cargo ships has a translucent polycarbonate enclosure. The field remains a simplified model; scoring trajectories are a training approximation.
+
+## HAB corners and center cover (0.9.5)
+
+Corner ramp triangles now meet along the raised-to-carpet ridge, with no flat triangle overlapping the carpet. Rendered ramps have 2 mm clearance and a depth bias to keep seams stable as the camera moves. The transparent cargo-ship center cover continues the adjacent ships’ lower walls, sloped shoulders, and narrow roof, with shared profile dimensions and slim edge framing.

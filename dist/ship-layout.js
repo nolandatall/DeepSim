@@ -3,6 +3,7 @@
 export const SHIP_SIDE_IDS=[.63,1.42,2.21],SHIP_SIDE_CENTERS=[.56,1.09,1.62];
 export const SHIP_SIDE_Z=[-.708,.708],SHIP_FRONT_Z=[-.37,.37];
 export const SHIP_AFT=.23,SHIP_FRONT=2.66,SHIP_HALF_WIDTH=.708;
+export const SHIP_SHOULDER_HEIGHT=.80,SHIP_ROOF_HEIGHT=1.215,SHIP_ROOF_HALF_WIDTH=.23;
 export const SHIP_END_BULKHEAD=1.93,SHIP_ROOF_FRONT=2.25,SHIP_SIDE_PITCH=.53;
 export const shipCargoDepth=p=>Math.abs(p.nx)>.5?.35:.34;
 export const shipCargoRest=p=>({x:p.x-p.nx*shipCargoDepth(p),y:.48,z:p.z-p.nz*shipCargoDepth(p)});

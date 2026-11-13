@@ -12,7 +12,7 @@ import {hatchPickupPose} from './pickup-pose.js';
 import * as THREE from './vendor/three.module.js';
 import {FIELD,CARGO_RADIUS,profileFor,portAnchor,targetStatus,PROFILES,climbZone} from './engine.js';
 import {createIllustratedMaterials} from './ink.js';
-import {createCargoShip} from './ship-model.js';
+import {createCargoShip,createCargoShipBridge} from './ship-model.js';
 import {createRobotModel,poseRobot} from './robot-model.js';
 
 export function createScene(container,initial){
@@ -55,7 +55,7 @@ export function createScene(container,initial){
     box(.91,.08,3.25,mat('#c7cbd0'),side*6.545,.04,0);
     for(const z of [-1.12,1.12]){box(1.23,.212,1.02,mat('#a4abb5'),side*7.615,.106,z);box(1.23,.018,1.02,alliance,side*7.615,.221,z);}
     box(1.23,.542,1.22,mat('#acb4bd'),side*7.615,.271,0);box(1.23,.018,1.22,alliance,side*7.615,.551,0);
-    const rampGeo=new THREE.BufferGeometry();rampGeo.setAttribute('position',new THREE.Float32BufferAttribute(HAB_RAMP_TRIANGLES.flatMap(t=>t.flatMap(v=>[side*v[0],v[1],v[2]])),3));rampGeo.computeVertexNormals();const ramp=new THREE.Mesh(rampGeo,mat('#c3c9d0',{side:THREE.DoubleSide}));ramp.receiveShadow=true;scene.add(ramp);
+    const rampGeo=new THREE.BufferGeometry();rampGeo.setAttribute('position',new THREE.Float32BufferAttribute(HAB_RAMP_TRIANGLES.flatMap(t=>t.flatMap(v=>[side*v[0],v[1]+.002,v[2]])),3));rampGeo.computeVertexNormals();const ramp=new THREE.Mesh(rampGeo,mat('#c3c9d0',{side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));ramp.receiveShadow=true;scene.add(ramp);
     for(const lane of [-1,1])box(.91,.007,.0508,alliance,side*6.545,.005,lane*1.915);
     box(.03,.015,3.28,alliance,side*5.79,.01,0);label('HAB 1',side*6.55,0,.55,'#3d4658');
     label(side<0?'RED ALLIANCE':'BLUE ALLIANCE',side*4.8,.9,1.8,side<0?'#f38e9c':'#93bdff');
@@ -84,9 +84,7 @@ export function createScene(container,initial){
   for(const mark of fieldMarkings(initial.ports)){
     const offset=mark.type==='alignment'?mark.length/2:0,o=box(mark.width,.003,mark.length,mat(mark.color),mark.x+mark.nx*offset,.008,mark.z+mark.nz*offset);o.rotation.y=Math.atan2(mark.nx,mark.nz);o.castShadow=false;
   }
-  // Clear polycarbonate closes the gap between the two aft faces.
-  const bridge=box(.46,1.02,1.416,mat('#b7d9eb',{transparent:true,opacity:.20,side:THREE.DoubleSide,depthWrite:false}),0,.71,0);bridge.name='ship-center-polycarbonate';bridge.castShadow=false;
-  box(.46,.025,1.416,metal,0,.20,0);for(const z of [-.708,.708])box(.46,.025,.025,metal,0,1.22,z);
+  createCargoShipBridge({scene,box,mat,metal});
 
   const ports=initial.ports.map(p=>{
     const a=portAnchor(p),group=new THREE.Group();group.position.set(a.x,a.y,a.z);group.lookAt(group.position.clone().add(new THREE.Vector3(a.nx,0,a.nz)));scene.add(group);

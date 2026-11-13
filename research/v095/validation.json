@@ -1,0 +1,27 @@
+{
+  "release": "0.9.5",
+  "fixes": {
+    "hab_corner": "Correct ridge diagonal removes carpet-coplanar triangles; 2 mm render clearance and depth bias prevent seam competition",
+    "polycarbonate": "Five transparent panels follow shared cargo-ship shoulder, roof-height, and roof-width dimensions; slim edge framing"
+  },
+  "automated": {
+    "passed": 116,
+    "failed": 0,
+    "new_checks": [
+      "Every ramp triangle rises off carpet and agrees with terrain at interior samples",
+      "Bridge has sloped shoulders, narrow roof, transparent panels, and matching ship connection dimensions"
+    ]
+  },
+  "browser": {
+    "viewport": "1280x720",
+    "checks": [
+      "Viewed HAB corners while driving and turning the camera from multiple angles",
+      "Drove alongside center cover and verified tapered roof profile",
+      "No console warnings or errors"
+    ],
+    "screenshots": [
+      "hab-corners.png",
+      "center-cover.png"
+    ]
+  }
+}
