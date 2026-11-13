@@ -1,3 +1,4 @@
+import {shipCargoContacts,looseShipEntry} from './ship-collision.js';
 import {STATION_COLLIDERS} from './loading-stations.js';
 import {robotCargoBoxes,robotCargoFrame,sphereBoxContact} from './robot-colliders.js';
 import {rocketWingContact} from './rocket-wings.js';
@@ -53,7 +54,7 @@ function yieldPinchedRobot(g,body){
     r.driveVelocity=(r.vx||0)*Math.sin(r.heading)+(r.vz||0)*Math.cos(r.heading);
   }
 }
-function environment(g,dt){
+function environment(g,dt,s){
   if(g.y<R)contact(g,0,1,0,R-g.y,.50,dt);
   for(const deck of decks)boxContact(g,deck,dt);
   for(const rail of depotRails)boxContact(g,rail,dt);
@@ -73,7 +74,7 @@ function environment(g,dt){
     if(tri.every((u,i)=>{const v=tri[(i+1)%3];return orientation*((v[0]-u[0])*(pz-u[2])-(v[2]-u[2])*(px-u[0]))>=-1e-8;}))contact(g,side*nx,ny,nz,R-distance,.40,dt);
   }
   // Cargo cannot pass through the solid lower spacecraft/rocket structures.
-  boxContact(g,{lo:-2.68,hi:2.68,z0:-.71,z1:.71,top:1.22},dt);
+  shipCargoContacts(s,g,dt,boxContact,contact);
   for(const x of [-2.44,2.44])for(const z of [-3.55,3.55]){
     const dx=g.x-x,dz=g.z-z,d=Math.hypot(dx,dz);
     if(d<.51+R&&g.y<2.35){
@@ -89,7 +90,7 @@ function environment(g,dt){
 }
 function ballPairs(balls,dt){
   for(let i=0;i<balls.length;i++)for(let j=i+1;j<balls.length;j++){
-    const a=balls[i],b=balls[j],dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,d=Math.hypot(dx,dy,dz);if(d>=2*R)continue;
+    const a=balls[i],b=balls[j];if(!a.active||!b.active)continue;const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,d=Math.hypot(dx,dy,dz);if(d>=2*R)continue;
     const nx=d>1e-8?dx/d:1,ny=d>1e-8?dy/d:0,nz=d>1e-8?dz/d:0,depth=(2*R-d+.00001)/2;
     a.x-=nx*depth;a.y-=ny*depth;a.z-=nz*depth;b.x+=nx*depth;b.y+=ny*depth;b.z+=nz*depth;
     const rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny+(b.vz-a.vz)*nz;
@@ -113,15 +114,16 @@ export function updateGamePieces(s,dt,profile){
   const bodies=robots.map((r,i)=>({r,frame:robotCargoFrame(r),boxes:robotCargoBoxes(r,i?{maxLevel:1,model:'scoop'}:profile)}));
   const balls=s.pieces.filter(g=>g.active&&!g.staged&&!g.release&&g.kind==='cargo'&&s.action?.pieceIndex!==s.pieces.indexOf(g)),steps=Math.max(1,Math.ceil(dt*180)),step=dt/steps;
   for(let sub=0;sub<steps;sub++){
-    for(const g of balls){g.grounded=false;g.vy-=9.81*step;g.vx*=Math.exp(-step*.025);g.vz*=Math.exp(-step*.025);g.x+=g.vx*step;g.y+=g.vy*step;g.z+=g.vz*step;}
+    for(const g of balls){if(!g.active)continue;g.grounded=false;g.vy-=9.81*step;g.vx*=Math.exp(-step*.025);g.vz*=Math.exp(-step*.025);g.x+=g.vx*step;g.y+=g.vy*step;g.z+=g.vz*step;}
     for(let iteration=0;iteration<2;iteration++){
-      for(const g of balls){environment(g,step);for(const body of bodies)robotContact(g,body,step);}
+      for(const g of balls){if(!g.active)continue;environment(g,step,s);const bay=looseShipEntry(s,g);if(bay){g.active=false;s.flights.push({kind:'cargo',physics:'ship',fromLoose:true,x:g.x,y:g.y,z:g.z,vx:g.vx,vy:g.vy,vz:g.vz,time:0,duration:2.5,portId:bay.id,enteredPortId:bay.id});continue;}for(const body of bodies)robotContact(g,body,step);}
       ballPairs(balls,step);
       // Positional correction by robots or other cargo must never be the last
       // operation: reassert the static enclosure after every contact pass.
-      for(const g of balls){environment(g,step);arenaWalls(g,step);for(const body of bodies)yieldPinchedRobot(g,body);}
+      for(const g of balls){if(!g.active)continue;environment(g,step,s);arenaWalls(g,step);for(const body of bodies)yieldPinchedRobot(g,body);}
     }
     for(const g of balls){
+      if(!g.active)continue;
       if(g.grounded){const speed=Math.hypot(g.vx,g.vz),next=Math.max(0,speed-.70*step),factor=speed?next/speed:0;g.vx*=factor;g.vz*=factor;g.wx=(g.wx||0)*factor;g.wz=(g.wz||0)*factor;
         // Contact slip does not resist twist around the floor normal. Rubber
         // deformation supplies this separate torsional friction on carpet.

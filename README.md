@@ -1,4 +1,4 @@
-# DeepSim 0.9.18
+# DeepSim 0.9.19
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 185 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 192 passing tests. Latest browser checks and screenshots are in `research/v0919/`; earlier release evidence remains in the versioned research folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -172,3 +172,15 @@ Driving past rockets and cargo-ship scoring lanes no longer triggers proximity o
 After the robot stays farther than 2.4 m from the scoring anchor for 0.55 seconds, the view returns over 0.85 seconds. Merely coming back near the structure cannot rearm it. Rocket obstruction fading now eases in/out with a 0.25-second clear delay to prevent flicker. Strongly oblique views retain the fade fallback where adjacent panels could still block the opening.
 
 Validation: 185 tests. The rendered browser route showed only about 0.3 degrees of heading variation while Stable follow drove past the former proximity boundaries, and about 0.2 degrees in Follow with constant robot heading. An explicit rocket score made one 30-degree adjustment and held it after release. Departure, cargo-ship scoring and normal app loading were also checked. See `research/v0918/validation.txt`.
+
+## Camera scope, robot details and cargo contacts (0.9.19)
+
+The bounded scoring camera adjustment now applies only to Stable follow. Ordinary Follow tracks robot rotation during and after scoring. First-person Sandstorm vision is unchanged.
+
+Robot decks now have battery, controller, power-distribution and cable details instead of the black lattice. Accent rails, drivetrain covers, elevator mounts and pulleys, shaped intake cheeks, and hatch pistons keep the simple outlined style while making the mechanisms more readable. Dimensions and handling remain the same.
+
+An additional cargo attempt into a full rocket level performs the normal alignment and release animation, then rebounds from the front with a Not scored message. Existing cargo stays scored and no points are added.
+
+Loose cargo contacts the cargo ship's narrow roof, lower walls, trays, finite net partitions, framing, tapered end fairings and shaped center enclosure instead of a full-height rectangular box. Descending cargo can enter a valid vacant bay through its upper opening using the existing scoring path; exterior cargo rolls or falls off. The physical roof still supports a ball placed on it. Cargo-ship scoring heights remain unchanged.
+
+Validation: 192 tests passed. Browser fixtures checked both camera modes after scoring and turning, redesigned elevator and hatch robots, full-rocket rejection with unchanged score, and high drops into an open bay, beside the ship and onto its tapered end. See `research/v0919/validation.txt`.

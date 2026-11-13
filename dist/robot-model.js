@@ -8,9 +8,23 @@ export function createRobotModel(p,alliance,kit){
   const bumperGeometry=new THREE.ExtrudeGeometry(ringShape,{depth:.117,bevelEnabled:true,bevelSegments:4,steps:1,bevelSize:.014,bevelThickness:.014,curveSegments:8});bumperGeometry.rotateX(-Math.PI/2);
   const bumper=new THREE.Mesh(bumperGeometry,alliance==='red'?red:blue);bumper.position.y=.04;bumper.castShadow=true;g.add(bumper);
   box(.76,.045,.87,dark,0,.035,0,g);box(.65,.055,.76,metal,0,.205,0,g);
-  for(let x=-.25;x<=.26;x+=.125)box(.018,.012,.65,dark,x,.239,0,g);
-  for(let z=-.28;z<=.29;z+=.14)box(.57,.013,.015,dark,0,.240,z,g);
-  box(.24,.10,.25,mat(p.color),0,.29,-.23,g);
+  const accent=mat(p.color),graphite=mat('#303946');
+  // A clean aluminum electronics deck replaces the old crosshatched braces.
+  for(const x of [-.295,.295]){box(.035,.035,.70,dark,x,.247,0,g);box(.037,.009,.34,accent,x,.270,.13,g);}
+  box(.58,.014,.075,accent,0,.244,.325,g);
+  box(.145,.105,.215,graphite,-.205,.285,-.23,g); // battery
+  box(.125,.012,.16,dark,-.205,.343,-.23,g);
+  for(const x of [-.24,-.17])box(.022,.018,.024,metal,x,.355,-.19,g);
+  box(.19,.048,.16,accent,.015,.261,-.24,g); // controller cover
+  box(.13,.012,.095,dark,.015,.292,-.24,g);
+  for(const x of [-.025,.015,.055])box(.012,.006,.025,metal,x,.300,-.24,g);
+  box(.12,.050,.18,graphite,.225,.263,-.235,g); // power distribution
+  for(const z of [-.29,-.25,-.21])box(.077,.008,.012,metal,.225,.292,z,g);
+  const wire=(points,material)=>{const curve=new THREE.CatmullRomCurve3(points.map(q=>new THREE.Vector3(...q))),mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,8,.006,5,false),material);g.add(mesh);};
+  wire([[-.17,.355,-.19],[-.11,.36,-.135],[.14,.31,-.12],[.225,.295,-.17]],red);
+  wire([[-.24,.355,-.19],[-.27,.31,-.12],[-.09,.25,.03],[.015,.295,-.19]],dark);
+  if(p.drive==='swerve')for(const x of [-.25,.25])for(const z of [-.04,.235]){box(.11,.025,.11,graphite,x,.250,z,g);box(.075,.008,.016,accent,x,.267,z,g);}
+  else for(const x of [-.19,.19]){box(.095,.035,.18,graphite,x,.253,.18,g);box(.055,.010,.15,accent,x,.277,.18,g);}
   const movingMast=new THREE.Group(),innerMast=new THREE.Group();g.add(movingMast);movingMast.add(innerMast);
   const carriage=new THREE.Group(),tool=new THREE.Group();carriage.add(tool);
   const bars=[],mast=p.model!=='fourbar'&&p.model!=='scoop';
@@ -23,7 +37,8 @@ export function createRobotModel(p,alliance,kit){
       box(x*2+.034,.04,.055,metal,0,railBase+.04,z,parent);
       if(parent!==g)for(const side of [-1,1])box(.068,.17,.09,dark,side*x,railBase+.12,z,parent);
     }
-    for(const x of [-.23,.23]){const brace=box(.018,.65,.018,dark,x,.49,-.13,g);brace.rotation.z=x<0?.48:-.48;}
+    box(.17,.028,.018,accent,0,railBase+railHeight,-.070,g);
+    for(const x of [-.23,.23]){box(.080,.13,.13,graphite,x,.28,-.10,g);box(.055,.045,.014,accent,x,.30,-.025,g);const pulley=cylinder(.043,.043,.028,dark,x,railBase+railHeight-.035,-.065,g,12);pulley.rotation.z=Math.PI/2;const brace=box(.018,.65,.018,dark,x,.49,-.13,g);brace.rotation.z=x<0?.48:-.48;}
   }else{
     for(const x of [-.24,.24]){box(.055,.31,.06,dark,x,.35,-.25,g);for(const y of [.33,.49]){const link=box(.026,.026,1,metal,x,y,0,g);bars.push({link,x,y});const pivot=cylinder(.046,.046,.04,mat(p.color),x,y,-.25,g,12);pivot.rotation.z=Math.PI/2;}}
   }
@@ -38,13 +53,19 @@ export function createRobotModel(p,alliance,kit){
     const brace=box(.035,.03,Math.hypot(.26,.065),metal,x,-.0475,.16,carriage);brace.rotation.x=-Math.atan2(.065,.26);
     box(.075,.06,.11,metal,x,0,.28,carriage);
   }
-  box(.52,.05,.22,mat(p.color),0,0,.24,tool);
+  box(.52,.05,.22,accent,0,0,.24,tool);
+  box(.34,.012,.12,graphite,0,.032,.23,tool);
   for(const x of [-.27,.27])box(.035,.075,.29,metal,x,-.025,.30,tool);
   const rollers=[];
   if(!p.hatchOnly){
     for(const y of [-.06,.095]){const roller=cylinder(.045,.045,.49,dark,0,y,.405,tool,16);roller.rotation.z=Math.PI/2;rollers.push(roller);for(const x of [-.18,-.06,.06,.18]){const wheel=cylinder(.052,.052,.055,mat(p.color),x,y,.405,tool,12);wheel.rotation.z=Math.PI/2;rollers.push(wheel);}}
-    for(const x of [-.265,.265])box(.025,.22,.23,dark,x,.015,.30,tool);
+    for(const x of [-.282,.270]){
+      const shape=new THREE.Shape();shape.moveTo(-.16,-.095);shape.lineTo(-.455,-.095);shape.lineTo(-.42,.14);shape.lineTo(-.20,.14);shape.closePath();
+      const cheek=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.012,bevelEnabled:false}),accent);cheek.rotation.y=Math.PI/2;cheek.position.x=x;tool.add(cheek);
+      for(const z of [.22,.38]){const axle=cylinder(.027,.027,.018,metal,x+.006,.025,z,tool,12);axle.rotation.z=Math.PI/2;}
+    }
   }
+  if(p.hatchOnly){box(.42,.045,.055,accent,0,0,.33,tool);for(const x of [-.17,.17]){const piston=cylinder(.017,.017,.16,metal,x,.03,.26,tool,10);piston.rotation.x=Math.PI/2;}}
   if(p.floorHatch){
     for(const x of [-.23,.23]){const scoop=box(.075,.018,.32,metal,x,-.09,.43,tool);scoop.rotation.x=.17;box(.026,.04,.29,mat('#f1c53d'),x,-.065,.43,tool);}
     box(.52,.035,.045,metal,0,-.09,.30,tool);

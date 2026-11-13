@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createScoringCamera,createStableFollowCamera,advanceCameraFade} from '../dist/camera-policy.js';
+import {createScoringCamera,createStableFollowCamera,advanceCameraFade,followPose} from '../dist/camera-policy.js';
 import {createState,place,tick,portAnchor} from '../dist/engine.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const base=s=>createStableFollowCamera().pose(s),yaw=(pose,r)=>Math.atan2(pose.position.x-r.x,pose.position.z-r.z);
@@ -38,8 +38,7 @@ test('rewinding a replay discards a stale held scoring view',()=>{
  const {s,p}=setup(),c=createScoringCamera();s.elapsed=40;s.assist={portId:p.id,kind:'hatch'};settle(c,s);s.elapsed=2;s.assist=null;assert.equal(c.adjust(s,base(s)).scoringTarget,null);
 });
 
-test('Follow mode cannot chase robot turning while a scoring view is held',()=>{
- const {s,p}=setup(),c=createScoringCamera(),follow=()=>{const r=s.robot;return {position:{x:r.x-Math.sin(r.heading)*3.6,y:2.7,z:r.z-Math.cos(r.heading)*3.6},target:{x:r.x+Math.sin(r.heading)*.8,y:.45,z:r.z+Math.cos(r.heading)*.8}};};
- s.assist={portId:p.id,kind:'hatch'};let pose;for(let i=0;i<90;i++)pose=c.adjust(s,follow());s.assist=null;const locked=yaw(pose,s.robot),bearing=p=>Math.atan2(p.target.x-p.position.x,p.target.z-p.position.z),lockedBearing=bearing(pose);
- for(const h of [0,1,-1,Math.PI,-2]){s.robot.heading=h;pose=c.adjust(s,follow());near(yaw(pose,s.robot),locked);near(bearing(pose),lockedBearing);}
+test('ordinary Follow tracks robot turning during and after scoring',()=>{
+ const {s,p}=setup();s.assist={portId:p.id,kind:'hatch'};
+ for(const assisted of [true,false]){if(!assisted){s.assist=null;s.robot.held=null;}for(const heading of [0,1,-1,Math.PI,-2]){s.robot.heading=heading;const pose=followPose(s.robot);near(pose.position.x,s.robot.x-Math.sin(heading)*3.6);near(pose.position.z,s.robot.z-Math.cos(heading)*3.6);near(Math.atan2(pose.target.x-pose.position.x,pose.target.z-pose.position.z),wrap(heading));}}
 });

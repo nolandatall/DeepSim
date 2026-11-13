@@ -28,15 +28,15 @@ test('rocket correct, opposite retained, opposite rollout, and occupied opposite
     assert.equal(s.assist,null);assert.equal(s.flights.length,0);
   }
 });
-test('full bays reject repeats in match and sandbox without dropping, moving or locking the robot',()=>{
-  for(const mode of ['match','sandbox'])for(const structure of ['ship','rocket'])for(const kind of ['hatch','cargo']){
+test('full cargo-ship bays and attached hatches reject repeats without dropping or locking the robot',()=>{
+  for(const mode of ['match','sandbox'])for(const structure of ['ship','rocket'])for(const kind of (structure==='rocket'?['hatch']:['hatch','cargo'])){
     const s=createState('swerve','red',1,mode);s.pieces=[];s.elapsed=20;s.phase=mode==='match'?'teleop':'sandbox';const p=s.ports.find(p=>p.alliance==='red'&&p.structure===structure&&p.level===1);p.hatch=true;p.cargo=true;if(structure==='rocket')oppositeRocketPort(s.ports,p).cargo=true;const a=portAnchor(p,kind);Object.assign(s.robot,{x:a.x+a.nx*.91,z:a.z+a.nz*.91,y:0,heading:Math.atan2(-a.nx,-a.nz),held:kind});const score=s.score.red;
     assert.equal(targetStatus(s).reason,'occupied');assert.match(place(s),/full/);advance(s);assert.equal(s.assist,null);assert.equal(s.robot.held,kind);assert.equal(s.pieces.length,0);assert.equal(s.score.red,score);
     const x=s.robot.x;advance(s,{forward:1,referenceHeading:-Math.PI/2},.1);assert.notEqual(s.robot.x,x);
   }
 });
 test('an in-flight cargo reserves its destination against a second shot',()=>{
-  const {s,p,other}=shot();other.cargo=true;place(s);while(!s.flights.length)tick(s);s.robot.held='cargo';assert.equal(targetStatus(s).reason,'occupied');place(s);advance(s,{},2);assert.equal(s.robot.held,'cargo');assert.equal(s.score.red,3);
+  const {s,p,other}=shot();other.cargo=true;place(s);while(!s.flights.length)tick(s);s.robot.held='cargo';assert.equal(targetStatus(s).willReject,true);place(s);advance(s,{},2);assert.equal(s.robot.held,null);assert.equal(s.score.red,3);assert.ok(s.events.some(e=>e.type==='cargo-rejected-full'));
 });
 test('each alliance has two correctly sized depots seeded with six non-overlapping cargo',()=>{
   const s=createState();assert.equal(DEPOTS.length,4);assert.equal(s.pieces.filter(p=>p.kind==='cargo').length,24);

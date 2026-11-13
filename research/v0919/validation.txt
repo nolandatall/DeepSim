@@ -1,0 +1,33 @@
+DeepSim 0.9.19 validation — 2026-11-13
+
+Automated: node --test tests/*.test.mjs, 192 passed, 0 failed.
+git diff --check passed.
+
+Camera: ordinary Follow tracks robot rotation during/after an explicit score;
+Stable follow alone uses the bounded scoring adjustment. Browser comparison after
+full-rocket rejection and a 90-degree robot turn confirmed the distinction.
+Loose cargo entering a ship bay does not trigger a scoring-camera request.
+
+Robot visuals: inspected actual L3 Swerve and Hatch specialist models in browser.
+Black lattice removed; clean electronics deck, battery/controller/cables, accent
+rails and covers, mast mounts/pulleys and shaped intakes remain within existing
+robot bounds. Existing elevator-overlap tests pass.
+
+Full rocket: automated attempts cover both alliances, both rockets and all levels.
+Normal transfer releases a loose ball, then collision rebounds it. Browser fixture
+retained score 18, recorded one rejection and one loose ball. Existing cargo stays.
+
+Cargo ship: automated L2/L3-height drops into all side bays on both alliances score
+once. Exterior drops fall to carpet; actual narrow roof supports the ball; tapered
+end rolls it down. Occupied bay cannot duplicate scoring. Browser three-ball fixture
+scored 3 for the open bay and left two loose balls on carpet, none floating above
+the upper side wall. Cargo-ship L1 targeting policy is unchanged.
+
+Normal app root loaded 0.9.19 after fixture checks.
+Screenshots: l3-swerve-design.png, hatch-design.png,
+full-rocket-rejection.png, follow-after-score-turn.png,
+stable-after-score-turn.png, shaped-ship-drop.png.
+
+preview.html is a source-authored QA fixture kept in research only. Its temporary
+dist/__qa0919.html copy was removed before packaging. User attachments are not
+included in deployment. No 120-FPS performance claim is made by these checks.

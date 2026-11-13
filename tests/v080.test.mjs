@@ -19,7 +19,7 @@ test('alignment requires the closer 1.05m approach and releases outside that ran
 test('a full intended rocket compartment routes to its empty partner, retains or rolls out, and both full still reject',()=>{
  for(const hatch of [false,true]){const s=createState('elevator','red',1,'sandbox',{shotSeed:1});s.pieces=[];const p=s.ports.find(p=>p.structure==='rocket'&&p.alliance==='red'&&p.level===2&&p.nx<0),other=oppositeRocketPort(s.ports,p);p.hatch=p.cargo=true;other.hatch=hatch;
  assert.equal(routeRocketCargo(s.ports,p,0),other);const a=portAnchor(p,'cargo');Object.assign(s.robot,{x:a.x,z:a.z+a.nz*.91,y:0,heading:Math.atan2(-a.nx,-a.nz),level:2,lift:a.y,held:'cargo'});assert.equal(targetStatus(s).ready,true);place(s);advance(s);assert.equal(s.events.find(e=>e.type==='cargo-route').destinationPortId,other.id);assert.equal(other.cargo,hatch);assert.equal(s.score.red,hatch?3:0);assert.equal(p.cargo,true);
- other.cargo=true;s.robot.held='cargo';assert.equal(targetStatus(s).reason,'occupied');}
+ other.cargo=true;s.robot.held='cargo';assert.equal(targetStatus(s).willReject,true);}
 });
 test('nearby floor cargo wins over station alignment and the highlight target matches the acquired piece',()=>{
  const s=createState();Object.assign(s.robot,{x:-7.14,z:-2.85,y:0,heading:-Math.PI/2});s.selectedPiece='cargo';s.pieces=[newPiece('cargo',-7.7,-2.8),newPiece('cargo',-7.5,-2.8)];const target=intakeTarget(s,PROFILES[0]);assert.equal(target.type,'floor');assert.equal(target.pieceIndex,1);collect(s);assert.equal(s.assist,null);assert.equal(s.action.pieceIndex,1);advance(s);assert.equal(s.robot.held,'cargo');assert.equal(s.pieces[1].active,false);assert.equal(s.pieces[0].active,true);

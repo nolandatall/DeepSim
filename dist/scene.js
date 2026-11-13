@@ -7,7 +7,7 @@ import {createRocket} from './rocket-model.js';
 import {shipCargoRest} from './ship-layout.js';
 import {sandstormScoringGuide,GUIDE_OPACITY} from './scoring-guide.js';
 import {intakeTarget} from './intake-target.js';
-import {effectiveCamera,firstPersonPose,rocketOccludes,createStableFollowCamera,createScoringCamera,rocketScoringFaceVisible,advanceCameraFade} from './camera-policy.js';
+import {effectiveCamera,firstPersonPose,followPose,rocketOccludes,createStableFollowCamera,createScoringCamera,rocketScoringFaceVisible,advanceCameraFade} from './camera-policy.js';
 import {batchStaticGeometry} from './static-batch.js';
 import {DEPOTS,depotRails} from './depots.js';
 import {rocketRest} from './rocket-routing.js';
@@ -187,7 +187,7 @@ export function createScene(container,initial){
     looseCargo.update(pieceVisuals);
     while(flightVisuals.length<s.flights.length){const b=cargo();b.castShadow=false;scene.add(b);flightVisuals.push(b);}flightVisuals.forEach((b,i)=>{b.visible=i<s.flights.length;if(b.visible){const f=s.flights[i];b.position.set(f.x,f.y,f.z);b.rotation.x+=dt*5;}});
     const status=targetStatus(s),cargoAim=(r.held||s.selectedPiece)==='cargo';target.visible=!!status.highlight&&screen==='game'&&!cargoAim;cargoTarget.visible=!!status.highlight&&screen==='game'&&cargoAim;
-    if(status.port){const a=portAnchor(status.port,r.held||s.selectedPiece);target.position.set(a.x+a.nx*.05,a.y,a.z+a.nz*.05);target.lookAt(target.position.clone().add(new THREE.Vector3(a.nx,0,a.nz)));target.material.color.set(status.ready?'#a6ffb1':'#ffe090');cargoTarget.position.copy(target.position);cargoTarget.quaternion.copy(target.quaternion);}
+    if(status.port){const a=portAnchor(status.port,r.held||s.selectedPiece);target.position.set(a.x+a.nx*.05,a.y,a.z+a.nz*.05);target.lookAt(target.position.clone().add(new THREE.Vector3(a.nx,0,a.nz)));target.material.color.set(status.willReject?'#ff3030':status.ready?'#a6ffb1':'#ffe090');cargoTarget.position.copy(target.position);cargoTarget.quaternion.copy(target.quaternion);cargoTarget.material.color.set(status.willReject?'#ff3030':'#a6ffb1');}
     const zone=climbZone(s);climbMarker.position.set(zone.x,.087,zone.z);climbMarker.visible=screen==='game'&&!replayView&&zone.near&&!r.climb&&!s.buddyRaised&&!['sandstorm','field-reset','settling','finished'].includes(s.phase);
     climbSigns.forEach((sign,i)=>{sign.visible=climbMarker.visible&&zone.target===i+2;sign.position.set(zone.x-(s.alliance==='red'?-1:1)*.35,.21,zone.z+(zone.z>0?-.74:.74));});
     const effective=effectiveCamera(s,screen,cameraMode),force=effective==='robot';
@@ -195,7 +195,7 @@ export function createScene(container,initial){
     if(effective==='robot'){
       const guide=sandstormScoringGuide(s,status);target.visible=guide.visible&&!cargoAim;cargoTarget.visible=guide.visible&&cargoAim;
       target.material.color.set(guide.color);cargoTarget.material.color.set(guide.color);target.material.opacity=cargoTarget.material.opacity=guide.opacity;
-    }else{target.material.opacity=cargoTarget.material.opacity=GUIDE_OPACITY;cargoTarget.material.color.set('#a6ffb1');}
+    }else{target.material.opacity=cargoTarget.material.opacity=GUIDE_OPACITY;cargoTarget.material.color.set(status.willReject?'#ff3030':'#a6ffb1');}
     guideBacking.visible=effective==='robot'&&target.visible;guideBacking.position.copy(target.position);guideBacking.quaternion.copy(target.quaternion);
     firstPersonPiece.visible=effective==='robot'&&!!r.held;firstPanel.visible=r.held==='hatch';firstCargo.visible=r.held==='cargo';
     robotShadow.position.set(r.x,Math.max(0,r.y-.02)+.006,r.z);robotShadow.rotation.z=-r.heading;
@@ -212,10 +212,10 @@ export function createScene(container,initial){
       camera.fov=65;if(lastMode!=='stablegame')stableCamera.reset();const pose=stableCamera.pose(s,dt);if(pose.turning)revision++;desiredPos=new THREE.Vector3(pose.position.x,pose.position.y,pose.position.z);desiredTarget=new THREE.Vector3(pose.target.x,pose.target.y,pose.target.z);
 
     }else if(effective==='follow'){
-      camera.fov=72;desiredPos=new THREE.Vector3(r.x-Math.sin(r.heading)*3.6,r.y+2.7,r.z-Math.cos(r.heading)*3.6);desiredTarget=new THREE.Vector3(r.x+Math.sin(r.heading)*.8,r.y+.45,r.z+Math.cos(r.heading)*.8);
+      camera.fov=72;const pose=followPose(r);desiredPos=new THREE.Vector3(pose.position.x,pose.position.y,pose.position.z);desiredTarget=new THREE.Vector3(pose.target.x,pose.target.y,pose.target.z);
     }else{const fit=overviewPosition(screen);desiredPos=fit.position;desiredTarget=fit.target;}
-    if(effective==='stable'||effective==='follow'){
-      if(lastMode!==effective+'game')scoringCamera.reset();
+    if(effective==='stable'){
+      if(lastMode!=='stablegame')scoringCamera.reset();
       const pose=scoringCamera.adjust(s,{position:desiredPos,target:desiredTarget},dt);if(pose.turning)revision++;rocketView=pose.rocketView;
       desiredPos.set(pose.position.x,pose.position.y,pose.position.z);desiredTarget.set(pose.target.x,pose.target.y,pose.target.z);
     }

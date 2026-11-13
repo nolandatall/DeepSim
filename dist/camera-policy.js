@@ -8,6 +8,10 @@ export function firstPersonPose(r){
   const sin=Math.sin(r.heading),cos=Math.cos(r.heading),height=r.y+r.lift+.40;
   return {position:{x:r.x+sin*.24,y:height,z:r.z+cos*.24},target:{x:r.x+sin*6,y:height-.18,z:r.z+cos*6}};
 }
+// Ordinary Follow always tracks the robot's orientation, including while scoring.
+export function followPose(r){
+ return {position:{x:r.x-Math.sin(r.heading)*3.6,y:r.y+2.7,z:r.z-Math.cos(r.heading)*3.6},target:{x:r.x+Math.sin(r.heading)*.8,y:r.y+.45,z:r.z+Math.cos(r.heading)*.8}};
+}
 // Conservative cylinder intersection along the camera-to-subject segment.
 export function rocketOccludes(camera,subject,center){
   const dx=subject.x-camera.x,dz=subject.z-camera.z,len=dx*dx+dz*dz;if(len<1e-8)return false;
@@ -42,7 +46,7 @@ export const SCORING_CAMERA_MAX_TURN=Math.PI/6;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=t=>t*t*(3-2*t);
 // A scoring request is explicit intent, never a proximity/selection change.
 function scoringRequest(s){
- const source=s.assist?.portId?s.assist:s.action?.type==='shoot'?s.action:(s.flights||[]).find(f=>f.physics==='ship'&&f.time<.12);
+ const source=s.assist?.portId?s.assist:s.action?.type==='shoot'?s.action:(s.flights||[]).find(f=>f.physics==='ship'&&!f.fromLoose&&f.time<.12);
  if(!source)return null;const port=s.ports?.find(p=>p.id===source.portId);if(!port)return null;
  const kind=source.kind||(source.physics==='ship'?'cargo':s.robot.held||s.selectedPiece||'cargo');
  const inboard=-Math.sign(port.z),rocket=port.structure==='rocket',anchor=rocket&&kind==='cargo'?{x:Math.sign(port.x)*2.44,y:.70+(port.level-1)*.71,z:Math.sign(port.z)*3.55+inboard*.52,nx:0,nz:inboard}:{x:port.x,y:kind==='cargo'?1.04:rocket?.48+(port.level-1)*.71:.48,z:port.z,nx:port.nx,nz:port.nz};
