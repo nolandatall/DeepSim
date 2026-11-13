@@ -1,4 +1,4 @@
-# DeepSim 0.9.16
+# DeepSim 0.9.17
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 167 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 175 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -156,3 +156,11 @@ Validation: 167 automated tests, plus browser font previews, cancellation, save/
 ## Default typeface (0.9.16)
 
 Orbitron is now the default interface font, including initial CSS rendering, new browser settings, old settings without a font selection, invalid font fallback, and Restore defaults. Explicitly saved font selections still apply.
+
+## Rocket camera and safe L1 starts (0.9.17)
+
+Follow and Stable follow now ease toward an outside view of the nearby rocket scoring face, with separate views for hatch panels and cargo. Camera distance stays constant. Approach/exit hysteresis avoids boundary flicker; the previous camera resumes when leaving the rocket. Target framing includes the robot and selected scoring level. A face visible from outside remains opaque instead of fading because its own target intersects the old conservative occlusion volume. First-person Sandstorm vision stays unchanged.
+
+Start validation, drag bounds and both preview icons now include the same 14 mm bumper bevel as HAB contact physics. A small seam clearance prevents a valid L1 start touching the L2/L3 deck. Previously accepted edge coordinates safely fall back or snap to a legal position instead of jumping upward at the first physics step.
+
+Validation: 175 automated tests. Rocket view tests independently intersect rays against the rendered rocket mesh at all levels, all four rockets, both hatch faces and both camera modes. L1 regressions cover all archetypes, both alliances, center/outer lanes, legacy coordinates and preserved supported-L2 exits. Browser QA includes rocket views and dragging L3 Swerve beside the center-deck boundary, followed by a successful Sandstorm exit worth 3 points. See `research/v0917/validation.txt`.

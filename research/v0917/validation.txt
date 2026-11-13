@@ -1,0 +1,13 @@
+DeepSim 0.9.17 validation
+
+175 tests passed, 0 failed.
+
+Rocket camera: source-authored temporary preview used the actual engine, renderer and robot/rocket models. Verified red far-sideline L3 hatch and cargo approaches in Stable follow, plus blue near-sideline Follow. Scoring surfaces visible and rocket opaque. Unit tests independently intersect camera-to-robot and camera-to-target rays with the rendered rocket triangles for 96 combinations (four rockets, two faces, three levels, two piece types, two cameras), as well as boundary hysteresis, constant camera distance, heading independence, empty intake, return to ordinary camera and existing cargo-ship views.
+
+Start reproduction before fix: a legalStart-accepted x=-6.5, z=0, heading=pi/2 started at y=.08, then jumped to y=.56 on its first tick and remained at x=-6.5 after 120 forward-input ticks. At z=-1.1 the same X jumped to y=.23. Physics includes the bumper bevel; the validator and icons did not.
+
+Start fix: include that same bevel in validation and preview geometry, with seam clearance. Tests reject and safely snap the previously accepted edge starts for every archetype and alliance. L3 Swerve exits all tested L1 lanes for 3 points; supported L2 starts retain their height and 6-point exit.
+
+Browser localhost:4174: actual application, L3 Swerve full match. Dragged icon near old x=6.5 center-deck boundary; preview snapped to legal L1, started match and drove forward. Observed Sandstorm, red score 3 and Sandstorm bonus +3. Camera remained first person as requested. Screenshots retained here.
+
+Temporary __qa0917.html removed from dist before packaging. User screenshots retained outside public source/deployment.

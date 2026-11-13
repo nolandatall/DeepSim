@@ -7,7 +7,7 @@ import {createRocket} from './rocket-model.js';
 import {shipCargoRest} from './ship-layout.js';
 import {sandstormScoringGuide,GUIDE_OPACITY} from './scoring-guide.js';
 import {intakeTarget} from './intake-target.js';
-import {effectiveCamera,firstPersonPose,rocketOccludes,createStableFollowCamera} from './camera-policy.js';
+import {effectiveCamera,firstPersonPose,rocketOccludes,createStableFollowCamera,createRocketScoringCamera,rocketScoringFaceVisible} from './camera-policy.js';
 import {batchStaticGeometry} from './static-batch.js';
 import {DEPOTS,depotRails} from './depots.js';
 import {rocketRest} from './rocket-routing.js';
@@ -134,7 +134,7 @@ export function createScene(container,initial){
   let pieceVisuals=[],flightVisuals=[];
   const looseCargo=createCargoInstances(scene,ballGeometry,cargoMat,ink.silhouetteMaterial);
   transferPiece=new THREE.Group();const transferPanel=hatch(),transferCargo=cargo();transferPiece.add(transferPanel,transferCargo);scene.add(transferPiece);
-  const stableCamera=createStableFollowCamera();
+  const stableCamera=createStableFollowCamera(),rocketCamera=createRocketScoringCamera();
   let revision=0,smoothFov=50,lastMode='',smoothPosition=new THREE.Vector3(),smoothTarget=new THREE.Vector3();
   const resize=new ResizeObserver(()=>{renderer.setSize(container.clientWidth,container.clientHeight,false);ink.resize(container.clientWidth,container.clientHeight);camera.aspect=container.clientWidth/container.clientHeight;camera.updateProjectionMatrix();});resize.observe(container);
   const fitPoints=[];for(const x of [-8.45,8.45])for(const z of [-4.4,4.4])fitPoints.push(new THREE.Vector3(x,.1,z));for(const x of [-2.44,2.44])for(const z of [-3.55,3.55])fitPoints.push(new THREE.Vector3(x,3.17,z));
@@ -205,7 +205,7 @@ export function createScene(container,initial){
       if(pickup.type==='floor'){const g=pickup.piece;glow.position.set(g.x,g.y+.006,g.z);glow.rotation.set(pickup.kind==='hatch'?-Math.PI/2:0,0,0);if(s.action?.stage==='transfer'&&transferPiece.visible){glow.position.copy(transferPiece.position);glow.quaternion.copy(transferPiece.quaternion);}glow.visible=true;}
       else{const st=stations.find(st=>st.side===(s.alliance==='red'?-1:1)&&st.z===pickup.stationZ);if(st){st.station.updateMatrixWorld(true);const supply=pickup.kind==='cargo'?st.ball:st.panel;glow.position.copy(supply.getWorldPosition(new THREE.Vector3()));glow.quaternion.copy(supply.getWorldQuaternion(new THREE.Quaternion()));glow.visible=supply.visible;if(s.assist?.stage==='transfer'){glow.position.copy(transferPiece.position);glow.quaternion.copy(transferPiece.quaternion);glow.visible=true;}}}
     }
-    let desiredPos,desiredTarget;
+    let desiredPos,desiredTarget,rocketView=null;
     if(effective==='robot'){
       camera.fov=86;const pose=firstPersonPose(r);desiredPos=new THREE.Vector3(pose.position.x,pose.position.y,pose.position.z);desiredTarget=new THREE.Vector3(pose.target.x,pose.target.y,pose.target.z);
     }else if(effective==='stable'){
@@ -214,12 +214,17 @@ export function createScene(container,initial){
     }else if(effective==='follow'){
       camera.fov=72;desiredPos=new THREE.Vector3(r.x-Math.sin(r.heading)*3.6,r.y+2.7,r.z-Math.cos(r.heading)*3.6);desiredTarget=new THREE.Vector3(r.x+Math.sin(r.heading)*.8,r.y+.45,r.z+Math.cos(r.heading)*.8);
     }else{const fit=overviewPosition(screen);desiredPos=fit.position;desiredTarget=fit.target;}
+    if(effective==='stable'||effective==='follow'){
+      if(lastMode!==effective+'game')rocketCamera.reset();
+      const pose=rocketCamera.adjust(s,{position:desiredPos,target:desiredTarget},dt);if(pose.turning)revision++;rocketView=pose.rocketView;
+      desiredPos.set(pose.position.x,pose.position.y,pose.position.z);desiredTarget.set(pose.target.x,pose.target.y,pose.target.z);
+    }
     if(screen==='game')camera.fov=Math.min(110,camera.fov+(settings.fov||72)-72);
     const identity=effective+screen;if(!lastMode||force){smoothPosition.copy(desiredPos);smoothTarget.copy(desiredTarget);smoothFov=camera.fov;}else{smoothPosition.lerp(desiredPos,1-Math.exp(-dt*13));smoothTarget.lerp(desiredTarget,1-Math.exp(-dt*15));smoothFov+=(camera.fov-smoothFov)*(1-Math.exp(-dt*13));}camera.fov=smoothFov;
     lastMode=identity;camera.position.copy(smoothPosition);camera.lookAt(smoothTarget);camera.updateProjectionMatrix();
     const subjects=[{x:r.x,y:r.y+.3,z:r.z},{x:r.x+Math.sin(r.heading)*.5,y:r.y+r.lift,z:r.z+Math.cos(r.heading)*.5}];
     if(status.port&&status.ready){const a=portAnchor(status.port,r.held||s.selectedPiece);subjects.push(a);}
-    for(const g of rocketGroups){const fade=screen==='game'&&effective!=='robot'&&subjects.some(subject=>rocketOccludes(camera.position,subject,g));g.fade=fade?.14:1;for(const item of g.materials){item.material.opacity=item.opacity*g.fade;item.material.depthWrite=fade?false:item.depthWrite;}for(const line of g.inks)line.visible=!fade;}
+    for(const g of rocketGroups){const fade=screen==='game'&&effective!=='robot'&&!rocketScoringFaceVisible(rocketView,camera.position,r,g)&&subjects.some(subject=>rocketOccludes(camera.position,subject,g));g.fade=fade?.14:1;for(const item of g.materials){item.material.opacity=item.opacity*g.fade;item.material.depthWrite=fade?false:item.depthWrite;}for(const line of g.inks)line.visible=!fade;}
     // Adapt the pixel budget after sustained slow render frames, without
     // changing game speed, collision steps, or control response.
     renderFps+=(1/Math.max(.001,dt)-renderFps)*.08;qualityTime+=dt;frameCount++;
@@ -238,5 +243,5 @@ export function createScene(container,initial){
       const half=p.buddyCapacity?1.23:1.05,cam=new THREE.OrthographicCamera(-half*360/260,half*360/260,half,-half,.1,20);cam.position.set(2.5,2.2,3.5);cam.lookAt(0,.72,0);tr.render(ts,cam);images[p.id]=tr.domElement.toDataURL('image/png');ts.remove(model.group);
     }tr.dispose();tr.forceContextLoss();return images;
   }
-  return {render,thumbnails,performance:()=>({fps:Math.round(renderFps),scale:Math.round(pixelRatio*100),calls:renderer.info.render.calls,batching}),revision:()=>revision,driveHeading(){const dir=new THREE.Vector3();camera.getWorldDirection(dir);return Math.atan2(dir.x,dir.z);},resetOverview(){revision++;stableCamera.reset();}};
+  return {render,thumbnails,performance:()=>({fps:Math.round(renderFps),scale:Math.round(pixelRatio*100),calls:renderer.info.render.calls,batching}),revision:()=>revision,driveHeading(){const dir=new THREE.Vector3();camera.getWorldDirection(dir);return Math.atan2(dir.x,dir.z);},resetOverview(){revision++;stableCamera.reset();rocketCamera.reset();}};
 }

@@ -1,5 +1,5 @@
 import {HAB_RAMP_TRIANGLES,rampHeight} from './hab-ramps.js';
-export const ROBOT_HALF_WIDTH=.43,ROBOT_HALF_LENGTH=.49;
+export const ROBOT_HALF_WIDTH=.43,ROBOT_HALF_LENGTH=.49,ROBOT_CONTACT_MARGIN=.014;
 export function terrainHeight(x,z){
   const ax=Math.abs(x),az=Math.abs(z);if(az>1.915||ax<5.80)return 0;
   if(ax<7)return rampHeight(ax,z);if(az>1.625)return 0;return az<.61?.56:.23;
@@ -10,7 +10,7 @@ export function footprint(x,z,heading,hw=ROBOT_HALF_WIDTH,hl=ROBOT_HALF_LENGTH){
   return points;
 }
 export const supportHeight=(x,z,h)=>Math.max(...footprint(x,z,h).map(p=>terrainHeight(p.x,p.z)));
-export function crossedHabLine(robot,alliance){const side=alliance==='red'?-1:1;return footprint(robot.x,robot.z,robot.heading,ROBOT_HALF_WIDTH+.014,ROBOT_HALF_LENGTH+.014).every(q=>side*q.x<5.8);}
+export function crossedHabLine(robot,alliance){const side=alliance==='red'?-1:1;return footprint(robot.x,robot.z,robot.heading,ROBOT_HALF_WIDTH+ROBOT_CONTACT_MARGIN,ROBOT_HALF_LENGTH+ROBOT_CONTACT_MARGIN).every(q=>side*q.x<5.8);}
 // Manual §5.3: bumper height and actual support determine HAB level, not
 // the animation stage or whether the whole chassis is inside one deck rectangle.
 export function platformLevel(robot,alliance){
@@ -21,7 +21,7 @@ export function platformLevel(robot,alliance){
     if(foot.y-.014<=surface+.02)contacts.push({height:Math.min(surface,foot.y-.014),hab:side*x>=5.80&&Math.abs(z)<=1.915});
   }
   if(side*robot.x<5.80||!contacts.length||contacts.some(c=>!c.hab))return 0;
-  const bumperBottom=Math.min(...bodyContacts(robot,ROBOT_HALF_WIDTH+.014,ROBOT_HALF_LENGTH+.014).map(q=>q.y))+.026*Math.cos(robot.pitch||0)*Math.cos(robot.roll||0);
+  const bumperBottom=Math.min(...bodyContacts(robot,ROBOT_HALF_WIDTH+ROBOT_CONTACT_MARGIN,ROBOT_HALF_LENGTH+ROBOT_CONTACT_MARGIN).map(q=>q.y))+.026*Math.cos(robot.pitch||0)*Math.cos(robot.roll||0);
   const support=Math.min(...contacts.map(c=>c.height));
   for(const [level,height] of [[3,.56],[2,.23],[1,.08]])if(bumperBottom>=height-.003&&support>=height-.02)return level;
   return 0;
@@ -86,7 +86,7 @@ function clipToPatch(points,x0,x1,z0,z1){
   return polygon;
 }
 export function undersideSupport(robot,contacts=null){
-  const samples=bodyContacts(robot,ROBOT_HALF_WIDTH+.014,ROBOT_HALF_LENGTH+.014),corners=[samples[0],samples[6],samples[8],samples[2]];
+  const samples=bodyContacts(robot,ROBOT_HALF_WIDTH+ROBOT_CONTACT_MARGIN,ROBOT_HALF_LENGTH+ROBOT_CONTACT_MARGIN),corners=[samples[0],samples[6],samples[8],samples[2]];
   let height=Math.max(0,...samples.map(q=>-q.offsetY));
   const contact=(surface,q,side=1)=>{if(contacts&&Math.abs(robot.y+q.offsetY-surface)<=.008)contacts.push({height:surface,hab:(robot.x<0?-1:1)===side&&q.x>=5.80&&Math.abs(q.z)<=1.915});};
   if(contacts)for(const q of samples)if(terrainHeight(q.x,q.z)===0&&Math.abs(q.y)<=.008)contacts.push({height:0,hab:false});
@@ -111,7 +111,7 @@ export function undersideSupport(robot,contacts=null){
 export function habDriveAllowed(s,to,from=s.robot){
   if(s.mode!=='match'||platformLevel(from,s.alliance)!==3)return true;
   const side=s.alliance==='red'?-1:1;
-  return footprint(to.x,to.z,to.heading,ROBOT_HALF_WIDTH+.014,ROBOT_HALF_LENGTH+.014).every(q=>side*q.x>=7&&side*q.x<=8.20&&Math.abs(q.z)<.61);
+  return footprint(to.x,to.z,to.heading,ROBOT_HALF_WIDTH+ROBOT_CONTACT_MARGIN,ROBOT_HALF_LENGTH+ROBOT_CONTACT_MARGIN).every(q=>side*q.x>=7&&side*q.x<=8.20&&Math.abs(q.z)<.61);
 }
 export function canTraverse(from,to){
   const before=footprint(from.x,from.z,from.heading),after=footprint(to.x,to.z,to.heading),body=bodyContacts({...from,y:from.y||0});

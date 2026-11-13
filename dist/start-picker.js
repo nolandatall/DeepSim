@@ -1,3 +1,5 @@
+import {ROBOT_HALF_WIDTH,ROBOT_HALF_LENGTH,ROBOT_CONTACT_MARGIN} from './hab.js';
+const HW=ROBOT_HALF_WIDTH+ROBOT_CONTACT_MARGIN,HL=ROBOT_HALF_LENGTH+ROBOT_CONTACT_MARGIN;
 import {DEPOTS} from './depots.js';
 import {legalStart,defaultStart,canStartL2} from './starts.js';
 // Give a legal footprint a little magnetic pull without allowing an L3 start.
@@ -22,7 +24,7 @@ export function snapStartDrop(profile,alliance,pose){
 export function startDragPreview(profile,alliance,pose){
   const candidate=snapStartDrop(profile,alliance,pose);if(candidate)return {pose:candidate,valid:true};
   const side=alliance==='red'?-1:1,fallback=defaultStart(profile,alliance),heading=Number.isFinite(pose.heading)?pose.heading:fallback.heading;
-  const ex=.43*Math.abs(Math.cos(heading))+.49*Math.abs(Math.sin(heading)),ez=.43*Math.abs(Math.sin(heading))+.49*Math.abs(Math.cos(heading)),margin=.025;
+  const ex=HW*Math.abs(Math.cos(heading))+HL*Math.abs(Math.sin(heading)),ez=HW*Math.abs(Math.sin(heading))+HL*Math.abs(Math.cos(heading)),margin=.025;
   const x=Number.isFinite(pose.x)?side*pose.x:side*fallback.x,z=Number.isFinite(pose.z)?pose.z:fallback.z;
   const boundedX=Math.max(5.8+ex+margin,Math.min(8.23-ex-margin,x)),boundedZ=Math.max(-1.625+ez+margin,Math.min(1.625-ez-margin,z));
   return {pose:{x:side*boundedX,z:boundedZ,heading,level:boundedX>=7?2:1},valid:false};
@@ -43,7 +45,7 @@ export function createStartPicker(root,onPick){
     fg.setAttribute('transform',`translate(${430+pose.x*50} ${215+pose.z*50}) rotate(${-pose.heading*180/Math.PI})`);
     fg.querySelector('rect').setAttribute('fill',color);fg.querySelector('rect').setAttribute('stroke',stroke);
     const sx=x=>25+(x-5.8)/2.43*350,sz=z=>20+(z+1.625)/3.25*260;
-    hg.querySelector('polygon').setAttribute('points',[[-.43,-.49],[.43,-.49],[.43,.49],[-.43,.49]].map(([x,z])=>`${sx(side*(pose.x+x*Math.cos(pose.heading)+z*Math.sin(pose.heading)))},${sz(pose.z-x*Math.sin(pose.heading)+z*Math.cos(pose.heading))}`).join(' '));
+    hg.querySelector('polygon').setAttribute('points',[[-HW,-HL],[HW,-HL],[HW,HL],[-HW,HL]].map(([x,z])=>`${sx(side*(pose.x+x*Math.cos(pose.heading)+z*Math.sin(pose.heading)))},${sz(pose.z-x*Math.sin(pose.heading)+z*Math.cos(pose.heading))}`).join(' '));
     hg.querySelector('polygon').setAttribute('fill',color);hg.querySelector('polygon').setAttribute('stroke',stroke);
     hg.querySelector('path').setAttribute('d',`M${sx(side*pose.x)} ${sz(pose.z)} L${sx(side*(pose.x+Math.sin(pose.heading)*.30))} ${sz(pose.z+Math.cos(pose.heading)*.30)}`);
     root.querySelector('#start-height-label').textContent=drag&&!drag.valid?'Invalid start':`HAB L${pose.level}`;
@@ -95,7 +97,7 @@ export function createStartPicker(root,onPick){
       for(const z of [-3.55,3.55])f+=`<circle cx="${430+ss*2.44*50}" cy="${215+z*50}" r="25" fill="${c}" stroke="#d7e0ef" stroke-width="2"/>`;
     }
     for(const d of DEPOTS){f+=rect(430+(d.x-d.length/2)*50,215+(d.z-d.width/2)*50,d.length*50,d.width*50,'#4b5669',`stroke="${d.side<0?'#ee3342':'#287aff'}"`);for(let i=0;i<3;i++)f+=`<circle cx="${430+(d.x+(i-1)*.331)*50}" cy="${215+d.z*50}" r="8" fill="#f89b37"/>`;}
-    f+=`<g data-start-robot><title>Drag robot to reposition</title>${rect(-21.5,-24.5,43,49,color,'rx="5" stroke="#ffdb71" stroke-width="3"')}<path d="M-8 3 L0 18 L8 3" fill="none" stroke="#fff" stroke-width="3"/></g>`;field.innerHTML=f;
+    f+=`<g data-start-robot><title>Drag robot to reposition</title>${rect(-HW*50,-HL*50,HW*100,HL*100,color,'rx="5" stroke="#ffdb71" stroke-width="3"')}<path d="M-8 3 L0 18 L8 3" fill="none" stroke="#fff" stroke-width="3"/></g>`;field.innerHTML=f;
     const sx=x=>25+(x-5.8)/2.43*350,sz=z=>20+(z+1.625)/3.25*260;
     let h=rect(25,20,350,260,'#121d33','stroke="#6381ac" rx="4"');
     h+=rect(sx(6.09),20,sx(7)-sx(6.09),260,'#8092a9')+rect(sx(7),20,sx(8.23)-sx(7),81.2,'#b3bdc9')+rect(sx(7),sz(-.61),sx(8.23)-sx(7),sz(.61)-sz(-.61),'#52617a')+rect(sx(7),sz(.61),sx(8.23)-sx(7),81.2,'#b3bdc9');
