@@ -207,7 +207,7 @@ test('starting poses stay on supported HAB L1/L2 and only two presets permit L2'
 test('L2 drive-off has gravity, pitch and six-point Sandstorm exit on both alliances',()=>{
   for(const alliance of ['red','blue']){
     const s=createState('elevator',alliance,1,'match',{startingLevel:2});let tilted=false,airborne=false;
-    for(let i=0;i<90;i++){tick(s,{forward:1});tilted||=Math.abs(s.robot.pitch)>.05;airborne||=s.robot.vy<-.01;}
+    for(let i=0;i<300;i++){tick(s,{forward:1});tilted||=Math.abs(s.robot.pitch)>.05;airborne||=s.robot.vy<-.01;}
     assert.ok(tilted);assert.ok(airborne);assert.equal(s.robot.y,0);assert.equal(s.breakdown.sandstorm,6);
   }
 });

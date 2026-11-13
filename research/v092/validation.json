@@ -1,0 +1,33 @@
+{
+  "release": "0.9.2",
+  "automated": {
+    "passed": 101,
+    "failed": 0,
+    "command": "node --test tests/*.test.mjs"
+  },
+  "browser": {
+    "preview": "http://localhost:4174/",
+    "viewport": "1280x720",
+    "checks": [
+      "Esc opens Resume / Settings / Abort match without exit confirmation",
+      "Match clock stays at 2:30 across pause and nested Settings",
+      "Saving and canceling Settings both return to Pause",
+      "Only Abort opens exit confirmation; Escape returns to Pause",
+      "Resume and Escape return focus to the field",
+      "Confirming Abort returns to main menu",
+      "Sandbox pause shows Leave sandbox",
+      "Backquote restart shortcut remains active",
+      "115% default turning shown in setup",
+      "L1/L2/L3 have adjacent keycaps without shrinking level labels",
+      "Restart and Pause appear on left; piece totals larger on right",
+      "Settings and Controls larger near brand; Main menu header button removed",
+      "Bottom bar uses uniform translucent navy and 1px top edge"
+    ],
+    "console_errors": []
+  },
+  "handling": {
+    "l2_start_descent_speed_cap_mps": 0.45,
+    "scope": "Sandstorm L2 starting descent until supported on L1",
+    "default_turn_percent": 115
+  }
+}

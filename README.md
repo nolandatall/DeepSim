@@ -1,4 +1,4 @@
-# DeepSim 0.9.1
+# DeepSim 0.9.2
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -12,13 +12,13 @@ The launcher uses an installed Node.js, or the existing Codex Node runtime on th
 
 ## Hosting
 
-Existing owner-private Site: https://deepspacesim-training.aceticisle1.chatgpt.site/
+Public Site: https://deepspacesim-training.aceticisle1.chatgpt.site/
 
 Source synchronization and publication use the supported Sites workflow for project `appgprj_6af6075667d08191bd3ef9d31b6b9954`. Local launchers serve the same static files.
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 98 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 101 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -63,3 +63,7 @@ The compact driver panel shows L1/L2/L3 and Climb L2/L3. Climb H, camera Tab, Dr
 Qualification-style practice RP follow manual Table 5-1: win 2 or tie 1; at least 15 HAB-climb points 1; one rocket with all six scored hatches and six cargo 1. A Playoff match type awards no RP. Singleplayer practice compares against the displayed opponent score; it does not model a complete opposing alliance.
 
 Replay speed can be changed directly in the replay player from 0.25× through 4× without opening Settings. Settings still specifies the default speed.
+
+## Pause and driver HUD (0.9.2)
+
+Esc opens a pause menu with Resume, Settings, and Leave sandbox / Abort match. Match time, mechanisms, and physics stay paused until Resume; only Leave / Abort opens the exit confirmation. Settings returns to the pause menu. Sandstorm L2 starts crawl at 0.45 m/s until fully down on L1, then recover normal speed. Default turning is 115%, adjustable in Advanced handling. The HUD has larger piece counts, keycaps beside L1/L2/L3, Restart and Pause on the left, larger header controls, and a translucent bottom bar with a thin top edge.

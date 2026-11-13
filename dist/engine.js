@@ -48,11 +48,11 @@ export function createState(profileId='elevator',alliance='red',speedScale=1,mod
   const start=resolveStart(profile,alliance,options),startingLevel=start.level;
   const preload=options.preload==='cargo'&&!profile.hatchOnly?'cargo':options.preload==='none'?null:'hatch';
   const ports=makePorts(),score=applyShipPresets(ports,mode,options.shipPresets);
-  return {version:12,matchType:mode==='sandbox'?'practice':options.matchType==='playoff'?'playoff':'qualification',habPoints:{red:0,blue:0},rankingPoints:null,alignTimeScale:clamp(Number(options.alignTimeScale)||1,.5,2),shotSeed:(Number(options.shotSeed)>>>0)||((Math.random()*4294967295)>>>0)||1,profileId:profile.id,alliance,speedScale,turnScale:clamp(Number(options.turnScale)||1,.75,2),acceleration:clamp(Number(options.acceleration)||12,6,18),mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
+  return {version:12,matchType:mode==='sandbox'?'practice':options.matchType==='playoff'?'playoff':'qualification',habPoints:{red:0,blue:0},rankingPoints:null,alignTimeScale:clamp(Number(options.alignTimeScale)||1,.5,2),shotSeed:(Number(options.shotSeed)>>>0)||((Math.random()*4294967295)>>>0)||1,profileId:profile.id,alliance,speedScale,turnScale:clamp(Number(options.turnScale)||1.15,.75,2),acceleration:clamp(Number(options.acceleration)||12,6,18),mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
     robot:{x:start.x,z:start.z,y:startingLevel===2?.23:.08,heading:start.heading,pitch:0,roll:0,vy:0,vx:0,vz:0,driveVelocity:0,level:1,lift:.48,liftTarget:.48,liftVelocity:0,held:mode==='match'?preload:null,omega:0,climb:null},
     ports,pieces:[...depotCargo(),...(mode==='sandbox'?[-1,1].flatMap(side=>[-1.85,1.85].map(z=>newPiece('hatch',side*4.7,z))):[])],
     score,scored:{hatch:0,cargo:0},breakdown:{preset:score[alliance],pieces:0,sandstorm:0,hab:0,buddy:0},
-    selectedPiece:profile.hatchOnly?'hatch':options.preload==='cargo'?'cargo':'hatch',events:[],notice:'',noticeId:0,assist:null,action:null,flights:[],startingLevel,sandstormAwarded:false,exitedHab:mode!=='match',climbTarget:profile.climbLevel,driveFrame:'camera',transitionDone:false,
+    selectedPiece:profile.hatchOnly?'hatch':options.preload==='cargo'?'cargo':'hatch',events:[],notice:'',noticeId:0,assist:null,action:null,flights:[],startingLevel,l2StartDescent:mode==='match'&&startingLevel===2,sandstormAwarded:false,exitedHab:mode!=='match',climbTarget:profile.climbLevel,driveFrame:'camera',transitionDone:false,
     partners:profile.buddyCapacity&&mode==='match'?makePartners(alliance,true):[],buddyArmed:false,buddyRaised:false,buddyDeployment:0};
 }
 function announce(s,text){s.notice=text;s.noticeId++;}
@@ -89,7 +89,10 @@ function heldCargoBlocked(r,x,z,heading){
 }
 function moveRobot(s,vx,vz,dt){
   const r=s.robot,controlledDescent=s.mode==='sandbox'&&r.y>.081;
-  if(controlledDescent&&r.y>.27){const scale=Math.min(1,.9/Math.hypot(vx,vz));vx*=scale;vz*=scale;r.vx=vx;r.vz=vz;r.driveVelocity=clamp(r.driveVelocity,-.9,.9);}
+  if(s.l2StartDescent&&r.y<=.095&&supportHeight(r.x,r.z,r.heading)<=.081)s.l2StartDescent=false;
+  // Crawl off the elevated Sandstorm start; release the cap on reaching L1.
+  const speedLimit=s.l2StartDescent&&s.mode==='match'&&s.phase==='sandstorm'?.45:controlledDescent&&r.y>.27?.9:Infinity;
+  if(Number.isFinite(speedLimit)){const scale=Math.min(1,speedLimit/(Math.hypot(vx,vz)||1));vx*=scale;vz*=scale;r.vx=vx;r.vz=vz;r.driveVelocity=clamp(r.driveVelocity,-speedLimit,speedLimit);}
   const nx=r.x+vx*dt,nz=r.z+vz*dt;
   const canMove=(x,z)=>(!robotBlocked(x,z,r.heading)||robotOverlap(x,z,r.heading)<robotOverlap(r.x,r.z,r.heading)-1e-8)&&!heldCargoBlocked(r,x,z,r.heading)&&habDriveAllowed(s,{...r,x,z})&&canTraverse(r,{...r,x,z});
   if(profileFor(s).drive==='tank'&&!canMove(nx,nz)){r.vx=0;r.vz=0;r.driveVelocity=0;groundPose(r,dt,{controlledDescent});return;}

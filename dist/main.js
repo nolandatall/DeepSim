@@ -15,10 +15,10 @@ import {createStartPicker} from './start-picker.js';
 import {DriverInput} from './input.js';
 import {createScene} from './scene.js';
 const $=id=>document.getElementById(id),input=new DriverInput();
-const settings=createSettings({onSave:applySettings,onOpen:()=>input.clear(),onClose:()=>{input.clear();$('viewport').focus();}});
+const settings=createSettings({onSave:applySettings,onOpen:()=>input.clear(),onClose:()=>{input.clear();(pauseActive?$('pause-resume'):$('viewport')).focus();}});
 let padPrevious=new Set();
 let screen='menu',selectedProfile='elevator',selectedAlliance='red',selectedMode='match',cameraMode='follow',sessionMode='sandbox';
-let state=createState(),preview=createState(),hasSession=false,scene,lastNoticeId=0;
+let state=createState(),preview=createState(),hasSession=false,pauseActive=false,scene,lastNoticeId=0;
 let replaySampler=null,replayVisual=null,replaySpeed=1;
 let frames=[],lastCaptured=-1,replay=null,replayIndex=0,replayClock=0,replayPlaying=false,replayReturn='menu';
 let hangarReturn='setup',hangarSelection=selectedProfile,toastTimeout;
@@ -64,7 +64,7 @@ $('starting-level').addEventListener('change',()=>{startPose=null;refreshPreview
 $('change-robot').addEventListener('click',openHangar);
 $('hangar-back').addEventListener('click',()=>{refreshPreview();setScreen(hangarReturn);});
 $('use-robot').addEventListener('click',()=>{selectedProfile=hangarSelection;if(profileFor(preview).hatchOnly&&$('preload').value==='cargo')$('preload').value='hatch';refreshPreview();setScreen(hangarReturn);});
-$('brand').addEventListener('click',e=>{e.preventDefault();requestExit();});$('home-button').addEventListener('click',requestExit);
+$('brand').addEventListener('click',e=>{e.preventDefault();if(replay)exitReplay();else if(screen==='game'&&hasSession)openPause();else openMenu();});
 $('singleplayer-button').addEventListener('click',openSetup);$('setup-back').addEventListener('click',openMenu);
 $('start-session').addEventListener('click',startSession);
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{selectedMode=b.dataset.mode;refreshPreview();}));
@@ -84,7 +84,7 @@ $('controls-button').addEventListener('click',openControls);$('close-controls').
 $('multiplayer-button').addEventListener('click',()=>$('multiplayer-dialog').showModal());$('close-multiplayer').addEventListener('click',()=>$('multiplayer-dialog').close());
 $('multiplayer-solo').addEventListener('click',()=>{$('multiplayer-dialog').close();openSetup();});
 function feedback(message){if(!message)return;if(/Hatch attached|Cargo retained|HAB level.*reached|Sandstorm bonus/.test(message))playCue('success',settings.get().volume);else if(/Placement missed|Not scored|Cargo fell out/.test(message))playCue('miss',settings.get().volume);if(/Sandstorm bonus/.test(message))toast(message,'success');else if(/Hatch attached/.test(message))toast('Hatch scored','success');else if(/Cargo retained/.test(message))toast('Cargo scored','success');else if(/HAB level.*reached/.test(message))toast('Climb successful','success');else if(/Placement missed|Cargo fell out|Not scored/i.test(message))toast('Not scored','miss');else if(/Bay already full/.test(message))toast('Bay already full','miss');else if(/climb.*unavailable|climb.*timed out/i.test(message))toast(message);}
-function act(action){if(screen!=='game'||replay)return;const message=action();if(typeof message==='string')feedback(message);capture(true);updateUI();}
+function act(action){if(screen!=='game'||replay||pauseActive)return;const message=action();if(typeof message==='string')feedback(message);capture(true);updateUI();}
 $('collect-button').addEventListener('click',()=>act(()=>collect(state)));$('place-button').addEventListener('click',()=>act(()=>place(state)));$('climb-button').addEventListener('click',()=>act(()=>startClimb(state)));
 $('buddy-button').addEventListener('click',()=>act(()=>deployBuddies(state)));
 $('climb-mode').addEventListener('click',()=>{act(()=>cycleClimbMode(state));$('viewport').focus();});
@@ -100,7 +100,8 @@ window.addEventListener('keydown',e=>{
   if(settings.isOpen())return;
   if($('exit-dialog').open){if(e.code==='Escape'){e.preventDefault();if(!e.repeat)keepPlaying();}return;}
   if($('controls-dialog').open||$('multiplayer-dialog').open||e.metaKey||e.ctrlKey||e.altKey)return;
-  if(e.code==='Escape'){e.preventDefault();if(e.repeat)return;if(replay)exitReplay();else if(screen==='game')requestExit();else if(screen==='robots'){refreshPreview();setScreen(hangarReturn);}else if(screen==='setup'||screen==='replays')openMenu();return;}
+  if(pauseActive){if(e.code==='Escape'){e.preventDefault();if(!e.repeat)resumeSession();}return;}
+  if(e.code==='Escape'){e.preventDefault();if(e.repeat)return;if(replay)exitReplay();else if(screen==='game')openPause();else if(screen==='robots'){refreshPreview();setScreen(hangarReturn);}else if(screen==='setup'||screen==='replays')openMenu();return;}
   if(screen!=='game'||e.target.matches('select,input'))return;
   const code=canonicalKey(settings.get(),e.code);if(!code)return;
   const movement=['KeyW','KeyA','KeyS','KeyD','KeyJ','KeyL'],actions=['KeyE','KeyK','KeyQ','KeyH','KeyC','KeyB','Backquote','Space','Tab','Digit1','Digit2','Digit3'];
@@ -110,7 +111,7 @@ window.addEventListener('keydown',e=>{
   if(frozen(state)&&code!=='Backquote')return;
   performAction(code);
 });
-function performAction(code){if(screen!=='game'||replay||settings.isOpen())return;if(code==='Tab'){if(state.phase!=='sandstorm')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}if(code==='Backquote'){restart();return;}if(frozen(state))return;
+function performAction(code){if(screen!=='game'||replay||pauseActive||settings.isOpen())return;if(code==='Tab'){if(state.phase!=='sandstorm')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}if(code==='Backquote'){restart();return;}if(frozen(state))return;
   if(code==='KeyE')act(()=>collect(state));if(code==='Space')act(()=>place(state));if(code==='KeyQ')act(()=>drop(state));if(code==='KeyH')act(()=>startClimb(state));
   if(code==='KeyB')act(()=>deployBuddies(state));
   if(code==='KeyC')act(()=>cycleClimbMode(state));
@@ -139,17 +140,30 @@ async function saveCurrentReplay(provided=null,force=false){
   return saveReplay(data,sessionId,{createdAt:sessionCreatedAt,mode:sessionMode,robotName:profileFor(state).name});
 }
 async function saveReplayButton(){try{if(await saveCurrentReplay(null,true))toast('Replay saved in this browser.');else toast('Play for a moment before saving a replay.');}catch(error){toast('Could not save this replay in the browser.');}}
+function openPause(){
+  if(screen!=='game'||!hasSession||replay||pauseActive)return;
+  input.clear();capture(true);pauseActive=true;
+  $('pause-leave').textContent=state.mode==='sandbox'?'Leave sandbox':'Abort match';
+  $('pause-dialog').showModal();
+}
+function resumeSession(){
+  $('pause-dialog').close();pauseActive=false;input.clear();$('viewport').focus();
+}
+$('pause-button').addEventListener('click',openPause);
+$('pause-resume').addEventListener('click',resumeSession);
+$('pause-settings').addEventListener('click',()=>settings.open());
+$('pause-leave').addEventListener('click',requestExit);
+$('pause-dialog').addEventListener('cancel',e=>{e.preventDefault();resumeSession();});
 function requestExit(){
-  if(replay){exitReplay();return;}
-  if(screen!=='game'||!hasSession){openMenu();return;}
+  if(!pauseActive||!$('pause-dialog').open)return;
   input.clear();capture(true);exitWithoutSave=false;$('exit-note').textContent=settings.get().autoSave?'Your replay will be saved in this browser.':'Automatic replay saving is off.';$('confirm-exit').textContent='Exit to menu';$('exit-dialog').showModal();
 }
-function keepPlaying(){$('exit-dialog').close();input.clear();$('viewport').focus();}
+function keepPlaying(){$('exit-dialog').close();input.clear();$('pause-resume').focus();}
 $('keep-playing').addEventListener('click',keepPlaying);$('exit-dialog').addEventListener('cancel',e=>{e.preventDefault();keepPlaying();});
 $('confirm-exit').addEventListener('click',async()=>{
   const button=$('confirm-exit');button.disabled=true;
-  try{if(!exitWithoutSave)await saveCurrentReplay();hasSession=false;$('exit-dialog').close();openMenu();}
-  catch(error){exitWithoutSave=true;$('exit-note').textContent='The replay could not be saved. Keep playing to try again, or exit without saving.';button.textContent='Exit without saving';}
+  try{if(!exitWithoutSave)await saveCurrentReplay();hasSession=false;$('exit-dialog').close();$('pause-dialog').close();pauseActive=false;openMenu();}
+  catch(error){exitWithoutSave=true;$('exit-note').textContent='The replay could not be saved. Go back to try again, or exit without saving.';button.textContent='Exit without saving';}
   finally{button.disabled=false;}
 });
 $('result-save').addEventListener('click',saveReplayButton);
@@ -164,7 +178,7 @@ shipSetup=createShipSetup($('ship-setup'),presets=>{shipPresets=presets;refreshP
 $('setup').querySelector('.setup-top').append($('start-session'));
 function updateUI(){
   const s=visibleState(),p=profileFor(s),r=s.robot,status=targetStatus(s),pickup=intakeTarget(s,p),storm=screen==='game'&&s.mode==='match'&&s.phase==='sandstorm';
-  $('main-menu').hidden=screen!=='menu';$('setup').hidden=screen!=='setup';$('robot-hangar').hidden=screen!=='robots';$('game-hud').hidden=screen!=='game';$('results').hidden=screen!=='results';$('home-button').hidden=screen==='menu';$('replay-library').hidden=screen!=='replays';
+  $('main-menu').hidden=screen!=='menu';$('setup').hidden=screen!=='setup';$('robot-hangar').hidden=screen!=='robots';$('game-hud').hidden=screen!=='game';$('results').hidden=screen!=='results';$('replay-library').hidden=screen!=='replays';
   document.body.classList.toggle('blind',storm&&s.sandstormView==='blind');document.body.classList.toggle('replaying',!!replay);
   document.querySelectorAll('[data-mode]').forEach(b=>{const active=b.dataset.mode===selectedMode;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
   document.querySelectorAll('[data-alliance]').forEach(b=>{const active=b.dataset.alliance===selectedAlliance;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
@@ -211,7 +225,7 @@ function updateKeyHints(){
  const names={W:'KeyW',S:'KeyS',A:'KeyA',D:'KeyD',J:'KeyJ',L:'KeyL',E:'KeyE',K:'KeyK',Q:'KeyQ',C:'KeyC',H:'KeyH',B:'KeyB','`':'Backquote',SPACE:'Space',TAB:'Tab'};
  document.querySelectorAll('kbd').forEach(k=>{if(!k.dataset.control)k.dataset.control=names[k.textContent.trim().toUpperCase()]||'';if(k.dataset.control)k.textContent=keyName(settings.get().keys[k.dataset.control]);});
  document.querySelectorAll('#controls-dialog .controls-list dt').forEach(dt=>{dt.dataset.original??=dt.textContent;dt.textContent=dt.dataset.original==='`'?keyName(settings.get().keys.Backquote):dt.dataset.original.replace(/\b(W|A|S|D|J|L|TAB|E|K|Q|C|H|B|SPACE|1|2|3)\b/g,v=>keyName(settings.get().keys[names[v]||'Digit'+v]));});
- for(const [i,k] of ['Digit1','Digit2','Digit3'].entries()){const b=document.querySelector(`[data-level="${i+1}"]`);if(b){b.textContent='L'+(i+1);b.title='Scoring level '+(i+1)+' · '+keyName(settings.get().keys[k]);b.setAttribute('aria-label','Level '+(i+1)+', '+keyName(settings.get().keys[k]));}}
+ for(const [i,k] of ['Digit1','Digit2','Digit3'].entries()){const b=document.querySelector(`[data-level="${i+1}"]`);if(b){b.querySelector('.level-name').textContent='L'+(i+1);b.title='Scoring level '+(i+1)+' · '+keyName(settings.get().keys[k]);b.setAttribute('aria-label','Level '+(i+1)+', '+keyName(settings.get().keys[k]));}}
  for(const id of ['target-hint','buddy-status','climb-hint'])$(id).textContent=$(id).textContent.replace(/\b(Space|Tab|E|Q|H|B)\b/g,v=>keyName(settings.get().keys[names[v.toUpperCase()]]));
  const pairs=['KeyW','KeyS'].map(k=>keyName(settings.get().keys[k])).join('/');$('move-hint').textContent=profileFor(visibleState()).drive==='tank'?pairs+' DRIVE':'CAMERA DRIVE';
 }
@@ -219,7 +233,7 @@ function readController(){
  let pad=null;try{pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);}catch{}
  settings.controllerStatus(pad?'Connected: '+pad.id:'No controller detected. Connect it and press a button.');
  const sample=gamepadInput(pad,settings.get()),pressed=new Set(sample.actions);
- const active=screen==='game'&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open&&!$('multiplayer-dialog').open&&!$('exit-dialog').open;
+ const active=screen==='game'&&!pauseActive&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open&&!$('multiplayer-dialog').open&&!$('exit-dialog').open;
  if(active)for(const code of pressed)if(!padPrevious.has(code)){if(replay){if(code==='Tab')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);}else performAction(code);}
  padPrevious=pressed;return active&&!replay?sample:{forward:0,strafe:0,turn:0};
 }
@@ -236,8 +250,8 @@ updateHangar();updateUI();let previous=performance.now(),lastRenderAt=0,accumula
 function frame(now){
   const delta=Math.min((now-previous)/1000,.1);previous=now;
   const pad=readController();
-  if(replay){if(replayPlaying){replayClock=Math.min(replay.frames.at(-1).time,replayClock+delta*replaySpeed);while(replayIndex<replay.frames.length-1&&replay.frames[replayIndex+1].time<=replayClock)replayIndex++;if(replayIndex===replay.frames.length-1)replayPlaying=false;}replayVisual=replaySampler(replayIndex,replayClock);accumulator=0;}
-  else if(screen==='game'&&!document.hidden&&!$('controls-dialog').open&&!$('multiplayer-dialog').open&&!$('exit-dialog').open&&!settings.isOpen()){
+  if(replay){if(replayPlaying&&!settings.isOpen()&&!$('controls-dialog').open){replayClock=Math.min(replay.frames.at(-1).time,replayClock+delta*replaySpeed);while(replayIndex<replay.frames.length-1&&replay.frames[replayIndex+1].time<=replayClock)replayIndex++;if(replayIndex===replay.frames.length-1)replayPlaying=false;}replayVisual=replaySampler(replayIndex,replayClock);accumulator=0;}
+  else if(screen==='game'&&!pauseActive&&!document.hidden&&!$('controls-dialog').open&&!$('multiplayer-dialog').open&&!$('exit-dialog').open&&!settings.isOpen()){
     accumulator+=delta;while(accumulator>=1/60){const oldPhase=state.phase;tick(state,{...combinedInput(pad),referenceHeading:scene?.driveHeading()},1/60);if(oldPhase!==state.phase)playCue('phase',settings.get().volume);if(oldPhase==='sandstorm'&&state.phase!=='sandstorm')cameraMode='follow';accumulator-=1/60;capture();if(state.mode==='finished'){capture(true);setScreen('results');saveCurrentReplay().catch(()=>toast('Replay could not be saved in this browser.'));break;}}
     if(state.noticeId!==lastNoticeId){lastNoticeId=state.noticeId;if(state.notice)feedback(state.notice);}
   }else accumulator=0;
