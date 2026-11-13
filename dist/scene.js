@@ -188,7 +188,7 @@ export function createScene(container,initial){
     while(flightVisuals.length<s.flights.length){const b=cargo();b.castShadow=false;scene.add(b);flightVisuals.push(b);}flightVisuals.forEach((b,i)=>{b.visible=i<s.flights.length;if(b.visible){const f=s.flights[i];b.position.set(f.x,f.y,f.z);b.rotation.x+=dt*5;}});
     const status=targetStatus(s),cargoAim=(r.held||s.selectedPiece)==='cargo';target.visible=!!status.highlight&&screen==='game'&&!cargoAim;cargoTarget.visible=!!status.highlight&&screen==='game'&&cargoAim;
     if(status.port){const a=portAnchor(status.port,r.held||s.selectedPiece);target.position.set(a.x+a.nx*.05,a.y,a.z+a.nz*.05);target.lookAt(target.position.clone().add(new THREE.Vector3(a.nx,0,a.nz)));target.material.color.set(status.ready?'#a6ffb1':'#ffe090');cargoTarget.position.copy(target.position);cargoTarget.quaternion.copy(target.quaternion);}
-    const zone=climbZone(s);climbMarker.position.set(zone.x,.087,zone.z);climbMarker.visible=screen==='game'&&!replayView&&zone.near&&!r.climb&&!s.buddyRaised&&!['sandstorm','field-reset','finished'].includes(s.phase);
+    const zone=climbZone(s);climbMarker.position.set(zone.x,.087,zone.z);climbMarker.visible=screen==='game'&&!replayView&&zone.near&&!r.climb&&!s.buddyRaised&&!['sandstorm','field-reset','settling','finished'].includes(s.phase);
     climbSigns.forEach((sign,i)=>{sign.visible=climbMarker.visible&&zone.target===i+2;sign.position.set(zone.x-(s.alliance==='red'?-1:1)*.35,.21,zone.z+(zone.z>0?-.74:.74));});
     const effective=effectiveCamera(s,screen,cameraMode),force=effective==='robot';
     robot.visible=effective!=='robot';

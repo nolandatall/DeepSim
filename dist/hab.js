@@ -11,12 +11,19 @@ export function footprint(x,z,heading,hw=ROBOT_HALF_WIDTH,hl=ROBOT_HALF_LENGTH){
 }
 export const supportHeight=(x,z,h)=>Math.max(...footprint(x,z,h).map(p=>terrainHeight(p.x,p.z)));
 export function crossedHabLine(robot,alliance){const side=alliance==='red'?-1:1;return footprint(robot.x,robot.z,robot.heading,ROBOT_HALF_WIDTH+.014,ROBOT_HALF_LENGTH+.014).every(q=>side*q.x<5.8);}
+// Manual §5.3: bumper height and actual support determine HAB level, not
+// the animation stage or whether the whole chassis is inside one deck rectangle.
 export function platformLevel(robot,alliance){
-  const side=alliance==='red'?-1:1,points=footprint(robot.x,robot.z,robot.heading);
-  if(robot.climb||points.some(p=>side*p.x<5.80||Math.abs(p.z)>1.915))return 0;
-  if(points.every(p=>side*p.x>=7&&Math.abs(p.z)<=.61)&&robot.y>=.555&&robot.y<.60)return 3;
-  if(points.every(p=>side*p.x>=7&&Math.abs(p.z)>.61)&&robot.y>=.225&&robot.y<.27)return 2;
-  if(points.every(p=>side*p.x<=7)&&robot.y>=supportHeight(robot.x,robot.z,robot.heading)-.005&&robot.y<.13)return 1;
+  const side=alliance==='red'?-1:1,contacts=[];
+  undersideSupport(robot,contacts);
+  for(const foot of robot.climb?.feet||[]){
+    const x=robot.x+foot.x*Math.cos(robot.heading)+foot.z*Math.sin(robot.heading),z=robot.z-foot.x*Math.sin(robot.heading)+foot.z*Math.cos(robot.heading),surface=terrainHeight(x,z);
+    if(foot.y-.014<=surface+.02)contacts.push({height:Math.min(surface,foot.y-.014),hab:side*x>=5.80&&Math.abs(z)<=1.915});
+  }
+  if(side*robot.x<5.80||!contacts.length||contacts.some(c=>!c.hab))return 0;
+  const bumperBottom=Math.min(...bodyContacts(robot,ROBOT_HALF_WIDTH+.014,ROBOT_HALF_LENGTH+.014).map(q=>q.y))+.026*Math.cos(robot.pitch||0)*Math.cos(robot.roll||0);
+  const support=Math.min(...contacts.map(c=>c.height));
+  for(const [level,height] of [[3,.56],[2,.23],[1,.08]])if(bumperBottom>=height-.003&&support>=height-.02)return level;
   return 0;
 }
 export function feetFor(robot){
@@ -78,14 +85,16 @@ function clipToPatch(points,x0,x1,z0,z1){
   }
   return polygon;
 }
-export function undersideSupport(robot){
+export function undersideSupport(robot,contacts=null){
   const samples=bodyContacts(robot,ROBOT_HALF_WIDTH+.014,ROBOT_HALF_LENGTH+.014),corners=[samples[0],samples[6],samples[8],samples[2]];
   let height=Math.max(0,...samples.map(q=>-q.offsetY));
+  const contact=(surface,q,side=1)=>{if(contacts&&Math.abs(robot.y+q.offsetY-surface)<=.008)contacts.push({height:surface,hab:(robot.x<0?-1:1)===side&&q.x>=5.80&&Math.abs(q.z)<=1.915});};
+  if(contacts)for(const q of samples)if(terrainHeight(q.x,q.z)===0&&Math.abs(q.y)<=.008)contacts.push({height:0,hab:false});
   for(const side of [-1,1]){
     const local=corners.map(q=>({...q,x:side*q.x}));
     if(Math.max(...local.map(q=>q.x))<5.8||Math.min(...local.map(q=>q.x))>8.4||Math.min(...local.map(q=>q.z))>1.915||Math.max(...local.map(q=>q.z))< -1.915)continue;
     const patches=[[6.09,7,-1.625,1.625,.08],[7,8.4,-1.625,-.61,.23],[7,8.4,-.61,.61,.56],[7,8.4,.61,1.625,.23]];
-    for(const [x0,x1,z0,z1,y] of patches)for(const q of clipToPatch(local,x0,x1,z0,z1))height=Math.max(height,y-q.offsetY);
+    for(const [x0,x1,z0,z1,y] of patches)for(const q of clipToPatch(local,x0,x1,z0,z1)){height=Math.max(height,y-q.offsetY);contact(y,q,side);}
     for(const tri of HAB_RAMP_TRIANGLES){
       let polygon=local;const [a,b,c]=tri,orientation=Math.sign((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]));
       for(let i=0;i<3&&polygon.length;i++){
@@ -94,7 +103,7 @@ export function undersideSupport(robot){
         polygon=out;
       }
       const det=(b[0]-a[0])*(c[2]-a[2])-(c[0]-a[0])*(b[2]-a[2]);
-      for(const q of polygon){const u=((q.x-a[0])*(c[2]-a[2])-(c[0]-a[0])*(q.z-a[2]))/det,v=((b[0]-a[0])*(q.z-a[2])-(q.x-a[0])*(b[2]-a[2]))/det; height=Math.max(height,a[1]+u*(b[1]-a[1])+v*(c[1]-a[1])-q.offsetY);}
+      for(const q of polygon){const u=((q.x-a[0])*(c[2]-a[2])-(c[0]-a[0])*(q.z-a[2]))/det,v=((b[0]-a[0])*(q.z-a[2])-(q.x-a[0])*(b[2]-a[2]))/det; const surface=a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]);height=Math.max(height,surface-q.offsetY);contact(surface,q,side);}
     }
   }
   return height;

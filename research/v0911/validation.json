@@ -1,0 +1,8 @@
+{
+  "version": "0.9.11",
+  "rules": {"source": "/Users/noland/Downloads/Deep Space Game Manual 2019.pdf", "section": "5.3 / Table 5-1", "printedPages": [37,38], "pdfPages": [41,42], "criteria": ["Bumpers fully above the HAB level", "Support only from that HAB level or higher, alliance wall, or a qualifying robot", "Prior full HAB exit required", "Moving robots assessed five seconds after the timer reaches zero"]},
+  "tests": {"passed": 139, "failed": 0},
+  "regressions": ["L2/L3 qualify before retraction on both alliances", "Floating and low-supported robots cannot claim a higher level", "Powered climb does not continue after the horn", "Moving robot gets a five-second disabled assessment", "Prior exit eligibility, buddy support, docking RP and replay metadata are preserved"],
+  "browser": {"url": "http://localhost:4174/", "checks": ["Started tank climb from L1 center", "Ended sandbox and verified L3 / 12 points on the result screen"], "consoleErrors": [], "screenshot": "hab-score.png"},
+  "physicsModel": "Deployed climbing mechanisms hold their pose after disable; powered traverse and retraction stop. Non-climbing robots coast and settle."
+}

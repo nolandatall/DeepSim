@@ -70,9 +70,9 @@ export function phaseAt(s){
   if(s.elapsed<18)return 'field-reset';
   if(s.elapsed<123)return 'teleop';
   if(s.elapsed<153)return 'endgame';
-  return 'finished';
+  return s.habEvaluationAt&&s.elapsed<s.habEvaluationAt?'settling':'finished';
 }
-export const frozen=s=>s.phase==='field-reset'||s.mode==='finished';
+export const frozen=s=>['field-reset','settling'].includes(s.phase)||s.mode==='finished';
 export function blocked(x,z,radius=.43){
   if(loadingStationBlocked(x,z,radius))return true;
   if(Math.abs(x)>FIELD.length/2-radius||Math.abs(z)>FIELD.width/2-radius)return true;
@@ -320,6 +320,22 @@ function beginReset(s){
   for(const p of s.ports)if(p.structure==='ship'&&p.cargo&&!p.hatch){const points=p.presetCargo&&!p.cargoScored?0:3;p.cargo=false;s.score[p.alliance]-=points;if(p.alliance===s.alliance){if(p.presetCargo)s.breakdown.preset-=points;else {s.breakdown.pieces-=points;s.scored.cargo=Math.max(0,s.scored.cargo-1);}}p.presetCargo=false;p.cargoScored=false;addPiece(s,beginShipSpill(p));event(s,'cargo-spill',{portId:p.id,points:-points});}
   announce(s,'Field reset · 3 seconds · robots stopped');
 }
+function settleMatch(s,dt){
+  const r=s.robot;
+  if(!s.habEvaluationAt){
+    const moving=!!r.climb||Math.hypot(r.vx,r.vz,r.vy||0,r.omega||0)>.02||s.flights.length>0||s.pieces.some(g=>g.active&&Math.hypot(g.vx||0,g.vz||0,g.vy||0)>.02);
+    if(!moving)return false;
+    s.habEvaluationAt=158;s.assist=null;s.action=null;r.liftVelocity=0;
+    event(s,'match-disabled');announce(s,'Time expired · assessing final position');
+  }
+  if(s.elapsed>=s.habEvaluationAt-1e-8)return false;
+  s.phase='settling';
+  // Disable powered climbing/steering. The deployed lift holds its physical
+  // pose; it must not finish a climb or retract low supports after the horn.
+  if(!r.climb){r.vx*=Math.exp(-dt*12);r.vz*=Math.exp(-dt*12);moveRobot(s,r.vx,r.vz,dt);}
+  else {r.vx=0;r.vz=0;r.driveVelocity=0;}
+  r.omega=0;r.liftVelocity=0;updateFlights(s,dt);updatePieces(s,dt);return true;
+}
 function finish(s){
   const level=habLevel(s),points=s.exitedHab?[0,3,6,12][level]:0,buddy=buddyBonus(s);s.breakdown.hab=points;s.breakdown.buddy=buddy;s.habPoints??={red:0,blue:0};s.habPoints[s.alliance]=points+buddy;s.score[s.alliance]+=points+buddy;s.mode='finished';s.phase='finished';s.robot.vx=0;s.robot.vz=0;
   s.robot.driveVelocity=0;s.robot.liftVelocity=0;s.rankingPoints=rankingPoints(s);event(s,'match-end',{habLevel:level,habPoints:points});announce(s,`Match complete · HAB +${points}`);
@@ -328,7 +344,7 @@ export function finishPractice(s){if(s.mode==='sandbox'){s.matchType='practice';
 export function tick(s,input={},dt=1/60){
   if(s.mode==='finished')return;
   dt=clamp(dt,0,1/30);s.elapsed+=dt;s.phase=phaseAt(s);s.matchTime=s.mode==='match'?Math.min(150,s.elapsed-Math.min(3,Math.max(0,s.elapsed-15))):s.elapsed;
-  if(s.phase==='finished'){s.elapsed=153;s.matchTime=150;finish(s);return;}
+  if(s.phase==='finished'||s.phase==='settling'){s.matchTime=150;if(settleMatch(s,dt))return;s.elapsed=s.habEvaluationAt||153;finish(s);return;}
   if(s.phase==='field-reset'){
     if(!s.transitionDone)beginReset(s);s.robot.vx=0;s.robot.vz=0;s.robot.omega=0;updateFlights(s,dt);updatePieces(s,dt);return;
   }
@@ -393,7 +409,7 @@ export function validateReplay(data){
       else if(clean.ports.some(p=>p.id===a.portId))clean.assist={kind:a.kind,portId:a.portId,time:clamp(a.time,0,20),stage:a.stage==='transfer'?'transfer':'approach',stageTime:clamp(a.stageTime,0,1)};
     }
     clean.score={red:clamp(Number(s.score?.red)||0,0,99999),blue:clamp(Number(s.score?.blue)||0,0,99999)};clean.scored={hatch:clamp(Number(s.scored?.hatch)||0,0,9999),cargo:clamp(Number(s.scored?.cargo)||0,0,9999)};
-    clean.mode=['match','finished','sandbox'].includes(s.mode)?s.mode:'sandbox';clean.matchType=['qualification','playoff','practice'].includes(s.matchType)?s.matchType:clean.mode==='sandbox'?'practice':'qualification';clean.habPoints={red:clamp(Number(s.habPoints?.red)||0,0,100),blue:clamp(Number(s.habPoints?.blue)||0,0,100)};clean.rankingPoints=clean.mode==='finished'?rankingPoints(clean):null;clean.matchTime=clamp(Number(s.matchTime)||0,0,150);clean.elapsed=frame.time;clean.phase=s.phase||'sandbox';clean.breakdown=s.breakdown&&Object.values(s.breakdown).every(Number.isFinite)?s.breakdown:clean.breakdown;
+    clean.mode=['match','finished','sandbox'].includes(s.mode)?s.mode:'sandbox';clean.matchType=['qualification','playoff','practice'].includes(s.matchType)?s.matchType:clean.mode==='sandbox'?'practice':'qualification';clean.habPoints={red:clamp(Number(s.habPoints?.red)||0,0,100),blue:clamp(Number(s.habPoints?.blue)||0,0,100)};clean.rankingPoints=clean.mode==='finished'?rankingPoints(clean):null;clean.habEvaluationAt=Number.isFinite(s.habEvaluationAt)?clamp(s.habEvaluationAt,153,158):undefined;clean.matchTime=clamp(Number(s.matchTime)||0,0,150);clean.elapsed=frame.time;clean.phase=s.phase||'sandbox';clean.breakdown=s.breakdown&&Object.values(s.breakdown).every(Number.isFinite)?s.breakdown:clean.breakdown;
     return {time:frame.time,state:clean};
   });return {format:'deepspacesim-replay-v2',frames};
 }

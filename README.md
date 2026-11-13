@@ -1,4 +1,4 @@
-# DeepSim 0.9.10
+# DeepSim 0.9.11
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 133 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 139 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -112,3 +112,9 @@ Stable follow faces the red wall in the red half and blue wall in the blue half,
 ## Loading-station clearance (0.9.10)
 
 Loading stations now have their own collision bounds covering the frame and projecting feed shelf, including bumper bevels and front-intake clearance. Manual driving and station-assist turns use the same boundary. Tank assist backs off before turning when stopped against a shelf. Existing overlaps can back away, and both hatch and cargo loading remain available from the station approach area.
+
+
+## HAB scoring by support (0.9.11)
+The 2019 manual §5.3 (printed pages 37–38, PDF pages 41–42) bases HAB scoring on bumper height and support from the HAB level or higher. Scoring now checks actual chassis/foot contacts instead of requiring the climb animation to finish, and buddy partners use the same support qualification. A robot must still have fully left its HAB zone earlier in the match.
+
+When a moving robot reaches the horn, powered driving, alignment, and climbing stop. Its final position is assessed five seconds later with the clock at zero; the deployed climber holds its pose and cannot continue its powered animation after time expires. Unpowered coasting and game-piece flight continue during assessment. Stationary robots without moving pieces are scored immediately.

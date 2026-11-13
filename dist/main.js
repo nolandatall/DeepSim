@@ -203,7 +203,7 @@ function updateUI(){
   $('fps-hud').hidden=!settings.get().showFps;$('fps-hud').textContent=(scene?.performance().fps||0)+' FPS';touchControls.hidden=!settings.get().touch||screen!=='game'||!!replay;
   const performanceInfo=scene?.performance();if(performanceInfo){$('performance-status').value=performanceInfo.fps+' FPS · Auto '+performanceInfo.scale+'%';$('performance-status').title=performanceInfo.calls+' draw calls';}
   $('red-score').textContent=s.score.red;$('blue-score').textContent=s.score.blue;
-  const phaseNames={'sandstorm':'SANDSTORM','field-reset':'FIELD RESET','teleop':'TELEOP','endgame':'ENDGAME','sandbox':'SANDBOX','finished':'FINAL'};
+  const phaseNames={'sandstorm':'SANDSTORM','field-reset':'FIELD RESET','teleop':'TELEOP','endgame':'ENDGAME','sandbox':'SANDBOX','settling':'ASSESSING SCORE','finished':'FINAL'};
   $('phase-label').textContent=replay?'REPLAY':counting?'STARTING IN':phaseNames[s.phase]||'SANDBOX';
   $('timer').textContent=replay?formatTime(replay.frames[replayIndex].time):counting?String(countdown.seconds):s.mode==='sandbox'?'∞':formatTime(Math.max(0,Math.ceil(150-s.matchTime)));
   $('clock-progress').style.width=(counting?countdown.remaining/3*100:s.mode==='sandbox'?100:Math.max(0,100*(1-s.matchTime/150)))+'%';

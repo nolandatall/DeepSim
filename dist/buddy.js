@@ -28,6 +28,6 @@ export function updatePartners(s,p,dt){
   }
 }
 export function buddyBonus(s){
-  if(!s.buddyRaised||platformLevel(s.robot,s.alliance)!==3)return 0;
-  return s.partners.filter(p=>p.loaded&&p.exited&&p.y>=.60&&p.y<.68&&Math.abs(p.x-s.robot.x)<.02).length*12;
+  if(!(s.buddyRaised||s.robot.climb?.buddy)||platformLevel(s.robot,s.alliance)!==3)return 0;
+  return s.partners.filter(p=>p.loaded&&p.exited&&p.y+.026>=.56&&Math.abs(p.x-s.robot.x)<.02).length*12;
 }
