@@ -1,3 +1,6 @@
+import {fieldMarkings} from './field-markings.js';
+import {HAB_RAMP_TRIANGLES} from './hab-ramps.js';
+import {createRocket} from './rocket-model.js';
 import {shipCargoRest} from './ship-layout.js';
 import {sandstormScoringGuide,GUIDE_OPACITY} from './scoring-guide.js';
 import {intakeTarget} from './intake-target.js';
@@ -52,8 +55,8 @@ export function createScene(container,initial){
     box(.91,.08,3.25,mat('#c7cbd0'),side*6.545,.04,0);
     for(const z of [-1.12,1.12]){box(1.23,.212,1.02,mat('#a4abb5'),side*7.615,.106,z);box(1.23,.018,1.02,alliance,side*7.615,.221,z);}
     box(1.23,.542,1.22,mat('#acb4bd'),side*7.615,.271,0);box(1.23,.018,1.22,alliance,side*7.615,.551,0);
-    const positions=new Float32Array([side*5.8,0,-1.625,side*6.09,.08,-1.625,side*6.09,.08,1.625,side*5.8,0,-1.625,side*6.09,.08,1.625,side*5.8,0,1.625]);
-    const rampGeo=new THREE.BufferGeometry();rampGeo.setAttribute('position',new THREE.BufferAttribute(positions,3));rampGeo.computeVertexNormals();const ramp=new THREE.Mesh(rampGeo,mat('#c3c9d0',{side:THREE.DoubleSide}));ramp.receiveShadow=true;scene.add(ramp);
+    const rampGeo=new THREE.BufferGeometry();rampGeo.setAttribute('position',new THREE.Float32BufferAttribute(HAB_RAMP_TRIANGLES.flatMap(t=>t.flatMap(v=>[side*v[0],v[1],v[2]])),3));rampGeo.computeVertexNormals();const ramp=new THREE.Mesh(rampGeo,mat('#c3c9d0',{side:THREE.DoubleSide}));ramp.receiveShadow=true;scene.add(ramp);
+    for(const lane of [-1,1])box(.91,.007,.0508,alliance,side*6.545,.005,lane*1.915);
     box(.03,.015,3.28,alliance,side*5.79,.01,0);label('HAB 1',side*6.55,0,.55,'#3d4658');
     label(side<0?'RED ALLIANCE':'BLUE ALLIANCE',side*4.8,.9,1.8,side<0?'#f38e9c':'#93bdff');
     for(const z of [-2.85,2.85]){
@@ -72,26 +75,22 @@ export function createScene(container,initial){
       stations.push({side,z,panel,ball,station,hatchIndicator,cargoIndicator});label('LOAD',side*7.25,z,.55,'#ffe29c');
     }
     createCargoShip(side,initial.ports,{scene,box,mat,metal,dark,cream,red,blue});
-    for(const z of [-3.55,3.55]){
-      const before=new Set(scene.children),group=new THREE.Group();
-      cylinder(.57,.63,.1,dark,side*2.44,.05,z);cylinder(.48,.51,2.32,cream,side*2.44,1.24,z,scene,6);
-      for(const y of [.12,.9,1.61,2.34])cylinder(.525,.525,.035,alliance,side*2.44,y,z,scene,6);
-      cylinder(.015,.52,.78,alliance,side*2.44,2.75,z,scene,6);
-      for(let level=1;level<=3;level++){
-        const front=new THREE.Group();front.position.set(side*2.44,.7+(level-1)*.71,z-Math.sign(z)*.52);front.rotation.y=z<0?0:Math.PI;scene.add(front);
-        const opening=new THREE.Mesh(new THREE.CircleGeometry(.204,32),mat('#0d182a'));front.add(opening);const rim=new THREE.Mesh(new THREE.TorusGeometry(.211,.015,6,40),metal);rim.position.z=.008;front.add(rim);
-      }
-      for(const child of scene.children.slice())if(!before.has(child))group.add(child);scene.add(group);rocketGroups.push({group,x:side*2.44,z,fade:1});
-    }
+    for(const z of [-3.55,3.55])rocketGroups.push(createRocket(side,z,{scene,box,mat,metal,dark,cream,red,blue}));
   }
   for(const b of depotRails){const x=(b.lo+b.hi)/2,z=(b.z0+b.z1)/2,color=b.alliance==='red'?red:blue;
     box(b.hi-b.lo,b.top-.004,b.z1-b.z0,dark,x,(b.top-.004)/2,z);
     box(b.hi-b.lo,.004,b.z1-b.z0,color,x,b.top-.002,z);
   }
-  box(.025,.008,8.2,mat('#d1d9e6'),0,.008,0);
+  for(const mark of fieldMarkings(initial.ports)){
+    const offset=mark.type==='alignment'?mark.length/2:0,o=box(mark.width,.003,mark.length,mat(mark.color),mark.x+mark.nx*offset,.008,mark.z+mark.nz*offset);o.rotation.y=Math.atan2(mark.nx,mark.nz);o.castShadow=false;
+  }
+  // Clear polycarbonate closes the gap between the two aft faces.
+  const bridge=box(.46,1.02,1.416,mat('#b7d9eb',{transparent:true,opacity:.20,side:THREE.DoubleSide,depthWrite:false}),0,.71,0);bridge.name='ship-center-polycarbonate';bridge.castShadow=false;
+  box(.46,.025,1.416,metal,0,.20,0);for(const z of [-.708,.708])box(.46,.025,.025,metal,0,1.22,z);
+
   const ports=initial.ports.map(p=>{
     const a=portAnchor(p),group=new THREE.Group();group.position.set(a.x,a.y,a.z);group.lookAt(group.position.clone().add(new THREE.Vector3(a.nx,0,a.nz)));scene.add(group);
-    if(p.structure!=='ship'){const hole=new THREE.Mesh(new THREE.CircleGeometry(.185,24),mat('#152136'));group.add(hole);}
+
     if(p.structure==='rocket')rocketGroups.find(g=>Math.sign(g.x)===Math.sign(p.x)&&Math.sign(g.z)===Math.sign(p.z)).group.add(group);
     const panel=hatch();panel.position.z=.025;group.add(panel);
     const ball=cargo(),ca=portAnchor(p,'cargo');const rest=p.structure==='rocket'?rocketRest(p):shipCargoRest(p);ball.position.set(rest.x,rest.y,rest.z);scene.add(ball);

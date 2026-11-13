@@ -9,7 +9,7 @@ import {DRIVER_CAMERAS,effectiveCamera,firstPersonPose,rocketOccludes} from '../
 import {DEPOTS,depotRails} from '../dist/depots.js';
 import {batchStaticGeometry} from '../dist/static-batch.js';
 const advance=(s,n=180)=>{for(let i=0;i<n;i++)tick(s);};
-function frontShot(kind,seed=1){const s=createState('elevator','red',1,'sandbox',{shotSeed:seed});s.pieces=[];const p=s.ports.find(p=>p.id==='red-ship-front--0.37');p.hatch=kind==='cargo';const a=portAnchor(p,kind);Object.assign(s.robot,{x:a.x+a.nx*.91,z:a.z,y:0,heading:Math.PI/2,held:kind,lift:a.y});return {s,p};}
+function frontShot(kind,seed=1){const s=createState('elevator','red',1,'sandbox',{shotSeed:seed});s.pieces=[];const p=kind==='cargo'?s.ports.find(p=>p.structure==='rocket'&&p.alliance==='red'&&p.level===1):s.ports.find(p=>p.id==='red-ship-front--0.37');p.hatch=kind==='cargo';if(kind==='cargo')oppositeRocketPort(s.ports,p).hatch=true;const a=portAnchor(p,kind);Object.assign(s.robot,{x:a.x+a.nx*.91,z:a.z+a.nz*.91,y:0,heading:Math.atan2(-a.nx,-a.nz),held:kind,lift:a.y});return {s,p};}
 test('profile accuracies stay above 75%, mostly exceed 80%, and both hatch/cargo can miss after alignment',()=>{
  assert.ok(PROFILES.every(p=>p.accuracy>=.75&&p.accuracy<1));assert.ok(PROFILES.filter(p=>p.accuracy>=.80).length>=5);
  for(const kind of ['hatch','cargo'])for(const [seed,success] of [[1,true],[16000,false]]){const {s,p}=frontShot(kind,seed);assert.equal(targetStatus(s).ready,true);place(s);advance(s);assert.equal(p[kind],success);assert.equal(s.scored[kind],success?1:0);assert.equal(s.robot.held,null);if(!success){assert.equal(s.notice,'Not scored');assert.ok(s.pieces.some(p=>p.active&&p.kind===kind));assert.equal(s.events.at(-1).type,'mechanism-miss');}}

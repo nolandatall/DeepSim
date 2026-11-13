@@ -1,0 +1,44 @@
+{
+  "release": "0.9.4",
+  "manual_reference": {
+    "source": "Deep Space Game Manual 2019.pdf",
+    "pdf_pages": [
+      17,
+      19,
+      21,
+      27
+    ],
+    "details": [
+      "32 white alignment marks, 2-inch width and 18-inch length",
+      "Alliance-colored HAB lines and cargo-ship stern lines across field width",
+      "L1 3-inch height and 11.5-inch front/side ramps",
+      "Flat rocket front and hatch faces"
+    ]
+  },
+  "automated": {
+    "passed": 114,
+    "failed": 0,
+    "coverage": [
+      "Uncovered rocket rollouts at all levels and both alliances",
+      "Pickup cancellation while backing and strafing during lowering/transfer",
+      "Side-ramp chassis clearance",
+      "All 16 cargo-ship bays retain correctly aimed ballistic shots",
+      "Incorrect aim misses and robot momentum changes shot velocity",
+      "Gradual shot preparation while driving stays manual",
+      "Replay preserves physical-flight metadata",
+      "Cargo carpet friction stops translation and rolling"
+    ]
+  },
+  "browser": {
+    "viewport": "1280x720",
+    "checks": [
+      "Rendered flat rocket panels and cutouts",
+      "Visible field alignment tape and alliance lines",
+      "Front and side HAB ramps rendered",
+      "Polycarbonate at cargo-ship center gap",
+      "Imported physical shot plays to red score 3 with cargo retained"
+    ],
+    "console_errors": [],
+    "screenshot": "field-and-shot.png"
+  }
+}

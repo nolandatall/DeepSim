@@ -137,8 +137,9 @@ test('station alignment can back out without spinning or using scoring height',(
   for(let i=0;i<600&&s.assist;i++){const before=s.robot.heading;tick(s);angle+=Math.abs(wrap(s.robot.heading-before));reversed||=s.robot.driveVelocity<-.01;}
   assert.equal(s.robot.held,'hatch');assert.ok(reversed);assert.ok(angle<.01);assert.ok(Math.abs(s.robot.lift-.48)<.03);
 });
-test('both alliances can back into hatch and cargo poses at ships and rockets',()=>{
+test('both alliances can back into assisted hatch and rocket cargo poses',()=>{
   for(const alliance of ['red','blue'])for(const id of ['elevator','swerve'])for(const kind of ['hatch','cargo'])for(const structure of ['ship','rocket']){
+    if(kind==='cargo'&&structure==='ship')continue; // Ship cargo is now a physical shot, tested separately.
     const s=createState(id,alliance);if(kind==='cargo')for(const p of s.ports)p.hatch=true;else for(const p of s.ports)p.hatch=false;
     const p=s.ports.find(p=>p.alliance===alliance&&p.structure===structure&&p.level===1),a=portAnchor(p,kind);
     Object.assign(s.robot,{x:a.x+a.nx*.55,z:a.z+a.nz*.55,y:0,heading:Math.atan2(-a.nx,-a.nz),held:kind});

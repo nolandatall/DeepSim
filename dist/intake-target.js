@@ -1,12 +1,18 @@
 export const INTAKE_RANGE=.90,STATION_ALIGN_RANGE=.45;
+export function floorPickupReach(r,g){
+ if(!g?.active)return false;
+ const dx=g.x-r.x,dz=g.z-r.z,d=Math.hypot(dx,dz),forward=dx*Math.sin(r.heading)+dz*Math.cos(r.heading);
+ const gripX=r.x+Math.sin(r.heading)*.59,gripZ=r.z+Math.cos(r.heading)*.59;
+ return d<=.95&&forward/Math.max(.01,d)>.1&&Math.hypot(g.x-gripX,g.z-gripZ)<=.62&&g.y-r.y<.6;
+}
 export function intakeTarget(s,profile){
   const r=s.robot;if(r.held||r.climb)return null;
-  if(s.action?.source==='floor'){const i=s.action.pieceIndex,g=s.pieces[i];return g?.active?{type:'floor',pieceIndex:i,kind:g.kind,piece:g}:null;}
+  if(s.action?.source==='floor'){const i=s.action.pieceIndex,g=s.pieces[i];return floorPickupReach(r,g)?{type:'floor',pieceIndex:i,kind:g.kind,piece:g}:null;}
   if(s.assist)return s.assist.type==='station'?{type:'station',kind:s.assist.kind,stationZ:s.assist.stationZ}:null;
   const canFloor=s.selectedPiece==='cargo'?profile.floorCargo:profile.floorHatch;
   const candidates=canFloor?s.pieces.flatMap((g,i)=>{
     const dx=g.x-r.x,dz=g.z-r.z,d=Math.hypot(dx,dz),facing=(dx*Math.sin(r.heading)+dz*Math.cos(r.heading))/Math.max(.01,d);
-    return g.active&&g.kind===s.selectedPiece&&d<=INTAKE_RANGE&&facing>.15&&g.y-r.y<.6?[{type:'floor',kind:g.kind,pieceIndex:i,piece:g,distance:d}]:[];
+    return g.active&&g.kind===s.selectedPiece&&d<=INTAKE_RANGE&&facing>.15&&g.y-r.y<.6&&floorPickupReach(r,g)?[{type:'floor',kind:g.kind,pieceIndex:i,piece:g,distance:d}]:[];
   }):[];
   if(candidates.length)return candidates.sort((a,b)=>a.distance-b.distance)[0];
   const side=s.alliance==='red'?-1:1,stationZ=Math.sign(r.z||1)*2.85,dx=side*7.14-r.x,dz=stationZ-r.z,d=Math.hypot(dx,dz);

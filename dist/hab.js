@@ -1,7 +1,8 @@
+import {HAB_RAMP_TRIANGLES,rampHeight} from './hab-ramps.js';
 export const ROBOT_HALF_WIDTH=.43,ROBOT_HALF_LENGTH=.49;
 export function terrainHeight(x,z){
-  const ax=Math.abs(x),az=Math.abs(z);if(az>1.625||ax<5.80)return 0;
-  if(ax<6.09)return (ax-5.80)/.29*.08;if(ax<7)return .08;return az<.61?.56:.23;
+  const ax=Math.abs(x),az=Math.abs(z);if(az>1.915||ax<5.80)return 0;
+  if(ax<7)return rampHeight(ax,z);if(az>1.625)return 0;return az<.61?.56:.23;
 }
 export function footprint(x,z,heading,hw=ROBOT_HALF_WIDTH,hl=ROBOT_HALF_LENGTH){
   const sin=Math.sin(heading),cos=Math.cos(heading),points=[];
@@ -12,7 +13,7 @@ export const supportHeight=(x,z,h)=>Math.max(...footprint(x,z,h).map(p=>terrainH
 export function crossedHabLine(robot,alliance){const side=alliance==='red'?-1:1;return footprint(robot.x,robot.z,robot.heading,ROBOT_HALF_WIDTH+.014,ROBOT_HALF_LENGTH+.014).every(q=>side*q.x<5.8);}
 export function platformLevel(robot,alliance){
   const side=alliance==='red'?-1:1,points=footprint(robot.x,robot.z,robot.heading);
-  if(robot.climb||points.some(p=>side*p.x<5.80||Math.abs(p.z)>1.625))return 0;
+  if(robot.climb||points.some(p=>side*p.x<5.80||Math.abs(p.z)>1.915))return 0;
   if(points.every(p=>side*p.x>=7&&Math.abs(p.z)<=.61)&&robot.y>=.555&&robot.y<.60)return 3;
   if(points.every(p=>side*p.x>=7&&Math.abs(p.z)>.61)&&robot.y>=.225&&robot.y<.27)return 2;
   if(points.every(p=>side*p.x<=7)&&robot.y>=supportHeight(robot.x,robot.z,robot.heading)-.005&&robot.y<.13)return 1;
@@ -82,9 +83,19 @@ export function undersideSupport(robot){
   let height=Math.max(0,...samples.map(q=>-q.offsetY));
   for(const side of [-1,1]){
     const local=corners.map(q=>({...q,x:side*q.x}));
-    if(Math.max(...local.map(q=>q.x))<5.8||Math.min(...local.map(q=>q.x))>8.4||Math.min(...local.map(q=>q.z))>1.625||Math.max(...local.map(q=>q.z))< -1.625)continue;
-    const patches=[[5.8,6.09,-1.625,1.625,null],[6.09,7,-1.625,1.625,.08],[7,8.4,-1.625,-.61,.23],[7,8.4,-.61,.61,.56],[7,8.4,.61,1.625,.23]];
-    for(const [x0,x1,z0,z1,y] of patches)for(const q of clipToPatch(local,x0,x1,z0,z1))height=Math.max(height,(y??(q.x-5.8)/.29*.08)-q.offsetY);
+    if(Math.max(...local.map(q=>q.x))<5.8||Math.min(...local.map(q=>q.x))>8.4||Math.min(...local.map(q=>q.z))>1.915||Math.max(...local.map(q=>q.z))< -1.915)continue;
+    const patches=[[6.09,7,-1.625,1.625,.08],[7,8.4,-1.625,-.61,.23],[7,8.4,-.61,.61,.56],[7,8.4,.61,1.625,.23]];
+    for(const [x0,x1,z0,z1,y] of patches)for(const q of clipToPatch(local,x0,x1,z0,z1))height=Math.max(height,y-q.offsetY);
+    for(const tri of HAB_RAMP_TRIANGLES){
+      let polygon=local;const [a,b,c]=tri,orientation=Math.sign((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]));
+      for(let i=0;i<3&&polygon.length;i++){
+        const u=tri[i],v=tri[(i+1)%3],signed=q=>orientation*((v[0]-u[0])*(q.z-u[2])-(v[2]-u[2])*(q.x-u[0])),out=[];
+        for(let j=0;j<polygon.length;j++){const p=polygon[j],q=polygon[(j+1)%polygon.length],dp=signed(p),dq=signed(q);if(dp>=-1e-10)out.push(p);if((dp>=0)!==(dq>=0)){const t=dp/(dp-dq);out.push({x:p.x+(q.x-p.x)*t,z:p.z+(q.z-p.z)*t,offsetY:p.offsetY+(q.offsetY-p.offsetY)*t});}}
+        polygon=out;
+      }
+      const det=(b[0]-a[0])*(c[2]-a[2])-(c[0]-a[0])*(b[2]-a[2]);
+      for(const q of polygon){const u=((q.x-a[0])*(c[2]-a[2])-(c[0]-a[0])*(q.z-a[2]))/det,v=((b[0]-a[0])*(q.z-a[2])-(q.x-a[0])*(b[2]-a[2]))/det; height=Math.max(height,a[1]+u*(b[1]-a[1])+v*(c[1]-a[1])-q.offsetY);}
+    }
   }
   return height;
 }

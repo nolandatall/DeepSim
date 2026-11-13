@@ -1,3 +1,4 @@
+import {HAB_RAMP_TRIANGLES} from './hab-ramps.js';
 import {advanceShipSpill} from './ship-spill.js';
 import {depotRails} from './depots.js';
 import {updateHatchPanels} from './hatch-physics.js';
@@ -52,12 +53,14 @@ function environment(g,dt){
   if(g.y<R)contact(g,0,1,0,R-g.y,.50,dt);
   for(const deck of decks)boxContact(g,deck,dt);
   for(const rail of depotRails)boxContact(g,rail,dt);
-  // Ramp is a sloped contact plane, not a height teleport at the ball's center.
-  const side=Math.sign(g.x),ax=Math.abs(g.x),slope=.08/.29;
-  if(ax>5.70&&ax<6.15&&Math.abs(g.z)<1.625){
-    const h=(ax-5.80)*slope,norm=Math.hypot(1,slope),distance=(g.y-h)/norm;
-    const projection=ax+(g.y-h)*slope/(1+slope*slope);
-    if(projection>=5.80&&projection<=6.09&&distance<R)contact(g,-side*slope/norm,1/norm,0,R-distance,.40,dt);
+  // Shared ramp triangles keep front, side and mitered corner contacts in sync.
+  const side=Math.sign(g.x)||1,ax=Math.abs(g.x);
+  if(ax>5.60&&ax<7.20&&Math.abs(g.z)<2.12)for(const tri of HAB_RAMP_TRIANGLES){
+    const [a,b,c]=tri,ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+    let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const norm=Math.hypot(nx,ny,nz),sign=ny<0?-1:1;nx*=sign/norm;ny*=sign/norm;nz*=sign/norm;
+    const distance=(ax-a[0])*nx+(g.y-a[1])*ny+(g.z-a[2])*nz;if(distance>=R||distance<-.03)continue;
+    const px=ax-nx*distance,pz=g.z-nz*distance,orientation=Math.sign(ux*vz-uz*vx);
+    if(tri.every((u,i)=>{const v=tri[(i+1)%3];return orientation*((v[0]-u[0])*(pz-u[2])-(v[2]-u[2])*(px-u[0]))>=-1e-8;}))contact(g,side*nx,ny,nz,R-distance,.40,dt);
   }
   // Cargo cannot pass through the solid lower spacecraft/rocket structures.
   boxContact(g,{lo:-2.68,hi:2.68,z0:-.71,z1:.71,top:1.22},dt);
@@ -100,7 +103,7 @@ export function updateGamePieces(s,dt){
       for(const g of balls){environment(g,step);arenaWalls(g,step);}
     }
     for(const g of balls){
-      if(g.grounded){const speed=Math.hypot(g.vx,g.vz),next=Math.max(0,speed-.38*step),factor=speed?next/speed:0;g.vx*=factor;g.vz*=factor;g.wx=(g.wx||0)*factor;g.wz=(g.wz||0)*factor;}
+      if(g.grounded){const speed=Math.hypot(g.vx,g.vz),next=Math.max(0,speed-.70*step),factor=speed?next/speed:0;g.vx*=factor;g.vz*=factor;g.wx=(g.wx||0)*factor;g.wz=(g.wz||0)*factor;}
       g.rx=(g.rx||0)+(g.wx||0)*step;g.ry=(g.ry||0)+(g.wy||0)*step;g.rz=(g.rz||0)+(g.wz||0)*step;g.spin=Math.hypot(g.rx,g.rz);
     }
   }
