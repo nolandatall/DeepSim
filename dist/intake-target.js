@@ -1,3 +1,4 @@
+import {STATION_Z,STATION_APPROACH_X} from './loading-stations.js';
 export const INTAKE_RANGE=.90,STATION_ALIGN_RANGE=.45;
 export function floorPickupReach(r,g){
  if(!g?.active)return false;
@@ -15,7 +16,7 @@ export function intakeTarget(s,profile){
     return g.active&&g.kind===s.selectedPiece&&d<=INTAKE_RANGE&&facing>.15&&g.y-r.y<.6&&floorPickupReach(r,g)?[{type:'floor',kind:g.kind,pieceIndex:i,piece:g,distance:d}]:[];
   }):[];
   if(candidates.length)return candidates.sort((a,b)=>a.distance-b.distance)[0];
-  const side=s.alliance==='red'?-1:1,stationZ=Math.sign(r.z||1)*2.85,dx=side*7.14-r.x,dz=stationZ-r.z,d=Math.hypot(dx,dz);
+  const side=s.alliance==='red'?-1:1,stationZ=Math.sign(r.z||1)*STATION_Z,dx=side*STATION_APPROACH_X-r.x,dz=stationZ-r.z,d=Math.hypot(dx,dz);
   if(d<=STATION_ALIGN_RANGE&&side*r.x<7.65)return {type:'station',kind:s.selectedPiece,stationZ,distance:d};
   return null;
 }

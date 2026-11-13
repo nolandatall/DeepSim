@@ -1,0 +1,6 @@
+{
+  "version": "0.9.10",
+  "tests": {"passed": 133, "failed": 0},
+  "regressions": ["All eight archetypes stop at all four feeder stations and reverse out", "Angled approaches and rotations respect the feeder frame and shelf", "Hatch and cargo station assists complete with clearance", "Tank assist backs off before turning when pressed against a shelf", "Old overlapping states can escape"],
+  "browser": {"url": "http://localhost:4174/", "checks": ["Drove tank into red feeder boundary", "Completed hatch intake after angled contact", "Completed cargo intake at the same station"], "consoleErrors": [], "screenshot": "feeder-clearance.png"}
+}

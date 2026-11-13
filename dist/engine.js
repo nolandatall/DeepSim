@@ -1,3 +1,4 @@
+import {loadingStationOverlap,loadingStationBlocked,STATION_APPROACH_X} from './loading-stations.js';
 import {normalizeHandling} from './handling-presets.js';
 import {launchShipCargo,stepShipCargo} from './ship-shots.js';
 import {intakeTarget,floorPickupReach} from './intake-target.js';
@@ -73,6 +74,7 @@ export function phaseAt(s){
 }
 export const frozen=s=>s.phase==='field-reset'||s.mode==='finished';
 export function blocked(x,z,radius=.43){
+  if(loadingStationBlocked(x,z,radius))return true;
   if(Math.abs(x)>FIELD.length/2-radius||Math.abs(z)>FIELD.width/2-radius)return true;
   if(Math.abs(x)<2.68+radius&&Math.abs(z)<.71+radius)return true;
   for(const rx of [-2.44,2.44])for(const rz of [-3.55,3.55])if(Math.hypot(x-rx,z-rz)<.51+radius)return true;
@@ -84,7 +86,7 @@ export function robotOverlap(x,z,heading){
   const ship=Math.min(2.68+ex-Math.abs(x),.71+ez-Math.abs(z),.43+2.68*ac+.71*as-Math.abs(x*cos-z*sin),.49+2.68*as+.71*ac-Math.abs(x*sin+z*cos));
   overlap+=Math.max(0,ship);
   for(const rx of [-2.44,2.44])for(const rz of [-3.55,3.55]){const dx=rx-x,dz=rz-z,lx=dx*cos-dz*sin,lz=dx*sin+dz*cos;overlap+=Math.max(0,.51-Math.hypot(lx-clamp(lx,-.43,.43),lz-clamp(lz,-.49,.49)));}
-  return overlap;
+  return overlap+loadingStationOverlap(x,z,heading);
 }
 export const robotBlocked=(x,z,heading)=>robotOverlap(x,z,heading)>1e-9;
 function heldCargoBlocked(r,x,z,heading){
@@ -262,7 +264,15 @@ function updateAssist(s,dt){
 function updateStationAssist(s,dt){
   const a=s.assist,r=s.robot,p=profileFor(s),side=s.alliance==='red'?-1:1;
   a.time+=dt;if(a.time>10){s.assist=null;announce(s,'Station alignment timed out. Approach from the open field.');return;}
-  const aligned=stepAlignment(r,p,a,{x:side*7.14,z:a.stationZ,heading:side*Math.PI/2},s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1);
+  const canRotate=heading=>!robotBlocked(r.x,r.z,heading)||robotOverlap(r.x,r.z,heading)<robotOverlap(r.x,r.z,r.heading)-1e-8;
+  // A tank pinned against the shelf needs room for its corners before turning.
+  // Back along the current wheel direction until every heading clears the frame.
+  if(p.drive==='tank'&&side*r.x>STATION_APPROACH_X+.005&&Math.abs(Math.sin(r.heading))>.25){
+    const speed=-side*Math.sign(Math.sin(r.heading))*Math.min(.8/(s.alignTimeScale||1),(side*r.x-STATION_APPROACH_X)/Math.abs(Math.sin(r.heading))/dt);
+    r.vx=Math.sin(r.heading)*speed;r.vz=Math.cos(r.heading)*speed;r.driveVelocity=speed;r.omega=0;
+    moveRobot(s,r.vx,r.vz,dt);updateLift(r,p,(a.kind==='cargo'?.93:.48)-r.y,dt);return;
+  }
+  const aligned=stepAlignment(r,p,a,{x:side*STATION_APPROACH_X,z:a.stationZ,heading:side*Math.PI/2},s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1,canRotate);
   const height=(a.kind==='cargo'?.93:.48)-r.y;updateLift(r,p,height,dt);
   if(aligned&&Math.abs(r.lift-height)<.025){
     a.stage='transfer';a.stageTime+=dt;r.vx=0;r.vz=0;r.driveVelocity=0;

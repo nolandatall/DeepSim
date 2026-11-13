@@ -1,3 +1,4 @@
+import {STATION_X,STATION_Z} from './loading-stations.js';
 import {fieldMarkings} from './field-markings.js';
 import {HAB_RAMP_TRIANGLES} from './hab-ramps.js';
 import {createRocket} from './rocket-model.js';
@@ -59,8 +60,8 @@ export function createScene(container,initial){
     for(const lane of [-1,1])box(.91,.007,.0508,alliance,side*6.545,.005,lane*1.915);
     box(.03,.015,3.28,alliance,side*5.79,.01,0);label('HAB 1',side*6.55,0,.55,'#3d4658');
     label(side<0?'RED ALLIANCE':'BLUE ALLIANCE',side*4.8,.9,1.8,side<0?'#f38e9c':'#93bdff');
-    for(const z of [-2.85,2.85]){
-      const station=new THREE.Group();station.position.set(side*8.12,0,z);station.rotation.y=side<0?Math.PI/2:-Math.PI/2;scene.add(station);
+    for(const z of [-STATION_Z,STATION_Z]){
+      const station=new THREE.Group();station.position.set(side*STATION_X,0,z);station.rotation.y=side<0?Math.PI/2:-Math.PI/2;scene.add(station);
       // A broad opening above the panel port makes the cargo feed visually explicit.
       box(1.06,.12,.09,alliance,0,1.16,0,station);box(.11,1.16,.09,alliance,-.49,.58,0,station);box(.11,1.16,.09,alliance,.49,.58,0,station);
       box(.86,.05,.13,metal,0,.72,0,station);box(.86,.12,.08,dark,0,.12,0,station);

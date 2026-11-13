@@ -1,4 +1,4 @@
-# DeepSim 0.9.9
+# DeepSim 0.9.10
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 129 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 133 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -108,3 +108,7 @@ Full matches and match restarts begin with a three-second countdown in the exist
 ## Stable camera and cargo spin (0.9.9)
 
 Stable follow faces the red wall in the red half and blue wall in the blue half, regardless of the robot’s alliance or orientation. Crossing midfield smoothly orbits the camera at a consistent distance; a small center deadband prevents repeated direction flips. Cargo now has separate ground-contact friction for vertical-axis spin as well as rolling resistance, so a ball spinning in place settles to a complete stop.
+
+## Loading-station clearance (0.9.10)
+
+Loading stations now have their own collision bounds covering the frame and projecting feed shelf, including bumper bevels and front-intake clearance. Manual driving and station-assist turns use the same boundary. Tank assist backs off before turning when stopped against a shelf. Existing overlaps can back away, and both hatch and cargo loading remain available from the station approach area.
