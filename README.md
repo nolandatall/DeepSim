@@ -1,4 +1,4 @@
-# DeepSim 0.9.11
+# DeepSim 0.9.12
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 139 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 146 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -118,3 +118,11 @@ Loading stations now have their own collision bounds covering the frame and proj
 The 2019 manual §5.3 (printed pages 37–38, PDF pages 41–42) bases HAB scoring on bumper height and support from the HAB level or higher. Scoring now checks actual chassis/foot contacts instead of requiring the climb animation to finish, and buddy partners use the same support qualification. A robot must still have fully left its HAB zone earlier in the match.
 
 When a moving robot reaches the horn, powered driving, alignment, and climbing stop. Its final position is assessed five seconds later with the clock at zero; the deployed climber holds its pose and cannot continue its powered animation after time expires. Unpowered coasting and game-piece flight continue during assessment. Stationary robots without moving pieces are scored immediately.
+
+
+## Frame pacing and smooth motion (0.9.12)
+Live rendering now interpolates pooled robot, elevator, cargo, and partner poses between the unchanged 60-Hz physics steps. Frame caps use stable deadlines on higher-refresh displays. Fresh installations follow display refresh; existing saved FPS caps and controls are preserved. Automatic resolution uses the measured display cadence rather than assuming a 60-FPS target.
+
+Loose cargo use two instanced draws with the same textured spheres and outlines. Shared immutable field materials and batched hatch geometry reduce repeated draw submissions. The game no longer rebuilds a nested JSON visual signature every animation callback, or refreshes hidden setup/results panels during driving.
+
+The local 1280×720 driving comparison with a 120-FPS cap used 459 draw calls before and 260 after. Both runs were display-paced at about 60 FPS; this is a draw-work reduction, not a measured 120-FPS claim for Arc. CPU frame timings varied and did not demonstrate a reliable CPU-time reduction. See `research/v0912/validation.json` for timings and conditions.

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {normalizeSettings,loadSettings,rebindKey,canonicalKey,gamepadInput,DEFAULT_KEYS} from '../dist/settings-core.js';
 import {createState,tick,place,validateReplay,snapshot} from '../dist/engine.js';
 test('settings tolerate missing/corrupt storage and clamp performance/input values',()=>{
- assert.equal(loadSettings({getItem(){throw Error();}}).fpsCap,60);assert.equal(loadSettings({getItem:()=>'{bad'}).fpsCap,60);
- const s=normalizeSettings({fpsCap:17,deadzone:8,turnSensitivity:-1,fov:200,resolution:'bad',keys:{KeyW:'Escape'}});assert.equal(s.fpsCap,60);assert.equal(s.deadzone,.4);assert.equal(s.turnSensitivity,.25);assert.equal(s.fov,100);assert.equal(s.resolution,'auto');assert.deepEqual(s.keys,DEFAULT_KEYS);
+ assert.equal(loadSettings({getItem(){throw Error();}}).fpsCap,0);assert.equal(loadSettings({getItem:()=>'{bad'}).fpsCap,0);
+ const s=normalizeSettings({fpsCap:17,deadzone:8,turnSensitivity:-1,fov:200,resolution:'bad',keys:{KeyW:'Escape'}});assert.equal(s.fpsCap,0);assert.equal(s.deadzone,.4);assert.equal(s.turnSensitivity,.25);assert.equal(s.fov,100);assert.equal(s.resolution,'auto');assert.deepEqual(s.keys,DEFAULT_KEYS);
 });
 test('rebindings swap conflicts, support unbinding, and leave defaults unchanged',()=>{
  const s=normalizeSettings();rebindKey(s,'KeyW','KeyS');assert.equal(canonicalKey(s,'KeyS'),'KeyW');assert.equal(s.keys.KeyS,'KeyW');assert.equal(DEFAULT_KEYS.KeyW,'KeyW');

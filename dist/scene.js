@@ -1,3 +1,4 @@
+import {createCargoInstances} from './cargo-instances.js';
 import {STATION_X,STATION_Z} from './loading-stations.js';
 import {fieldMarkings} from './field-markings.js';
 import {HAB_RAMP_TRIANGLES} from './hab-ramps.js';
@@ -42,8 +43,8 @@ export function createScene(container,initial){
   const panelShape=new THREE.Shape();panelShape.absarc(0,0,.2413,0,Math.PI*2,false);const hole=new THREE.Path();hole.absarc(0,0,.0762,0,Math.PI*2,true);panelShape.holes.push(hole);
   const panelGeometry=new THREE.ExtrudeGeometry(panelShape,{depth:.00476,bevelEnabled:false,curveSegments:48});
   const panelMat=mat('#eadfa9',{transparent:true,opacity:.73,roughness:.3,metalness:0,side:THREE.DoubleSide});
-  const tapeGeometry=new THREE.RingGeometry(.2159,.2413,64);
-  function hatch(){const g=new THREE.Group();const panel=new THREE.Mesh(panelGeometry,panelMat);panel.castShadow=true;g.add(panel);for(const z of [-.001,.0058]){const tape=new THREE.Mesh(tapeGeometry,white);tape.material.side=THREE.DoubleSide;tape.position.z=z;g.add(tape);}const inner=new THREE.Mesh(new THREE.TorusGeometry(.0762,.0025,6,48),white);inner.position.z=.002;g.add(inner);ink.outlineTree(g);return g;}
+  const tapeGeometry=new THREE.RingGeometry(.2159,.2413,64),tapeMat=mat('#faf8e7',{side:THREE.DoubleSide});
+  function hatch(){const g=new THREE.Group();const panel=new THREE.Mesh(panelGeometry,panelMat);panel.castShadow=true;g.add(panel);for(const z of [-.001,.0058]){const tape=new THREE.Mesh(tapeGeometry,tapeMat);tape.position.z=z;g.add(tape);}const inner=new THREE.Mesh(new THREE.TorusGeometry(.0762,.0025,6,48),tapeMat);inner.position.z=.002;g.add(inner);ink.outlineTree(g);batchStaticGeometry(g);return g;}
   function cargo(){const o=new THREE.Mesh(ballGeometry,cargoMat);o.castShadow=true;o.receiveShadow=true;ink.outline(o);return o;}
   box(80,.08,80,mat('#121e37'),0,-.25,0);box(FIELD.length,.12,FIELD.width,mat('#606978'),0,-.06,0);
   const lines=[];for(let x=-8;x<=8;x+=.5)lines.push(new THREE.Vector3(x,.004,-4.115),new THREE.Vector3(x,.004,4.115));for(let z=-4;z<=4;z+=.5)lines.push(new THREE.Vector3(-8.23,.004,z),new THREE.Vector3(8.23,.004,z));scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines),new THREE.LineBasicMaterial({color:'#9199a9',transparent:true,opacity:.12})));
@@ -113,7 +114,7 @@ export function createScene(container,initial){
   ink.outlineTree(scene);
   const dynamic=[...stations.flatMap(st=>[st.panel,st.ball,st.hatchIndicator,st.cargoIndicator]),...ports.flatMap(p=>[p.group,p.ball,p.retained]),target,guideBacking,cargoTarget,climbMarker,...climbSigns];
   const batching=batchStaticGeometry(scene,[...dynamic,...rocketGroups.map(g=>g.group)]);
-  for(const g of rocketGroups){batchStaticGeometry(g.group,dynamic);g.materials=[];g.inks=[];g.group.traverse(o=>{if(o.userData.ink){g.inks.push(o);return;}if(o.material){o.material=o.material.clone();o.material.transparent=true;g.materials.push({material:o.material,opacity:o.material.opacity,depthWrite:o.material.depthWrite});}});}
+  for(const g of rocketGroups){batchStaticGeometry(g.group,dynamic);g.materials=[];g.inks=[];const copies=new Map();g.group.traverse(o=>{if(o.userData.ink){g.inks.push(o);return;}if(o.material){const original=o.material;if(!copies.has(original)){const material=original.clone();material.transparent=true;copies.set(original,material);g.materials.push({material,opacity:material.opacity,depthWrite:material.depthWrite});}o.material=copies.get(original);}});}
   // The field is static. Render its shadow map once; moving robots use a blob
   // contact shadow, avoiding a second full-scene draw on every drive frame.
   for(const object of dynamic)object.traverse(o=>{o.castShadow=false;});renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
@@ -134,6 +135,7 @@ export function createScene(container,initial){
     for(const v of buddyVisuals)scene.remove(v.group);buddyVisuals.length=0;
   }
   let pieceVisuals=[],flightVisuals=[];
+  const looseCargo=createCargoInstances(scene,ballGeometry,cargoMat,ink.silhouetteMaterial);
   transferPiece=new THREE.Group();const transferPanel=hatch(),transferCargo=cargo();transferPiece.add(transferPanel,transferCargo);scene.add(transferPiece);
   const stableCamera=createStableFollowCamera();
   let revision=0,smoothFov=50,lastMode='',smoothPosition=new THREE.Vector3(),smoothTarget=new THREE.Vector3();
@@ -147,7 +149,7 @@ export function createScene(container,initial){
     for(let i=0;i<11;i++){const d=(low+high)/2;camera.position.copy(targetPoint).addScaledVector(dir,d);camera.lookAt(targetPoint);camera.updateMatrixWorld();const fits=fitPoints.every(p=>{const v=p.clone().project(camera);return v.x>-.95&&v.x<.95-2*reserve&&Math.abs(v.y)<.82;});if(fits)high=d;else low=d;}
     return {position:targetPoint.clone().addScaledVector(dir,high*(screen==='menu'?.86:1)),target:targetPoint};
   }
-  function render(s,{cameraMode='overview',screen='game',dt=1/60,replayView=false,settings={}}={}){
+  function render(s,{cameraMode='overview',screen='game',dt=1/60,replayView=false,settings={},refreshHz=60}={}){
     if(profileId!==s.profileId||allianceId!==s.alliance)buildRobot(s);
     const r=s.robot,p=profileFor(s);
     if(renderer.shadowMap.enabled!==(settings.shadows!==false)){renderer.shadowMap.enabled=settings.shadows!==false;renderer.shadowMap.needsUpdate=true;}
@@ -160,7 +162,7 @@ export function createScene(container,initial){
     while(pieceVisuals.length<s.pieces.length)pieceVisuals.push(null);
     for(let i=0;i<pieceVisuals.length;i++){
       const g=s.pieces[i];if(!g){if(pieceVisuals[i])pieceVisuals[i].visible=false;continue;}
-      if(!pieceVisuals[i]||pieceVisuals[i].userData.kind!==g.kind){if(pieceVisuals[i])scene.remove(pieceVisuals[i]);pieceVisuals[i]=g.kind==='hatch'?hatch():cargo();pieceVisuals[i].userData.kind=g.kind;pieceVisuals[i].traverse(o=>o.castShadow=false);scene.add(pieceVisuals[i]);}
+      if(!pieceVisuals[i]||pieceVisuals[i].userData.kind!==g.kind){if(pieceVisuals[i])scene.remove(pieceVisuals[i]);pieceVisuals[i]=g.kind==='hatch'?hatch():new THREE.Object3D();pieceVisuals[i].userData.kind=g.kind;pieceVisuals[i].traverse(o=>o.castShadow=false);scene.add(pieceVisuals[i]);}
       const v=pieceVisuals[i];v.visible=g.active;if(v.visible){v.position.set(g.x,g.y,g.z);v.scale.set(1,1,g.kind==='cargo'&&g.staged?(g.depotSquash||1):1);if(g.kind==='hatch')v.rotation.set(-Math.PI/2,0,0);else{v.rotation.set(g.rx??g.spin,g.ry||0,g.rz??g.spin*.31);}}
     }
     s.ports.forEach((p,i)=>{ports[i].panel.visible=p.hatch;ports[i].ball.visible=p.cargo;ports[i].retained.visible=p.cargo;});
@@ -185,6 +187,7 @@ export function createScene(container,initial){
         transferPanel.visible=a.kind==='hatch';transferCargo.visible=a.kind==='cargo';
       }
     }
+    looseCargo.update(pieceVisuals);
     while(flightVisuals.length<s.flights.length){const b=cargo();b.castShadow=false;scene.add(b);flightVisuals.push(b);}flightVisuals.forEach((b,i)=>{b.visible=i<s.flights.length;if(b.visible){const f=s.flights[i];b.position.set(f.x,f.y,f.z);b.rotation.x+=dt*5;}});
     const status=targetStatus(s),cargoAim=(r.held||s.selectedPiece)==='cargo';target.visible=!!status.highlight&&screen==='game'&&!cargoAim;cargoTarget.visible=!!status.highlight&&screen==='game'&&cargoAim;
     if(status.port){const a=portAnchor(status.port,r.held||s.selectedPiece);target.position.set(a.x+a.nx*.05,a.y,a.z+a.nz*.05);target.lookAt(target.position.clone().add(new THREE.Vector3(a.nx,0,a.nz)));target.material.color.set(status.ready?'#a6ffb1':'#ffe090');cargoTarget.position.copy(target.position);cargoTarget.quaternion.copy(target.quaternion);}
@@ -223,7 +226,7 @@ export function createScene(container,initial){
     // Adapt the pixel budget after sustained slow render frames, without
     // changing game speed, collision steps, or control response.
     renderFps+=(1/Math.max(.001,dt)-renderFps)*.08;qualityTime+=dt;frameCount++;
-    if((!settings.resolution||settings.resolution==='auto')&&qualityTime>1.5&&frameCount>25){const next=renderFps<Math.min(settings.fpsCap||60,60)*.75?Math.max(.75,pixelRatio-.15):renderFps>Math.min(settings.fpsCap||60,60)*.95?Math.min(Math.min(devicePixelRatio,1.15),pixelRatio+.05):pixelRatio;if(Math.abs(next-pixelRatio)>.01){pixelRatio=next;renderer.setPixelRatio(pixelRatio);}qualityTime=0;frameCount=0;}
+    if((!settings.resolution||settings.resolution==='auto')&&qualityTime>1.5&&frameCount>25){const next=renderFps<Math.min(settings.fpsCap||refreshHz,refreshHz)*.75?Math.max(.75,pixelRatio-.15):renderFps>Math.min(settings.fpsCap||refreshHz,refreshHz)*.95?Math.min(Math.min(devicePixelRatio,1.15),pixelRatio+.05):pixelRatio;if(Math.abs(next-pixelRatio)>.01){pixelRatio=next;renderer.setPixelRatio(pixelRatio);}qualityTime=0;frameCount=0;}
     renderer.render(scene,camera);
   }
   function thumbnails(profiles){

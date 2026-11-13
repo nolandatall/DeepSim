@@ -1,3 +1,6 @@
+import {createLiveView} from './live-view.js';
+import {createFramePacer} from './frame-pacing.js';
+import {createVisualChangeTracker} from './visual-change.js';
 import {createMatchCountdown} from './match-countdown.js';
 import {createHandlingPresets,handlingDefaults} from './handling-presets.js';
 import {resultBreakdown} from './match-results.js';
@@ -18,7 +21,8 @@ import {DriverInput} from './input.js';
 import {createScene} from './scene.js';
 const $=id=>document.getElementById(id),input=new DriverInput(),handlingPresets=createHandlingPresets(PROFILES),countdown=createMatchCountdown();
 const settings=createSettings({onSave:applySettings,onOpen:()=>input.clear(),onClose:()=>{input.clear();(pauseActive?$('pause-resume'):$('viewport')).focus();}});
-let padPrevious=new Set();
+let padPrevious=new Set(),lastHintKeys=null;
+const liveView=createLiveView(),pacer=createFramePacer(),visualChanged=createVisualChangeTracker();
 let screen='menu',selectedProfile='elevator',selectedAlliance='red',selectedMode='match',cameraMode='follow',sessionMode='sandbox';
 let state=createState(),preview=createState(),hasSession=false,pauseActive=false,scene,lastNoticeId=0;
 let replaySampler=null,replayVisual=null,replaySpeed=1;
@@ -192,6 +196,7 @@ function updateUI(){
   const s=visibleState(),stopped=counting||frozen(s),p=profileFor(s),r=s.robot,status=targetStatus(s),pickup=intakeTarget(s,p),storm=screen==='game'&&s.mode==='match'&&s.phase==='sandstorm';
   $('main-menu').hidden=screen!=='menu';$('setup').hidden=screen!=='setup';$('robot-hangar').hidden=screen!=='robots';$('game-hud').hidden=screen!=='game';$('results').hidden=screen!=='results';$('replay-library').hidden=screen!=='replays';
   document.body.classList.toggle('blind',storm&&s.sandstormView==='blind');document.body.classList.toggle('replaying',!!replay);
+  if(screen==='setup'||screen==='robots'){
   document.querySelectorAll('[data-mode]').forEach(b=>{const active=b.dataset.mode===selectedMode;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
   document.querySelectorAll('[data-alliance]').forEach(b=>{const active=b.dataset.alliance===selectedAlliance;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
   const chosen=PROFILES.find(p=>p.id===selectedProfile);$('chosen-name').textContent=chosen.name;$('chosen-drive').textContent=chosen.drive.toUpperCase()+' DRIVE';$('chosen-description').textContent=chosen.description;$('chosen-photo').src=robotPhotos[chosen.id]||'';
@@ -200,6 +205,7 @@ function updateUI(){
   $('phase-summary').hidden=sandbox;$('setup-note').textContent=chosen.buddyCapacity?'Two practice allies exit during Sandstorm. Return to the center HAB lane, face your wall, and press B to board them; H lifts the group.':sandbox?'Unlimited loading-station supply. One hatch and cargo per bay. Four depots with six cargo each. Climb and experiment at your own pace.':'One controlled robot, no AI opponents. Includes piece scoring, Sandstorm HAB exit points, and end-of-match HAB scoring.';
   $('start-session').firstChild.textContent=sandbox?'Enter sandbox ':'Enter match ';for(const id of ['preload','sandstorm-view','match-type'])$(id).disabled=sandbox;$('preload').querySelector('option[value=cargo]').disabled=chosen.hatchOnly;$('starting-level').querySelector('option[value="2"]').disabled=!chosen.hab2Drop;startPicker?.render(chosen,selectedAlliance,{x:preview.robot.x,z:preview.robot.z,heading:preview.robot.heading,level:preview.startingLevel});
   shipSetup?.render(selectedMode,selectedAlliance,shipPresets);
+  }
   $('fps-hud').hidden=!settings.get().showFps;$('fps-hud').textContent=(scene?.performance().fps||0)+' FPS';touchControls.hidden=!settings.get().touch||screen!=='game'||!!replay;
   const performanceInfo=scene?.performance();if(performanceInfo){$('performance-status').value=performanceInfo.fps+' FPS · Auto '+performanceInfo.scale+'%';$('performance-status').title=performanceInfo.calls+' draw calls';}
   $('red-score').textContent=s.score.red;$('blue-score').textContent=s.score.blue;
@@ -225,9 +231,11 @@ function updateUI(){
   $('climb-mode-label').textContent=`L${s.climbTarget}`;$('climb-mode').disabled=!!replay||!!r.climb||s.assist?.type==='climb'||stopped||p.climbLevel<3||s.buddyArmed||s.buddyRaised;$('climb-button').disabled=!!replay||stopped||s.phase==='sandstorm'||!!r.climb;
   $('climb-hint').textContent=r.climb?'Climb in progress':habLevel(s)===3&&s.mode==='match'?'L3 parked · drive-off is sandbox only':habLevel(s)>0?`On L${habLevel(s)}`:'';$('sandbox-note').hidden=true;
   $('buddy-panel').hidden=!p.buddyCapacity;$('buddy-button').disabled=!!replay||stopped||s.phase==='sandstorm'||!!r.climb||s.buddyRaised;$('buddy-button').firstChild.textContent=s.buddyArmed?'Unload partners ':'Load partners ';$('buddy-status').textContent=s.buddyRaised?'Both partners supported above L3':s.buddyArmed?`${s.partners.filter(p=>p.loaded).length}/2 partners aboard · wait, then H`:'B: center at front of HAB, face your wall';
+  if(screen==='results'){
   const result=resultBreakdown(state);$('result-title').textContent=state.matchType==='practice'?'Session complete.':'Match complete.';
   $('result-score').textContent=result.total;$('result-hatches').textContent=`${result.hatches} · ${result.hatchPoints} pts`;$('result-cargo').textContent=`${result.cargo} · ${result.cargoPoints} pts`;$('result-presets').textContent=`${result.presetCargo} · ${result.presetPoints} pts`;$('result-sandstorm').textContent=result.sandstorm+' pts';$('result-hab').textContent=result.climbLevel?`L${result.climbLevel} · ${result.climbPoints} pts`:'No climb · 0 pts';$('result-buddy').textContent=`${result.buddyCount} · ${result.buddyPoints} pts`;
   $('result-rp-label').textContent=state.matchType==='playoff'?'Playoff · no RP':state.matchType==='practice'?'Sandbox · no RP':'Practice qualification RP';$('result-rp').textContent=result.rp?`${result.rp.total} / 4`:'—';$('result-rp-details').textContent=result.rp?`Result ${result.rp.result} · HAB docking ${result.rp.docking} · Complete rocket ${result.rp.rocket}`:'';$('result-context').textContent=result.rp?'Singleplayer practice: RP use the displayed alliance scores.':'';
+  }
   $('end-practice').hidden=s.mode!=='sandbox'||!!replay;
   $('replay-player').hidden=!replay;
   if(replay){$('replay-speed').value=String(replaySpeed);$('replay-slider').value=String(Math.round(replayClock*1000));$('replay-time').value=formatTime(replayClock);$('replay-play').textContent=replayPlaying?'Ⅱ':'▶';$('replay-play').setAttribute('aria-label',replayPlaying?'Pause replay':'Play replay');}
@@ -236,9 +244,11 @@ function updateUI(){
 function applySettings(prefs,persisted){input.clear();playCue('phase',prefs.volume);scene?.resetOverview();updateUI();if(!persisted)toast('Settings applied for this visit; browser storage is unavailable.');}
 function updateKeyHints(){
  const names={W:'KeyW',S:'KeyS',A:'KeyA',D:'KeyD',J:'KeyJ',L:'KeyL',E:'KeyE',K:'KeyK',Q:'KeyQ',C:'KeyC',H:'KeyH',B:'KeyB','`':'Backquote',SPACE:'Space',TAB:'Tab'};
+ if(lastHintKeys!==settings.get().keys){lastHintKeys=settings.get().keys;
  document.querySelectorAll('kbd').forEach(k=>{if(!k.dataset.control)k.dataset.control=names[k.textContent.trim().toUpperCase()]||'';if(k.dataset.control)k.textContent=keyName(settings.get().keys[k.dataset.control]);});
  document.querySelectorAll('#controls-dialog .controls-list dt').forEach(dt=>{dt.dataset.original??=dt.textContent;dt.textContent=dt.dataset.original==='`'?keyName(settings.get().keys.Backquote):dt.dataset.original.replace(/\b(W|A|S|D|J|L|TAB|E|K|Q|C|H|B|SPACE|1|2|3)\b/g,v=>keyName(settings.get().keys[names[v]||'Digit'+v]));});
  for(const [i,k] of ['Digit1','Digit2','Digit3'].entries()){const b=document.querySelector(`[data-level="${i+1}"]`);if(b){b.querySelector('.level-name').textContent='L'+(i+1);b.title='Scoring level '+(i+1)+' · '+keyName(settings.get().keys[k]);b.setAttribute('aria-label','Level '+(i+1)+', '+keyName(settings.get().keys[k]));}}
+ }
  for(const id of ['target-hint','buddy-status','climb-hint'])$(id).textContent=$(id).textContent.replace(/\b(Space|Tab|E|Q|H|B)\b/g,v=>keyName(settings.get().keys[names[v.toUpperCase()]]));
  const pairs=['KeyW','KeyS'].map(k=>keyName(settings.get().keys[k])).join('/');$('move-hint').textContent=profileFor(visibleState()).drive==='tank'?pairs+' DRIVE':'CAMERA DRIVE';
 }
@@ -260,20 +270,20 @@ function releaseTouch(e){const code=touchPointers.get(e.pointerId);touchPointers
 for(const event of ['pointerup','pointercancel','lostpointercapture'])touchControls.addEventListener(event,releaseTouch);
 loadHandling(selectedProfile);
 try{scene=createScene($('viewport'),state);robotPhotos=scene.thumbnails(PROFILES);document.querySelectorAll('[data-photo]').forEach(img=>img.src=robotPhotos[img.dataset.photo]);}catch(error){console.error(error);$('renderer-error').hidden=false;}
-updateHangar();updateUI();let previous=performance.now(),lastRenderAt=0,accumulator=0,uiElapsed=0,lastVisualKey='',settleUntil=0;
+updateHangar();updateUI();let previous=performance.now(),lastRenderAt=0,accumulator=0,uiElapsed=0,settleUntil=0;
 function frame(now){
-  const delta=Math.min((now-previous)/1000,.1);previous=now;
+  const delta=Math.min((now-previous)/1000,.1);previous=now;if(!document.hidden)pacer.observe(now);
   const pad=readController();
   if(replay){if(replayPlaying&&!settings.isOpen()&&!$('controls-dialog').open){replayClock=Math.min(replay.frames.at(-1).time,replayClock+delta*replaySpeed);while(replayIndex<replay.frames.length-1&&replay.frames[replayIndex+1].time<=replayClock)replayIndex++;if(replayIndex===replay.frames.length-1)replayPlaying=false;}replayVisual=replaySampler(replayIndex,replayClock);accumulator=0;}
   else if(screen==='game'&&!pauseActive&&!document.hidden&&!$('controls-dialog').open&&!$('multiplayer-dialog').open&&!$('exit-dialog').open&&!settings.isOpen()){
-    if(countdown.active){accumulator=0;if(countdown.step(delta)){playCue('phase',settings.get().volume);updateUI();}}
+    if(countdown.active){accumulator=0;liveView.reset();if(countdown.step(delta)){playCue('phase',settings.get().volume);updateUI();}}
     else{
-    accumulator+=delta;while(accumulator>=1/60){const oldPhase=state.phase;tick(state,{...combinedInput(pad),referenceHeading:scene?.driveHeading()},1/60);if(oldPhase!==state.phase)playCue('phase',settings.get().volume);if(oldPhase==='sandstorm'&&state.phase!=='sandstorm')cameraMode='follow';accumulator-=1/60;capture();if(state.mode==='finished'){capture(true);setScreen('results');saveCurrentReplay().catch(()=>toast('Replay could not be saved in this browser.'));break;}}
+    accumulator+=delta;const command={...combinedInput(pad),referenceHeading:scene?.driveHeading()};while(accumulator>=1/60){liveView.capture(state);const oldPhase=state.phase;tick(state,command,1/60);if(oldPhase!==state.phase)playCue('phase',settings.get().volume);if(oldPhase==='sandstorm'&&state.phase!=='sandstorm')cameraMode='follow';accumulator-=1/60;capture();if(state.mode==='finished'){capture(true);setScreen('results');saveCurrentReplay().catch(()=>toast('Replay could not be saved in this browser.'));break;}}
     if(state.noticeId!==lastNoticeId){lastNoticeId=state.noticeId;if(state.notice)feedback(state.notice);}
     }
-  }else accumulator=0;
-  const visual=visibleState(),r=visual.robot,round=v=>Math.round((v||0)*10000);
-  const visualKey=replay&&replayPlaying?String(now):JSON.stringify([screen,cameraMode,scene?.revision(),innerWidth,innerHeight,visual.profileId,visual.alliance,visual.phase,visual.selectedPiece,visual.climbTarget,visual.buddyDeployment,r.held,r.level,...['x','y','z','heading','pitch','roll','lift'].map(k=>round(r[k])),r.climb?.stage,r.climb?.stageTime,visual.assist?.type,visual.assist?.stage,visual.assist?.stageTime,visual.action?.time,visual.action?.stage,visual.ports.map(p=>[p.hatch,p.cargo,p.cooldown>0]),visual.pieces.map(p=>[p.active,...['x','y','z','rx','ry','rz','spin'].map(k=>round(p[k]))]),visual.flights,visual.partners]);
-  if(visualKey!==lastVisualKey){lastVisualKey=visualKey;settleUntil=now+550;}
-  const cap=settings.get().fpsCap;if(now<settleUntil&&(!cap||now-lastRenderAt>=1000/cap-.5)){scene?.render(visual,{cameraMode,screen,dt:Math.min(.1,(now-lastRenderAt)/1000||delta),replayView:!!replay,settings:settings.get()});lastRenderAt=now;}uiElapsed+=delta;if(uiElapsed>.1){updateUI();uiElapsed=0;}requestAnimationFrame(frame);
+  }else {accumulator=0;liveView.reset();}
+  const smoothing=screen==='game'&&!replay&&!pauseActive&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('multiplayer-dialog').open&&!$('exit-dialog').open&&!document.hidden;
+  const visual=smoothing?liveView.sample(state,accumulator*60):visibleState();
+  if(visualChanged(visual,screen,cameraMode,scene?.revision(),innerWidth,innerHeight))settleUntil=now+550;
+  const cap=settings.get().fpsCap;if(!document.hidden&&now<settleUntil&&pacer.due(now,cap)){scene?.render(visual,{cameraMode,screen,dt:Math.min(.1,(now-lastRenderAt)/1000||delta),replayView:!!replay,settings:settings.get(),refreshHz:pacer.refreshHz()});lastRenderAt=now;}uiElapsed+=delta;if(uiElapsed>.1){updateUI();uiElapsed=0;}requestAnimationFrame(frame);
 }requestAnimationFrame(frame);

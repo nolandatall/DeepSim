@@ -1,0 +1,51 @@
+{
+  "version": "0.9.12",
+  "tests": {
+    "passed": 146,
+    "failed": 0
+  },
+  "comparison": {
+    "environment": "ChatGPT in-app browser on this Mac; 1280x720 CSS viewport; Automatic resolution; shadows on; FPS cap 120; observed display-paced RAF around 60 Hz",
+    "scenario": "Fresh default Tank sandbox at L1 left, hold W for 1000 ms, then J for 5500 ms. Temporary RAF callback profiler, rolling 240 samples. Profiler removed from deployment.",
+    "before": {
+      "drawCalls": 459,
+      "cpuMeanMs": 2.455,
+      "cpuP95Ms": 3.4,
+      "rafMedianMs": 16.7,
+      "rafP95Ms": 17.6
+    },
+    "after": {
+      "drawCalls": 260,
+      "cpuMeanMs": 2.592,
+      "cpuP95Ms": 3.5,
+      "rafMedianMs": 16.7,
+      "rafP95Ms": 17.1
+    },
+    "drawCallReductionPercent": 43.36,
+    "limitations": [
+      "Short local comparison, not an Arc benchmark",
+      "Both tests were paced around 60 FPS, so these measurements do not establish 120 FPS",
+      "CPU timings varied; no reliable CPU-time improvement demonstrated"
+    ]
+  },
+  "browserChecks": [
+    "Tank driving and continuous turning",
+    "L3 Swerve forward, strafe, turn and camera switch",
+    "Pause and resume",
+    "Replay playback at 2x and camera switch",
+    "3-second match countdown",
+    "Sandstorm robot camera with held cargo",
+    "Textured cargo and outlines remain visible"
+  ],
+  "consoleErrors": [],
+  "automatedChecks": [
+    "Distinct interpolated render poses at 60/90/120/144 Hz with identical 60-Hz physics outcomes",
+    "Correct 90/120 FPS caps on faster simulated displays with jitter",
+    "Rendering does not mutate collision/scoring state",
+    "Piece ownership and mechanism stages remain authoritative",
+    "Instanced cargo transforms, squash, visibility and capacity growth",
+    "Existing saved caps and key bindings are retained"
+  ],
+  "reference": "https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame",
+  "screenshot": "optimized-game.png"
+}
