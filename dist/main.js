@@ -1,3 +1,4 @@
+import {createMatchCountdown} from './match-countdown.js';
 import {createHandlingPresets,handlingDefaults} from './handling-presets.js';
 import {resultBreakdown} from './match-results.js';
 import {createSettings} from './settings-ui.js';
@@ -15,7 +16,7 @@ import {createReplayLibrary} from './replay-library.js';
 import {createStartPicker} from './start-picker.js';
 import {DriverInput} from './input.js';
 import {createScene} from './scene.js';
-const $=id=>document.getElementById(id),input=new DriverInput(),handlingPresets=createHandlingPresets(PROFILES);
+const $=id=>document.getElementById(id),input=new DriverInput(),handlingPresets=createHandlingPresets(PROFILES),countdown=createMatchCountdown();
 const settings=createSettings({onSave:applySettings,onOpen:()=>input.clear(),onClose:()=>{input.clear();(pauseActive?$('pause-resume'):$('viewport')).focus();}});
 let padPrevious=new Set();
 let screen='menu',selectedProfile='elevator',selectedAlliance='red',selectedMode='match',cameraMode='follow',sessionMode='sandbox';
@@ -33,10 +34,10 @@ function capture(force=false){if(!hasSession||replay)return;if(force||state.elap
 const visibleState=()=>replay?(replayVisual||replay.frames[replayIndex].state):['menu','setup','robots','replays'].includes(screen)?preview:state;
 function refreshPreview(id=selectedProfile){preview=createState(id,selectedAlliance,Number($('speed').value)/100,'sandbox',options());startPose={x:preview.robot.x,z:preview.robot.z,heading:preview.robot.heading};$('starting-level').value=String(preview.startingLevel);updateUI();}
 function openSetup(){replay=null;refreshPreview();setScreen('setup');}
-function openMenu(){replay=null;setScreen('menu');}
+function openMenu(){replay=null;countdown.start('sandbox');setScreen('menu');}
 function options(){shipPresets=normalizeShipPresets(shipPresets,selectedMode);return {matchType:$('match-type').value,alignTimeScale:Number($('align-time').value)/100,shipPresets,startPose,preload:$('preload').value,startingLevel:Number($('starting-level').value),sandstormView:$('sandstorm-view').value,turnScale:Number($('turn-speed').value)/100,acceleration:Number($('acceleration').value)/100*12};}
 function startSession(){
-  playCue('phase',settings.get().volume);
+  countdown.start(selectedMode);if(!countdown.active)playCue('phase',settings.get().volume);
   state=createState(selectedProfile,selectedAlliance,Number($('speed').value)/100,selectedMode,options());sessionMode=selectedMode;
   sessionId=crypto.randomUUID();sessionCreatedAt=Date.now();
   hasSession=true;replay=null;frames=[];lastCaptured=-1;lastNoticeId=0;cameraMode=settings.get().defaultCamera;scene?.resetOverview();setScreen('game');capture(true);$('viewport').focus();
@@ -94,7 +95,7 @@ $('controls-button').addEventListener('click',openControls);$('close-controls').
 $('multiplayer-button').addEventListener('click',()=>$('multiplayer-dialog').showModal());$('close-multiplayer').addEventListener('click',()=>$('multiplayer-dialog').close());
 $('multiplayer-solo').addEventListener('click',()=>{$('multiplayer-dialog').close();openSetup();});
 function feedback(message){if(!message)return;if(/Hatch attached|Cargo retained|HAB level.*reached|Sandstorm bonus/.test(message))playCue('success',settings.get().volume);else if(/Placement missed|Not scored|Cargo fell out/.test(message))playCue('miss',settings.get().volume);if(/Sandstorm bonus/.test(message))toast(message,'success');else if(/Hatch attached/.test(message))toast('Hatch scored','success');else if(/Cargo retained/.test(message))toast('Cargo scored','success');else if(/HAB level.*reached/.test(message))toast('Climb successful','success');else if(/Placement missed|Cargo fell out|Not scored/i.test(message))toast('Not scored','miss');else if(/Bay already full/.test(message))toast('Bay already full','miss');else if(/climb.*unavailable|climb.*timed out/i.test(message))toast(message);}
-function act(action){if(screen!=='game'||replay||pauseActive)return;const message=action();if(typeof message==='string')feedback(message);capture(true);updateUI();}
+function act(action){if(screen!=='game'||replay||pauseActive||countdown.active)return;const message=action();if(typeof message==='string')feedback(message);capture(true);updateUI();}
 $('collect-button').addEventListener('click',()=>act(()=>collect(state)));$('place-button').addEventListener('click',()=>act(()=>place(state)));$('climb-button').addEventListener('click',()=>act(()=>startClimb(state)));
 $('buddy-button').addEventListener('click',()=>act(()=>deployBuddies(state)));
 $('climb-mode').addEventListener('click',()=>{act(()=>cycleClimbMode(state));$('viewport').focus();});
@@ -118,10 +119,10 @@ window.addEventListener('keydown',e=>{
   if(!movement.includes(code)&&!actions.includes(code))return;e.preventDefault();const first=input.down(code);if(replay){if(first&&code==='Tab')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}
   if(!first||e.repeat||!actions.includes(code))return;
   if(code==='Tab'){if(state.phase!=='sandstorm')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}
-  if(frozen(state)&&code!=='Backquote')return;
+  if((countdown.active||frozen(state))&&code!=='Backquote')return;
   performAction(code);
 });
-function performAction(code){if(screen!=='game'||replay||pauseActive||settings.isOpen())return;if(code==='Tab'){if(state.phase!=='sandstorm')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}if(code==='Backquote'){restart();return;}if(frozen(state))return;
+function performAction(code){if(screen!=='game'||replay||pauseActive||settings.isOpen())return;if(code==='Tab'){if(state.phase!=='sandstorm')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}if(code==='Backquote'){restart();return;}if(countdown.active||frozen(state))return;
   if(code==='KeyE')act(()=>collect(state));if(code==='Space')act(()=>place(state));if(code==='KeyQ')act(()=>drop(state));if(code==='KeyH')act(()=>startClimb(state));
   if(code==='KeyB')act(()=>deployBuddies(state));
   if(code==='KeyC')act(()=>cycleClimbMode(state));
@@ -187,7 +188,8 @@ $('replay-file').addEventListener('change',async()=>{
 shipSetup=createShipSetup($('ship-setup'),presets=>{shipPresets=presets;refreshPreview();});
 $('setup').querySelector('.setup-top').append($('start-session'));
 function updateUI(){
-  const s=visibleState(),p=profileFor(s),r=s.robot,status=targetStatus(s),pickup=intakeTarget(s,p),storm=screen==='game'&&s.mode==='match'&&s.phase==='sandstorm';
+  const counting=screen==='game'&&!replay&&countdown.active;
+  const s=visibleState(),stopped=counting||frozen(s),p=profileFor(s),r=s.robot,status=targetStatus(s),pickup=intakeTarget(s,p),storm=screen==='game'&&s.mode==='match'&&s.phase==='sandstorm';
   $('main-menu').hidden=screen!=='menu';$('setup').hidden=screen!=='setup';$('robot-hangar').hidden=screen!=='robots';$('game-hud').hidden=screen!=='game';$('results').hidden=screen!=='results';$('replay-library').hidden=screen!=='replays';
   document.body.classList.toggle('blind',storm&&s.sandstormView==='blind');document.body.classList.toggle('replaying',!!replay);
   document.querySelectorAll('[data-mode]').forEach(b=>{const active=b.dataset.mode===selectedMode;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
@@ -202,9 +204,9 @@ function updateUI(){
   const performanceInfo=scene?.performance();if(performanceInfo){$('performance-status').value=performanceInfo.fps+' FPS · Auto '+performanceInfo.scale+'%';$('performance-status').title=performanceInfo.calls+' draw calls';}
   $('red-score').textContent=s.score.red;$('blue-score').textContent=s.score.blue;
   const phaseNames={'sandstorm':'SANDSTORM','field-reset':'FIELD RESET','teleop':'TELEOP','endgame':'ENDGAME','sandbox':'SANDBOX','finished':'FINAL'};
-  $('phase-label').textContent=replay?'REPLAY':phaseNames[s.phase]||'SANDBOX';
-  $('timer').textContent=replay?formatTime(replay.frames[replayIndex].time):s.mode==='sandbox'?'∞':formatTime(Math.max(0,Math.ceil(150-s.matchTime)));
-  $('clock-progress').style.width=(s.mode==='sandbox'?100:Math.max(0,100*(1-s.matchTime/150)))+'%';
+  $('phase-label').textContent=replay?'REPLAY':counting?'STARTING IN':phaseNames[s.phase]||'SANDBOX';
+  $('timer').textContent=replay?formatTime(replay.frames[replayIndex].time):counting?String(countdown.seconds):s.mode==='sandbox'?'∞':formatTime(Math.max(0,Math.ceil(150-s.matchTime)));
+  $('clock-progress').style.width=(counting?countdown.remaining/3*100:s.mode==='sandbox'?100:Math.max(0,100*(1-s.matchTime/150)))+'%';
   $('session-mode').textContent=replay?'REPLAY':sessionMode==='sandbox'?'SINGLEPLAYER / SANDBOX':'SINGLEPLAYER / MATCH';$('active-robot').textContent=p.name;$('drive-description').textContent=p.drive==='swerve'?'Camera-relative swerve':'Tank / differential drive';$('move-hint').textContent=p.drive==='swerve'?'CAMERA DRIVE':'W/S DRIVE';
 
   $('camera-button').disabled=storm;
@@ -212,17 +214,17 @@ function updateUI(){
   $('blind-veil').hidden=!(storm&&s.sandstormView==='blind');
   $('held-icon').textContent=r.held==='hatch'?'◉':r.held==='cargo'?'●':'○';$('held-icon').style.color=r.held==='cargo'?'#ff913d':r.held==='hatch'?'#fff8d1':'#91a8ce';
   $('held-label').textContent=r.held==='hatch'?'Hatch panel held':r.held==='cargo'?'Cargo held':s.action?.type==='shoot'?'Preparing shot…':s.action||s.assist?.type==='station'?'Intaking…':'Empty intake';$('piece-label').textContent=(s.selectedPiece==='hatch'?'Hatch panel':'Cargo')+' selected · K to switch';
-  document.querySelectorAll('[data-piece]').forEach(b=>{const active=b.dataset.piece===s.selectedPiece;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||frozen(s)||p.hatchOnly&&b.dataset.piece==='cargo';});
-  document.querySelectorAll('[data-level]').forEach(b=>{const active=Number(b.dataset.level)===r.level;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||frozen(s)||Number(b.dataset.level)>p.maxLevel;});
+  document.querySelectorAll('[data-piece]').forEach(b=>{const active=b.dataset.piece===s.selectedPiece;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||stopped||p.hatchOnly&&b.dataset.piece==='cargo';});
+  document.querySelectorAll('[data-level]').forEach(b=>{const active=Number(b.dataset.level)===r.level;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||stopped||Number(b.dataset.level)>p.maxLevel;});
   $('target-hint').textContent=r.climb?'Climbing…':s.action?.type==='shoot'?'Raising intake to shoot…':['climb','buddy'].includes(s.assist?.type)?'Aligning to HAB…':s.assist?'Aligning…':!r.held?pickup?'E · intake '+(pickup.type==='floor'?'floor ':'station ')+pickup.kind:'E · intake a game piece':status.ready?(r.held==='cargo'&&status.port?.structure==='ship'?'Space · shoot cargo':'Space · align & score'):status.reason==='occupied'?'Bay full · choose another':r.level>1?'Rocket targets only · move closer':'Move closer to a scoring bay';$('target-hint').title=status.message;$('target-distance').textContent=status.distance===undefined?'':status.distance.toFixed(1)+' M';
   $('target-name').textContent=(status.highlight||status.reason==='occupied')&&status.port?portLabel(status.port,r.held||s.selectedPiece):s.assist?.type==='station'?'Loading station · fixed intake height':r.level>1?`ROCKET L${r.level} ONLY`:'';
   const mechanism=mechanismProgress(s,p),progressPanel=$('lift-status').closest('.lift-progress');
   progressPanel.hidden=!mechanism.visible;progressPanel.classList.toggle('moving',mechanism.visible);progressPanel.classList.toggle('intaking',mechanism.intaking);$('lift-status').textContent=mechanism.label;$('lift-height').value=mechanism.value;$('lift-fill').style.width=mechanism.progress*100+'%';
-  $('collect-button').disabled=!!replay||!!r.held||!!s.action||!!s.assist||!!r.climb||frozen(s);$('place-button').disabled=status.reason==='occupied'||!!replay||!r.held||!!s.action||!!r.climb||frozen(s);
+  $('collect-button').disabled=!!replay||!!r.held||!!s.action||!!s.assist||!!r.climb||stopped;$('place-button').disabled=status.reason==='occupied'||!!replay||!r.held||!!s.action||!!r.climb||stopped;
   $('place-button').firstChild.textContent=s.assist&&s.assist.type!=='climb'?'Cancel ':r.held==='cargo'&&status.port?.structure==='ship'?'Shoot ':'Score ';$('hatch-count').textContent=s.scored.hatch;$('cargo-count').textContent=s.scored.cargo;
-  $('climb-mode-label').textContent=`L${s.climbTarget}`;$('climb-mode').disabled=!!replay||!!r.climb||s.assist?.type==='climb'||frozen(s)||p.climbLevel<3||s.buddyArmed||s.buddyRaised;$('climb-button').disabled=!!replay||frozen(s)||s.phase==='sandstorm'||!!r.climb;
+  $('climb-mode-label').textContent=`L${s.climbTarget}`;$('climb-mode').disabled=!!replay||!!r.climb||s.assist?.type==='climb'||stopped||p.climbLevel<3||s.buddyArmed||s.buddyRaised;$('climb-button').disabled=!!replay||stopped||s.phase==='sandstorm'||!!r.climb;
   $('climb-hint').textContent=r.climb?'Climb in progress':habLevel(s)===3&&s.mode==='match'?'L3 parked · drive-off is sandbox only':habLevel(s)>0?`On L${habLevel(s)}`:'';$('sandbox-note').hidden=true;
-  $('buddy-panel').hidden=!p.buddyCapacity;$('buddy-button').disabled=!!replay||frozen(s)||s.phase==='sandstorm'||!!r.climb||s.buddyRaised;$('buddy-button').firstChild.textContent=s.buddyArmed?'Unload partners ':'Load partners ';$('buddy-status').textContent=s.buddyRaised?'Both partners supported above L3':s.buddyArmed?`${s.partners.filter(p=>p.loaded).length}/2 partners aboard · wait, then H`:'B: center at front of HAB, face your wall';
+  $('buddy-panel').hidden=!p.buddyCapacity;$('buddy-button').disabled=!!replay||stopped||s.phase==='sandstorm'||!!r.climb||s.buddyRaised;$('buddy-button').firstChild.textContent=s.buddyArmed?'Unload partners ':'Load partners ';$('buddy-status').textContent=s.buddyRaised?'Both partners supported above L3':s.buddyArmed?`${s.partners.filter(p=>p.loaded).length}/2 partners aboard · wait, then H`:'B: center at front of HAB, face your wall';
   const result=resultBreakdown(state);$('result-title').textContent=state.matchType==='practice'?'Session complete.':'Match complete.';
   $('result-score').textContent=result.total;$('result-hatches').textContent=`${result.hatches} · ${result.hatchPoints} pts`;$('result-cargo').textContent=`${result.cargo} · ${result.cargoPoints} pts`;$('result-presets').textContent=`${result.presetCargo} · ${result.presetPoints} pts`;$('result-sandstorm').textContent=result.sandstorm+' pts';$('result-hab').textContent=result.climbLevel?`L${result.climbLevel} · ${result.climbPoints} pts`:'No climb · 0 pts';$('result-buddy').textContent=`${result.buddyCount} · ${result.buddyPoints} pts`;
   $('result-rp-label').textContent=state.matchType==='playoff'?'Playoff · no RP':state.matchType==='practice'?'Sandbox · no RP':'Practice qualification RP';$('result-rp').textContent=result.rp?`${result.rp.total} / 4`:'—';$('result-rp-details').textContent=result.rp?`Result ${result.rp.result} · HAB docking ${result.rp.docking} · Complete rocket ${result.rp.rocket}`:'';$('result-context').textContent=result.rp?'Singleplayer practice: RP use the displayed alliance scores.':'';
@@ -244,7 +246,7 @@ function readController(){
  let pad=null;try{pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);}catch{}
  settings.controllerStatus(pad?'Connected: '+pad.id:'No controller detected. Connect it and press a button.');
  const sample=gamepadInput(pad,settings.get()),pressed=new Set(sample.actions);
- const active=screen==='game'&&!pauseActive&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open&&!$('multiplayer-dialog').open&&!$('exit-dialog').open;
+ const active=screen==='game'&&!pauseActive&&!countdown.active&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open&&!$('multiplayer-dialog').open&&!$('exit-dialog').open;
  if(active)for(const code of pressed)if(!padPrevious.has(code)){if(replay){if(code==='Tab')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);}else performAction(code);}
  padPrevious=pressed;return active&&!replay?sample:{forward:0,strafe:0,turn:0};
 }
@@ -264,8 +266,11 @@ function frame(now){
   const pad=readController();
   if(replay){if(replayPlaying&&!settings.isOpen()&&!$('controls-dialog').open){replayClock=Math.min(replay.frames.at(-1).time,replayClock+delta*replaySpeed);while(replayIndex<replay.frames.length-1&&replay.frames[replayIndex+1].time<=replayClock)replayIndex++;if(replayIndex===replay.frames.length-1)replayPlaying=false;}replayVisual=replaySampler(replayIndex,replayClock);accumulator=0;}
   else if(screen==='game'&&!pauseActive&&!document.hidden&&!$('controls-dialog').open&&!$('multiplayer-dialog').open&&!$('exit-dialog').open&&!settings.isOpen()){
+    if(countdown.active){accumulator=0;if(countdown.step(delta)){playCue('phase',settings.get().volume);updateUI();}}
+    else{
     accumulator+=delta;while(accumulator>=1/60){const oldPhase=state.phase;tick(state,{...combinedInput(pad),referenceHeading:scene?.driveHeading()},1/60);if(oldPhase!==state.phase)playCue('phase',settings.get().volume);if(oldPhase==='sandstorm'&&state.phase!=='sandstorm')cameraMode='follow';accumulator-=1/60;capture();if(state.mode==='finished'){capture(true);setScreen('results');saveCurrentReplay().catch(()=>toast('Replay could not be saved in this browser.'));break;}}
     if(state.noticeId!==lastNoticeId){lastNoticeId=state.noticeId;if(state.notice)feedback(state.notice);}
+    }
   }else accumulator=0;
   const visual=visibleState(),r=visual.robot,round=v=>Math.round((v||0)*10000);
   const visualKey=replay&&replayPlaying?String(now):JSON.stringify([screen,cameraMode,scene?.revision(),innerWidth,innerHeight,visual.profileId,visual.alliance,visual.phase,visual.selectedPiece,visual.climbTarget,visual.buddyDeployment,r.held,r.level,...['x','y','z','heading','pitch','roll','lift'].map(k=>round(r[k])),r.climb?.stage,r.climb?.stageTime,visual.assist?.type,visual.assist?.stage,visual.assist?.stageTime,visual.action?.time,visual.action?.stage,visual.ports.map(p=>[p.hatch,p.cargo,p.cooldown>0]),visual.pieces.map(p=>[p.active,...['x','y','z','rx','ry','rz','spin'].map(k=>round(p[k]))]),visual.flights,visual.partners]);

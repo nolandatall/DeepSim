@@ -1,0 +1,27 @@
+{
+  "release": "0.9.8",
+  "feature": "Three-second full-match countdown in the existing scoreboard; no extra field overlay",
+  "automated": {
+    "passed": 125,
+    "failed": 0,
+    "new_checks": [
+      "Three seconds at 30, 60, 90, and 144 Hz; completion triggers once",
+      "Sandbox starts immediately, restart resets, invalid deltas are ignored"
+    ]
+  },
+  "browser": {
+    "viewport": "1280x720",
+    "checks": [
+      "STARTING IN 3 appears in existing timer area",
+      "Scoring and elevator controls disabled during countdown",
+      "Holding W and pressing Q during countdown leaves distance at 3.9 m and hatch held",
+      "Restart starts a new countdown",
+      "Pause and nested Settings preserve remaining seconds",
+      "Resuming continues to 1 and then Sandstorm at 2:30",
+      "Sandbox immediately shows SANDBOX / infinity"
+    ],
+    "console_errors": [],
+    "screenshot": "countdown.png"
+  },
+  "compatibility": "Pre-match delay does not alter engine match elapsed time or replay phase timestamps"
+}

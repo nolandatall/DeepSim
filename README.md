@@ -1,4 +1,4 @@
-# DeepSim 0.9.7
+# DeepSim 0.9.8
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 123 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 125 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -100,3 +100,7 @@ Eight archetypes include L2 Swerve and L3 Swerve. Every robot has distinct drive
 ## Starting-position drag bounds (0.9.7)
 
 Invalid drag previews stay inside the HAB map with clearance for the full rotated chassis and border. The unclamped pointer position still determines whether a drop is legal; releasing outside or on an unsupported deck preserves the last selected legal start. Losing window focus or hiding the page cancels an active drag.
+
+## Pre-match countdown (0.9.8)
+
+Full matches and match restarts begin with a three-second countdown in the existing scoreboard clock. No additional overlay covers the field. Robot controls and physics wait until it finishes; the full Sandstorm and match clock begin afterward. Pause, Settings, Controls, and hidden tabs pause this countdown. Sandbox starts immediately. Countdown time is not added to match or replay timestamps.
