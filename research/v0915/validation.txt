@@ -1,0 +1,13 @@
+DeepSim 0.9.15 validation
+
+167 automated tests passed, 0 failed. New scenarios include all four loading stations at carpet, hatch and cargo shelf heights; legacy rear-pocket recovery; sustained robot pressure against stations and rockets for every archetype; raised and tilted elevator contact; floor pickup; multi-ball squeezing; practice partners without velocity/lift fields; font preference validation and persistence.
+
+User recording: reviewed sampled frames across the attached 78.19-second recording, including cargo under the robot near the rocket and cargo accumulating at the loading station. Source recording and sampled frames stay outside the public source and deployment.
+
+Browser localhost:4174:
+- All four font alternatives rendered correctly in Settings.
+- Cancel restored Original; saved Orbitron survived reload.
+- L3 Swerve full match HUD verified at 1280 x 720 with the larger labels and widest font.
+- Source-authored temporary diagnostic page used actual engine and renderer. Station and rocket fixtures each ran 180 continuous forward-pressure ticks; maximum robot/station overlap 0.00 mm, robot not inside static structures. Screenshots retained here. Diagnostic page removed from dist before packaging.
+
+Font files: original variable TTFs and associated OFL licenses from official Google Fonts source repository. No hosted runtime font dependency.

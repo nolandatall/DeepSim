@@ -1,4 +1,4 @@
-# DeepSim 0.9.14
+# DeepSim 0.9.15
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 160 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 167 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -144,3 +144,11 @@ Hatch panels keep their 19-inch outside diameter, 6-inch center hole and 3/16-in
 Stable follow keeps the established visible-side view. Near the obscured cargo-ship scoring lane it smoothly orbits to that face, at the same distance and height, and returns when leaving the lane. Separate enter/leave bounds prevent camera chatter and robot rotation still has no effect on camera orientation.
 
 The rendered rocket wings and cargo physics now share the wing silhouette and sweep definitions. Finite wing contacts reject cargo passing through the panels and guide rear-pocket overlaps toward the field. The rocket-body/guardrail corner also resolves sideways so a ball directly behind the body cannot remain pinned inside it. Coverage includes all four rockets, both wings, rolling/fast/airborne cargo, pressure from a robot, and recovery from existing overlaps.
+
+## Cargo contacts and font trials (0.9.15)
+
+Loose cargo now collides with the human player station, including recovery from old states behind its field-facing surface. Robot contacts include the chassis, elevator back and moving intake in the same tilted pose as the rendered robot. During a squeeze against static geometry, the robot yields to prevent the final wall correction placing cargo inside the robot. Floor pickups retain their explicit transfer path.
+
+Match mode, robot name and drivetrain text are larger and bolder. Settings → General → Appearance offers live previews of Original, DM Sans, Manrope, Space Grotesk and Orbitron. Cancel restores the saved font; Save persists the choice in the existing browser settings. Variable fonts are self-hosted with their SIL Open Font Licenses in `dist/fonts/`.
+
+Validation: 167 automated tests, plus browser font previews, cancellation, save/reload, full-match HUD layout, and actual rendered station/rocket pressure fixtures. See `research/v0915/validation.txt`.

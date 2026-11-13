@@ -1,3 +1,5 @@
+import {STATION_COLLIDERS} from './loading-stations.js';
+import {robotCargoBoxes,robotCargoFrame,sphereBoxContact} from './robot-colliders.js';
 import {rocketWingContact} from './rocket-wings.js';
 import {HAB_RAMP_TRIANGLES} from './hab-ramps.js';
 import {advanceShipSpill} from './ship-spill.js';
@@ -25,35 +27,42 @@ function contact(g,nx,ny,nz,depth,e,dt,surface={vx:0,vy:0,vz:0}){
   return impulse;
 }
 function boxContact(g,b,dt,e=.42,transform=null,surface=null){
-  const c=transform?transform.point(g):g;
-  const px=clamp(c.x,b.lo,b.hi),py=clamp(c.y,b.bottom||0,b.top),pz=clamp(c.z,b.z0,b.z1);
-  let dx=c.x-px,dy=c.y-py,dz=c.z-pz,d=Math.hypot(dx,dy,dz),depth=R-d;
-  if(depth<=0)return;
-  if(d<1e-8){
-    const faces=[[c.x-b.lo,-1,0,0],[b.hi-c.x,1,0,0],[c.y-(b.bottom||0),0,-1,0],[b.top-c.y,0,1,0],[c.z-b.z0,0,0,-1],[b.z1-c.z,0,0,1]].sort((a,b)=>a[0]-b[0]);
-    [d,dx,dy,dz]=faces[0];depth=R+d;
-  }else{dx/=d;dy/=d;dz/=d;}
-  const n=transform?transform.normal(dx,dy,dz):{x:dx,y:dy,z:dz};
-  return contact(g,n.x,n.y,n.z,depth,e,dt,surface||undefined);
+  const c=transform?transform.point(g):g,hit=sphereBoxContact(c,b,R);if(!hit)return;
+  const n=transform?transform.normal(hit.nx,hit.ny,hit.nz):{x:hit.nx,y:hit.ny,z:hit.nz};
+  return contact(g,n.x,n.y,n.z,hit.depth,e,dt,surface||undefined);
 }
 const X_LIMIT=8.23-R-.009,Z_LIMIT=4.115-R-.009;
 function arenaWalls(g,dt){
   for(const axis of ['x','z']){const extent=axis==='x'?X_LIMIT:Z_LIMIT;if(Math.abs(g[axis])>extent){const n=-Math.sign(g[axis]),depth=Math.abs(g[axis])-extent;contact(g,axis==='x'?n:0,0,axis==='z'?n:0,depth,.42,dt);g[axis]=clamp(g[axis],-extent,extent);}}
 }
-function robotContact(g,r,dt){
-  const sin=Math.sin(r.heading),cos=Math.cos(r.heading),dx=g.x-r.x,dz=g.z-r.z;
-  const surface={vx:r.vx+(r.omega||0)*dz,vy:0,vz:r.vz-(r.omega||0)*dx};
-  const transform={point:q=>({x:(q.x-r.x)*cos-(q.z-r.z)*sin,y:q.y-r.y,z:(q.x-r.x)*sin+(q.z-r.z)*cos}),normal:(x,y,z)=>({x:x*cos+z*sin,y,z:-x*sin+z*cos})};
-  const j=boxContact(g,{lo:-.43,hi:.43,z0:-.49,z1:.49,bottom:.025,top:.175},dt,.26,transform,surface);
-  // A trapped ball takes priority over a robot trying to compress it through a rail.
-  const overflowX=g.x-clamp(g.x,-X_LIMIT,X_LIMIT),overflowZ=g.z-clamp(g.z,-Z_LIMIT,Z_LIMIT);
-  if(overflowX||overflowZ){r.x-=overflowX;r.z-=overflowZ;if(overflowX&&r.vx*overflowX>0)r.vx=0;if(overflowZ&&r.vz*overflowZ>0)r.vz=0;r.driveVelocity=r.vx*Math.sin(r.heading)+r.vz*Math.cos(r.heading);arenaWalls(g,dt);}
-  if(j){const massRatio=.27/55;r.vx-=j*dx/Math.max(.01,Math.hypot(dx,dz))*massRatio;r.vz-=j*dz/Math.max(.01,Math.hypot(dx,dz))*massRatio;}
+function robotContact(g,body,dt){
+  const {r,frame,boxes}=body,dx=g.x-r.x,dz=g.z-r.z;
+  if(Math.hypot(dx,dz)>1.5+R)return;
+  const surface={vx:(r.vx||0)+(r.omega||0)*dz,vy:r.vy||0,vz:(r.vz||0)-(r.omega||0)*dx};
+  for(const box of boxes)boxContact(g,box,dt,.26,frame,surface);
+}
+function yieldPinchedRobot(g,body){
+  const {r,frame,boxes}=body;
+  if(Math.hypot(g.x-r.x,g.z-r.z)>1.5+R)return;
+  // Static geometry wins a squeeze. Back the robot away from the remaining
+  // contact instead of letting the last wall projection put cargo inside it.
+  for(const box of boxes){const hit=sphereBoxContact(frame.point(g),box,R);if(!hit)continue;
+    const n=frame.normal(hit.nx,hit.ny,hit.nz),horizontal=n.x*n.x+n.z*n.z;if(horizontal<.5)continue;
+    const depth=Math.min(.12,hit.depth+.00002)/horizontal;r.x-=n.x*depth;r.z-=n.z*depth;
+    const closing=(r.vx||0)*n.x+(r.vz||0)*n.z;if(closing>0){r.vx-=n.x*closing/horizontal;r.vz-=n.z*closing/horizontal;}
+    r.driveVelocity=(r.vx||0)*Math.sin(r.heading)+(r.vz||0)*Math.cos(r.heading);
+  }
 }
 function environment(g,dt){
   if(g.y<R)contact(g,0,1,0,R-g.y,.50,dt);
   for(const deck of decks)boxContact(g,deck,dt);
   for(const rail of depotRails)boxContact(g,rail,dt);
+  for(const station of STATION_COLLIDERS){
+    const side=Math.sign(station.lo),front=side<0?-station.hi:station.lo;
+    const dz=g.z-clamp(g.z,station.z0,station.z1),dy=g.y-clamp(g.y,station.bottom,station.top),edge=dz*dz+dy*dy;
+    if(side*g.x>front&&edge<R*R){const boundary=front-Math.sqrt(R*R-edge);contact(g,-side,0,0,side*g.x-boundary,.30,dt);}
+    else boxContact(g,station,dt,.30);
+  }
   // Shared ramp triangles keep front, side and mitered corner contacts in sync.
   const side=Math.sign(g.x)||1,ax=Math.abs(g.x);
   if(ax>5.60&&ax<7.20&&Math.abs(g.z)<2.12)for(const tri of HAB_RAMP_TRIANGLES){
@@ -92,7 +101,7 @@ function touchesRobot(g,r){
   const x=dx*cos-dz*sin,z=dx*sin+dz*cos,y=g.y-r.y;
   return Math.hypot(x-clamp(x,-.43,.43),y-clamp(y,.025,.175),z-clamp(z,-.49,.49))<R+.015;
 }
-export function updateGamePieces(s,dt){
+export function updateGamePieces(s,dt,profile){
   for(const g of s.pieces)if(g.active&&g.release)advanceShipSpill(g,dt);
   // Sleep the staged pile until a robot, intake, or loose cargo disturbs it.
   const free=s.pieces.filter(g=>g.active&&g.kind==='cargo'&&!g.staged),robots=[s.robot,...(s.partners||[])];
@@ -101,15 +110,16 @@ export function updateGamePieces(s,dt){
     free.some(b=>Math.hypot(b.x-g.x,b.y-g.y,b.z-g.z)<2*R+Math.hypot(b.vx,b.vy,b.vz)*dt)
   )).map(g=>g.depotId));
   for(const g of s.pieces)if(wake.has(g.depotId))g.staged=false;
+  const bodies=robots.map((r,i)=>({r,frame:robotCargoFrame(r),boxes:robotCargoBoxes(r,i?{maxLevel:1,model:'scoop'}:profile)}));
   const balls=s.pieces.filter(g=>g.active&&!g.staged&&!g.release&&g.kind==='cargo'&&s.action?.pieceIndex!==s.pieces.indexOf(g)),steps=Math.max(1,Math.ceil(dt*180)),step=dt/steps;
   for(let sub=0;sub<steps;sub++){
     for(const g of balls){g.grounded=false;g.vy-=9.81*step;g.vx*=Math.exp(-step*.025);g.vz*=Math.exp(-step*.025);g.x+=g.vx*step;g.y+=g.vy*step;g.z+=g.vz*step;}
     for(let iteration=0;iteration<2;iteration++){
-      for(const g of balls){environment(g,step);robotContact(g,s.robot,step);for(const partner of s.partners||[])robotContact(g,{...partner,vx:0,vz:0,omega:0},step);}
+      for(const g of balls){environment(g,step);for(const body of bodies)robotContact(g,body,step);}
       ballPairs(balls,step);
       // Positional correction by robots or other cargo must never be the last
       // operation: reassert the static enclosure after every contact pass.
-      for(const g of balls){environment(g,step);arenaWalls(g,step);}
+      for(const g of balls){environment(g,step);arenaWalls(g,step);for(const body of bodies)yieldPinchedRobot(g,body);}
     }
     for(const g of balls){
       if(g.grounded){const speed=Math.hypot(g.vx,g.vz),next=Math.max(0,speed-.70*step),factor=speed?next/speed:0;g.vx*=factor;g.vz*=factor;g.wx=(g.wx||0)*factor;g.wz=(g.wz||0)*factor;

@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#111b35;color:white;font:16px system-ui}#view{height:100vh}nav{position:absolute;z-index:2;top:15px;left:20px;display:flex;gap:12px;align-items:center;background:#142541e8;padding:15px;border-radius:8px}button{padding:10px;font:inherit}output{max-width:600px}</style></head><body><nav><button id="station">Loading-station pressure</button><button id="rocket">Rocket pressure</button><output id="status"></output></nav><div id="view"></div><script type="module">
+import {createState,newPiece,tick,PROFILES,robotBlocked} from '/engine.js';
+import {createScene} from '/scene.js';
+import {sphereBoxContact,robotCargoBoxes,robotCargoFrame} from '/robot-colliders.js';
+import {STATION_COLLIDERS} from '/loading-stations.js';
+import {DEFAULT_SETTINGS} from '/settings-core.js';
+let s,diagnostic;const p=PROFILES.find(p=>p.id==='high-swerve');
+function run(kind){s=createState(p.id);const station=kind==='station';Object.assign(s.robot,{x:station?-7.02:-2.44,z:station?-2.85:-2.17,heading:station?-Math.PI/2:Math.PI,y:0,held:null});s.pieces=station?[newPiece('cargo',-7.70,-2.85),newPiece('cargo',-8.04,-2.50,.48)]:[newPiece('cargo',-2.44,-2.82),newPiece('cargo',-2.11,-2.88),newPiece('cargo',-2.77,-2.88)];
+let overlap=0,blocked=false;for(let i=0;i<180;i++){tick(s,{forward:1,referenceHeading:s.robot.heading});blocked||=robotBlocked(s.robot.x,s.robot.z,s.robot.heading);for(const g of s.pieces){for(const b of robotCargoBoxes(s.robot,p))overlap=Math.max(overlap,sphereBoxContact(robotCargoFrame(s.robot).point(g),b,.1651)?.depth||0);for(const b of STATION_COLLIDERS)overlap=Math.max(overlap,sphereBoxContact(g,b,.1651)?.depth||0);}}
+diagnostic=`${kind}: 180 pressure ticks · max overlap ${(overlap*1000).toFixed(2)} mm · robot blocked: ${blocked}`;document.querySelector('#status').textContent=diagnostic;scene?.resetOverview();}
+let scene;run('station');scene=createScene(document.querySelector('#view'),s);document.querySelector('#station').onclick=()=>run('station');document.querySelector('#rocket').onclick=()=>run('rocket');function frame(){scene.render(s,{cameraMode:'stable',screen:'game',dt:1/60,settings:DEFAULT_SETTINGS,refreshHz:60});requestAnimationFrame(frame)}frame();
+</script></body></html>

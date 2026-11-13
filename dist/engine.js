@@ -308,7 +308,7 @@ function updateFlights(s,dt){
     }
   }s.flights=s.flights.filter(f=>!f.done&&f.time<f.duration);
 }
-const updatePieces=updateGamePieces;
+const updatePieces=(s,dt)=>updateGamePieces(s,dt,profileFor(s));
 function updateClimb(s,dt){
   const r=s.robot,c=r.climb;updateLift(r,profileFor(s),Math.max(.76-r.y,.48),dt);
   if(c.stage==='prepare'&&r.lift+r.y>=.73){c.stage='lift';c.stageTime=0;}
