@@ -1,3 +1,6 @@
+import {DEPOTS,depotRails} from './depots.js';
+import {rocketRest} from './rocket-routing.js';
+import {hatchPickupPose} from './pickup-pose.js';
 import * as THREE from './vendor/three.module.js';
 import {FIELD,CARGO_RADIUS,profileFor,portAnchor,targetStatus,PROFILES,climbZone} from './engine.js';
 import {createIllustratedMaterials} from './ink.js';
@@ -74,12 +77,14 @@ export function createScene(container,initial){
       }
     }
   }
+  for(const d of DEPOTS){const color=d.side<0?red:blue;box(d.length,.008,d.width,mat(d.side<0?'#834e51':'#3b5c93'),d.x,.004,d.z);label('DEPOT',d.x,d.z,.57,'#f6dfaa');}
+  for(const b of depotRails)box(b.hi-b.lo,b.top,b.z1-b.z0,metal,(b.lo+b.hi)/2,b.top/2,(b.z0+b.z1)/2);
   box(.025,.008,8.2,mat('#d1d9e6'),0,.008,0);
   const ports=initial.ports.map(p=>{
     const a=portAnchor(p),group=new THREE.Group();group.position.set(a.x,a.y,a.z);group.lookAt(group.position.clone().add(new THREE.Vector3(a.nx,0,a.nz)));scene.add(group);
     if(p.structure!=='ship'){const hole=new THREE.Mesh(new THREE.CircleGeometry(.185,24),mat('#152136'));group.add(hole);}
     const panel=hatch();panel.position.z=.025;group.add(panel);
-    const ball=cargo(),ca=portAnchor(p,'cargo');ball.position.set(ca.x-ca.nx*(p.structure==='ship'?.40:.19),p.structure==='ship'?.48:ca.y-.06,ca.z-ca.nz*(p.structure==='ship'?.40:.19));scene.add(ball);
+    const ball=cargo(),ca=portAnchor(p,'cargo');const rest=p.structure==='rocket'?rocketRest(p):{x:ca.x-ca.nx*.40,y:.48,z:ca.z-ca.nz*.40};ball.position.set(rest.x,rest.y,rest.z);scene.add(ball);
     return {panel,ball};
   });
   const target=new THREE.Mesh(new THREE.TorusGeometry(.275,.011,6,48),new THREE.MeshBasicMaterial({color:'#ffdf70',transparent:true,opacity:.8,depthTest:true,depthWrite:false}));target.renderOrder=5;scene.add(target);
@@ -122,7 +127,7 @@ export function createScene(container,initial){
     if(profileId!==s.profileId||allianceId!==s.alliance)buildRobot(s);
     const r=s.robot,p=profileFor(s);
     poseRobot(robotModel,r,p,{partners:s.partners||[],deployment:s.buddyDeployment||0,intaking:!!s.action||s.assist?.type==='station',dt});
-    carriage.position.z=s.assist?.stage==='transfer'&&s.assist.type!=='station'?Math.min(1,s.assist.stageTime/.5)*.18:0;
+    robotModel.tool.position.z=s.assist?.stage==='transfer'&&s.assist.type!=='station'?Math.min(1,s.assist.stageTime/.5)*.12:0;
     while(buddyVisuals.length<(s.partners||[]).length){const model=createRobotModel(PROFILES[1],s.alliance,kit);scene.add(model.group);buddyVisuals.push(model);}
     buddyVisuals.forEach((model,i)=>{const partner=s.partners?.[i];model.group.visible=!!partner;if(partner)poseRobot(model,{...partner,lift:.31,held:null,climb:null},PROFILES[1],{selected:false});});
     while(pieceVisuals.length<s.pieces.length)pieceVisuals.push(null);
@@ -143,9 +148,15 @@ export function createScene(container,initial){
       const a=s.assist,t=THREE.MathUtils.clamp(a.stageTime/.65,0,1),side=s.alliance==='red'?-1:1,start=new THREE.Vector3(side*8.02,a.kind==='cargo'?.94:.48,a.stationZ),end=new THREE.Vector3(r.x+Math.sin(r.heading)*.59,r.y+r.lift,r.z+Math.cos(r.heading)*.59);
       transferPiece.visible=true;transferPiece.position.lerpVectors(start,end,t);transferPiece.rotation.set(0,r.heading,0);transferPanel.visible=a.kind==='hatch';transferCargo.visible=a.kind==='cargo';
       const station=stations.find(st=>st.side===side&&st.z===a.stationZ);if(station){if(a.kind==='hatch')station.panel.visible=false;else station.ball.visible=false;}
-    }else if(s.action?.source==='floor'){
+    }else if(s.action?.source==='floor'&&s.action.stage!=='lower'){
       const a=s.action,g=s.pieces[a.pieceIndex],t=THREE.MathUtils.clamp(a.time/a.duration,0,1);
-      if(g&&g.active){pieceVisuals[a.pieceIndex].visible=false;transferPiece.visible=true;transferPiece.position.lerpVectors(new THREE.Vector3(g.x,g.y,g.z),new THREE.Vector3(r.x+Math.sin(r.heading)*.59,r.y+r.lift,r.z+Math.cos(r.heading)*.59),t);transferPiece.rotation.set(-Math.PI/2*(1-t),r.heading,0);transferPanel.visible=a.kind==='hatch';transferCargo.visible=a.kind==='cargo';}
+      if(g&&g.active){
+        robot.updateMatrixWorld(true);const held=a.kind==='hatch'?heldPanel:heldCargo,end=held.getWorldPosition(new THREE.Vector3());
+        pieceVisuals[a.pieceIndex].visible=false;transferPiece.visible=true;
+        if(a.kind==='hatch'){const pose=hatchPickupPose(new THREE.Vector3(g.x,g.y,g.z),end,held.getWorldQuaternion(new THREE.Quaternion()),t);transferPiece.position.copy(pose.position);transferPiece.quaternion.copy(pose.quaternion);}
+        else{transferPiece.position.lerpVectors(new THREE.Vector3(g.x,g.y,g.z),end,t);transferPiece.rotation.set(0,r.heading,0);}
+        transferPanel.visible=a.kind==='hatch';transferCargo.visible=a.kind==='cargo';
+      }
     }
     while(flightVisuals.length<s.flights.length){const b=cargo();scene.add(b);flightVisuals.push(b);}flightVisuals.forEach((b,i)=>{b.visible=i<s.flights.length;if(b.visible){const f=s.flights[i];b.position.set(f.x,f.y,f.z);b.rotation.x+=dt*5;}});
     const status=targetStatus(s),cargoAim=(r.held||s.selectedPiece)==='cargo';target.visible=!!status.highlight&&screen==='game'&&!cargoAim;cargoTarget.visible=!!status.highlight&&screen==='game'&&cargoAim;

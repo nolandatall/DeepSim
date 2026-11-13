@@ -1,0 +1,42 @@
+{
+  "version": "0.7.0",
+  "automated": {
+    "command": "node --test tests/*.test.mjs",
+    "passed": 53,
+    "failed": 0
+  },
+  "browser": {
+    "viewport": "Default IAB 1280x720",
+    "live": [
+      "HAB L3 climb, full departure to carpet, robot remained driveable",
+      "Full-bay Space attempt retained cargo; cargo count remained 0; score unchanged by rejected attempts",
+      "Yellow borderless feedback measured 28px and opacity 0.54",
+      "No swerve reference selectors in setup or controls",
+      "Replay import and seeking reviewed connected high elevator, floor panel pickup, wrong-side rocket rollout and retained opposite cargo (3 points)"
+    ],
+    "consoleWarningsOrErrors": 0
+  },
+  "manual": {
+    "path": "/Users/noland/Downloads/Deep Space Game Manual 2019.pdf",
+    "section": "4.6 DEPOT, PDF page 28 / printed page 24",
+    "insideDimensionsMeters": [
+      0.55245,
+      1.108075
+    ],
+    "railHeightMeters": 0.028575,
+    "cargoPerDepot": 6
+  },
+  "simulationChoices": [
+    "60/40 rocket split requested by user; no empirical historical calibration claimed",
+    "Opposite compartments pair by alliance, physical rocket, and level",
+    "Depots use sleeping six-ball stacks that become dynamic when disturbed",
+    "Chassis uses conservative full-underside support; no rigid-body mass/inertia model"
+  ],
+  "screenshots": [
+    "elevator.png",
+    "hatch-pickup.png",
+    "rocket-rollout.png",
+    "rocket-retained.png",
+    "full-bay-feedback.png"
+  ]
+}

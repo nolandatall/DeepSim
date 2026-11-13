@@ -1,0 +1,27 @@
+[
+  {
+    "label": "Connected elevator extending to L3",
+    "index": 0,
+    "time": 0
+  },
+  {
+    "label": "Whole hatch floor pickup at 90 degrees",
+    "index": 80,
+    "time": 3.9999999999999907
+  },
+  {
+    "label": "Opposite side has no hatch and cargo rolls out",
+    "index": 140,
+    "time": 6.9999999999999805
+  },
+  {
+    "label": "Opposite side retains cargo",
+    "index": 220,
+    "time": 11.000000000000126
+  },
+  {
+    "label": "L3 descent clears every HAB surface",
+    "index": 300,
+    "time": 15.000000000000325
+  }
+]

@@ -1,3 +1,4 @@
+import {DEPOTS} from './depots.js';
 import {legalStart,defaultStart,canStartL2} from './starts.js';
 export function createStartPicker(root,onPick){
   let profile,alliance,selection,lastKey='';
@@ -20,6 +21,7 @@ export function createStartPicker(root,onPick){
       f+=rect(hx-60.75,133.75,121.5,162.5,c,'opacity=".42"');
       for(const z of [-3.55,3.55])f+=`<circle cx="${430+ss*2.44*50}" cy="${215+z*50}" r="25" fill="${c}" stroke="#d7e0ef" stroke-width="2"/>`;
     }
+    for(const d of DEPOTS){f+=rect(430+(d.x-d.length/2)*50,215+(d.z-d.width/2)*50,d.length*50,d.width*50,d.side<0?'#a34b53':'#426eb0','stroke="#c4cbd3"');for(let i=0;i<3;i++)f+=`<circle cx="${430+(d.x+(i-1)*.331)*50}" cy="${215+d.z*50}" r="8" fill="#f89b37"/>`;}
     const fx=430+pose.x*50,fy=215+pose.z*50;f+=`<g transform="translate(${fx} ${fy}) rotate(${-pose.heading*180/Math.PI})">${rect(-21.5,-24.5,43,49,color,'rx="5" stroke="#ffdb71" stroke-width="3"')}<path d="M-8 3 L0 18 L8 3" fill="none" stroke="#fff" stroke-width="3"/></g>`;field.innerHTML=f;
     const sx=x=>25+(x-5.8)/2.43*350,sz=z=>20+(z+1.625)/3.25*260;
     let h=rect(25,20,350,260,'#121d33','stroke="#6381ac" rx="4"');

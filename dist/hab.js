@@ -52,21 +52,29 @@ export function advanceClimb(robot,climb,dt){
   return false;
 }
 
-// The drive contacts are inside the bumpers; body pitch follows the support plane.
+// Same YXZ transform as the renderer. Support includes the entire chassis base,
+// so an average wheel height can never sink the underside into a HAB riser.
+export function bodyContacts(robot){
+  const points=[],cp=Math.cos(robot.pitch||0),sp=Math.sin(robot.pitch||0),cr=Math.cos(robot.roll||0),sr=Math.sin(robot.roll||0),cy=Math.cos(robot.heading),sy=Math.sin(robot.heading);
+  for(const lx of [-ROBOT_HALF_WIDTH,0,ROBOT_HALF_WIDTH])for(const lz of [-ROBOT_HALF_LENGTH,0,ROBOT_HALF_LENGTH]){
+    const xx=lx*cr,yy=lx*sr,zz=lz,py=yy*cp-zz*sp,pz=yy*sp+zz*cp;
+    points.push({x:robot.x+xx*cy+pz*sy,y:robot.y+py,z:robot.z-xx*sy+pz*cy,offsetY:py});
+  }return points;
+}
 export function canTraverse(from,to){
-  const before=footprint(from.x,from.z,from.heading),after=footprint(to.x,to.z,to.heading);
-  return after.every((q,i)=>terrainHeight(q.x,q.z)-terrainHeight(before[i].x,before[i].z)<=.10);
+  const before=footprint(from.x,from.z,from.heading),after=footprint(to.x,to.z,to.heading),body=bodyContacts({...from,y:from.y||0});
+  return after.every((q,i)=>terrainHeight(q.x,q.z)-terrainHeight(before[i].x,before[i].z)<=.10||body[i].y>=terrainHeight(q.x,q.z)-.012);
 }
 export function groundPose(robot,dt){
   const samples=footprint(robot.x,robot.z,robot.heading,.29,.34);
-  const front=samples.filter((_,i)=>i%3===2),back=samples.filter((_,i)=>i%3===0);
-  const left=samples.slice(0,3),right=samples.slice(6,9);
+  const front=samples.filter((_,i)=>i%3===2),back=samples.filter((_,i)=>i%3===0),left=samples.slice(0,3),right=samples.slice(6,9);
   const average=points=>points.reduce((sum,q)=>sum+terrainHeight(q.x,q.z),0)/points.length;
-  const targetY=(average(front)+average(back))/2;
-  const pitch=Math.max(-.32,Math.min(.32,-Math.atan2(average(front)-average(back),.68)));
-  const roll=Math.max(-.25,Math.min(.25,Math.atan2(average(right)-average(left),.58)));
+  const pitch=Math.max(-.70,Math.min(.70,-Math.atan2(average(front)-average(back),.68)));
+  const roll=Math.max(-.65,Math.min(.65,Math.atan2(average(right)-average(left),.58)));
   robot.pitch=(robot.pitch||0)+(pitch-(robot.pitch||0))*(1-Math.exp(-dt*22));
   robot.roll=(robot.roll||0)+(roll-(robot.roll||0))*(1-Math.exp(-dt*22));
+  if(Math.abs(robot.pitch)<1e-7)robot.pitch=0;if(Math.abs(robot.roll)<1e-7)robot.roll=0;
+  const targetY=Math.max(0,...bodyContacts(robot).map(q=>terrainHeight(q.x,q.z)-q.offsetY));
   if(targetY>=robot.y){robot.y=targetY;robot.vy=0;}
-  else {robot.vy=(robot.vy||0)-9.81*dt;robot.y=Math.max(targetY,robot.y+robot.vy*dt);if(robot.y===targetY)robot.vy=0;}
+  else{robot.vy=(robot.vy||0)-9.81*dt;robot.y=Math.max(targetY,robot.y+robot.vy*dt);if(robot.y===targetY)robot.vy=0;}
 }

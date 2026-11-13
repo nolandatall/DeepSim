@@ -1,3 +1,4 @@
+import {depotRails} from './depots.js';
 import {terrainHeight} from './hab.js';
 const R=.1651,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const decks=[];
@@ -49,6 +50,7 @@ function robotContact(g,r,dt){
 function environment(g,dt){
   if(g.y<R)contact(g,0,1,0,R-g.y,.50,dt);
   for(const deck of decks)boxContact(g,deck,dt);
+  for(const rail of depotRails)boxContact(g,rail,dt);
   // Ramp is a sloped contact plane, not a height teleport at the ball's center.
   const side=Math.sign(g.x),ax=Math.abs(g.x),slope=.08/.29;
   if(ax>5.70&&ax<6.15&&Math.abs(g.z)<1.625){
@@ -73,7 +75,14 @@ function ballPairs(balls,dt){
   }
 }
 export function updateGamePieces(s,dt){
-  const balls=s.pieces.filter(g=>g.active&&g.kind==='cargo'),steps=Math.max(1,Math.ceil(dt*180)),step=dt/steps;
+  // Sleep the staged pile until a robot, intake, or loose cargo disturbs it.
+  const free=s.pieces.filter(g=>g.active&&g.kind==='cargo'&&!g.staged),robots=[s.robot,...(s.partners||[])];
+  const wake=new Set(s.pieces.filter((g,i)=>g.active&&g.staged&&(
+    robots.some(r=>Math.hypot(r.x-g.x,r.z-g.z)<.95)||s.action?.pieceIndex===i||
+    free.some(b=>Math.hypot(b.x-g.x,b.y-g.y,b.z-g.z)<2*R+Math.hypot(b.vx,b.vy,b.vz)*dt)
+  )).map(g=>g.depotId));
+  for(const g of s.pieces)if(wake.has(g.depotId))g.staged=false;
+  const balls=s.pieces.filter(g=>g.active&&!g.staged&&g.kind==='cargo'&&s.action?.pieceIndex!==s.pieces.indexOf(g)),steps=Math.max(1,Math.ceil(dt*180)),step=dt/steps;
   for(let sub=0;sub<steps;sub++){
     for(const g of balls){g.grounded=false;g.vy-=9.81*step;g.vx*=Math.exp(-step*.025);g.vz*=Math.exp(-step*.025);g.x+=g.vx*step;g.y+=g.vy*step;g.z+=g.vz*step;}
     for(let iteration=0;iteration<2;iteration++){

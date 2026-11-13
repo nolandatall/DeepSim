@@ -21,7 +21,7 @@ export function updateDrive(robot,profile,input,speedScale,turnScale,acceleratio
     robot.driveVelocity=approach(current,forward*speed,acceleration*braking*dt);
     robot.vx=Math.sin(robot.heading)*robot.driveVelocity;robot.vz=Math.cos(robot.heading)*robot.driveVelocity;
   }else{
-    const reference=driveFrame==='robot'?robot.heading:driveFrame==='camera'&&Number.isFinite(input.referenceHeading)?input.referenceHeading:Math.PI;
+    const reference=Number.isFinite(input.referenceHeading)?input.referenceHeading:Math.PI;
     const tx=(Math.sin(reference)*forward+Math.cos(reference)*left)*speed;
     const tz=(Math.cos(reference)*forward-Math.sin(reference)*left)*speed;
     const dx=tx-robot.vx,dz=tz-robot.vz,distance=Math.hypot(dx,dz),step=Math.min(distance,acceleration*braking*dt);

@@ -1,7 +1,7 @@
 {
   "name": "DeepSpaceSim",
-  "version": "0.6.0",
-  "stage": "Cargo containment, configurable ship setup, local replay library, exit confirmation, and readability",
+  "version": "0.7.0",
+  "stage": "Rocket compartment routing, strict occupancy, connected mechanisms, safe HAB descents and staged depots",
   "implemented": [
     "Main menu with Singleplayer, Multiplayer availability panel, and Replays",
     "Separate six-archetype robot hangar",
@@ -10,7 +10,7 @@
     "Requested 3-second robot freeze between Sandstorm and teleoperated play; clock paused",
     "Sandstorm robot-camera or blind manual driving",
     "Follow camera after Sandstorm; wider follow/robot FOV; whole-field overview fitting around HUD",
-    "Selectable camera/robot/field-relative swerve (camera default), normalized diagonals, independent simultaneous key states",
+    "Camera-relative swerve only, normalized diagonals, independent simultaneous key states",
     "J/L rotation, K piece selection, Q drop, Tab camera",
     "Persistent held/selected piece and controls HUD",
     "Two new floor-hatch/cargo intake archetypes",
@@ -20,7 +20,7 @@
     "Physical loose cargo with bumper pushing, wall/structure collisions, ball collisions, bounce, roll, and damping",
     "Flat 19-inch hatch model with 6-inch hole and outer white loop tape",
     "Textured 13-inch rubber cargo model",
-    "Sandbox unlimited station supply and repeat scoring",
+    "Sandbox unlimited station supply, with one hatch and one cargo per bay",
     "Supported lift/traverse/retract HAB climb and final HAB points",
     "Sandstorm HAB exit points and uncovered ship-cargo release",
     "Replay recording, playback, seeking, save/open with v1 import compatibility",
@@ -55,7 +55,7 @@
     "HAB body and deck caps have separate surfaces to eliminate coplanar flicker",
     "Wider HAB approach area with H alignment assist, highlighted box and climb key label; B assists alignment before partner boarding",
     "Compact manipulator HUD with collapsible HAB panel, condensed camera selector and slightly larger/heavier typography",
-    "Large borderless 68% opacity scoring success/miss and climb result feedback; routine stage notices suppressed",
+    "Larger 28px borderless 54% opacity green/yellow scoring success/miss and climb result feedback; routine stage notices suppressed",
     "Full oriented bumper-footprint collisions against guardrails, cargo ships and rockets",
     "Idle 3D scenes stop redrawing once camera motion settles; physics and HUD continue updating, and movement, orbit input and state changes invalidate the view",
     "Arena boundaries are reasserted after robot and ball positional corrections; robots yield instead of forcing cargo through a rail",
@@ -68,7 +68,15 @@
     "Esc and home navigation pause the live match and ask before exiting; cancel continues from the same state",
     "Removed Resume session menu entry and Build your strategy / Take it to the field slogan",
     "Short profile names: Tank, Hatch, Swerve, Ground Tank, Ground Swerve, Buddy",
-    "Larger/heavier fonts throughout menus, setup, robot selection, HUD, controls and replays; sticky setup start action"
+    "Larger/heavier fonts throughout menus, setup, robot selection, HUD, controls and replays; sticky setup start action",
+    "Rocket cargo uses the requested 60% intended / 40% opposite compartment at the same level on the same rocket; occupied or reserved opposite compartments force the intended side",
+    "Rocket shots record their destination once, animate entry and internal travel, then retain for three points or visibly roll out an unlatched destination face",
+    "Occupied bays reject hatch and cargo placement in match and sandbox, keep the held piece, disable the score button and do not redirect alignment to another bay; in-flight cargo reserves its destination",
+    "Full-body terrain support and pitch/roll keep chassis undersides above HAB steps on L2/L3 drive-off; existing overlaps permit escape movement",
+    "Connected three-stage elevator rails, slider blocks, carriage plate and guided extending end effector remain connected throughout scoring travel",
+    "World-space quaternion floor-hatch acquisition lifts the entire panel clear of the carpet before turning to the gripper; replay import retains the acquisition animation",
+    "Four alliance depots beside HAB, each seeded with six non-overlapping cargo; low rails use manual section 4.6 dimensions and physical contacts",
+    "Depot piles start asleep in a compact stack and wake on robot proximity, intake or loose-cargo contact; nearby depot pickups are distinguished from loading-station alignment"
   ],
   "limitations": [
     "One controlled robot; Buddy Lifter has two scripted practice partners; no AI opponents",
@@ -81,11 +89,13 @@
     "Handling is qualitatively tuned from sampled footage; source key events and physical robot measurements were not available",
     "Start picker offers a conservative legal subset using the simulated support contacts and body footprint; L2 availability is a robot preset capability, not a universal game-rule restriction",
     "Saved replays belong to the current browser profile and site origin; browser storage limits/clearing still apply",
-    "Match cargo-ship choices enforce 2019 side-bay hatch/cargo and required front cargo; sandbox allows empty bays"
+    "Match cargo-ship choices enforce 2019 side-bay hatch/cargo and required front cargo; sandbox allows empty bays",
+    "Requested rocket 60/40 distribution is a training preference, not a measured 2019 success rate",
+    "Depot staging uses a compact sleeping stack until disturbed; cargo contacts and chassis support remain approximate"
   ],
   "validation": {
-    "automated": "42 tests pass, including sustained robot pressure against every wall, crowded high-speed corner contacts, low-held-cargo containment, match/sandbox preset eligibility and score reconciliation, replay retention and metadata, plus all existing movement/scoring/climb regressions.",
-    "browser": "Verified per-bay preset editing, custom sandbox state through downloaded replay, Esc opening/cancelling/confirming a paused match, duplicate saves updating one record, playback and seeking after reload, download, and 11 locally generated test sessions retaining exactly 10 recordings across reload. Larger typography reviewed at 1440x950. No browser warnings/errors observed.",
+    "automated": "53 tests pass, including exact routing threshold, destination matching, opposite-side retention/rollout, full/reserved bay rejection, 24 depot cargo, depot activation/pickup, camera-only swerve, connected lift stages, complete-panel carpet clearance at four headings, and full-underside L2/L3 clearance on both alliances.",
+    "browser": "Verified live HAB L3 climb then drive-off to carpet, live full-bay cargo rejection retaining held cargo and score, disabled score action, yellow 28px/54% feedback, removal of both swerve reference selectors, normal replay import/seeking of elevator/pickup/rocket retention and rollout scenarios, and no console errors or warnings. Screenshots in research/v070.",
     "performance": "Not benchmarked."
   }
 }

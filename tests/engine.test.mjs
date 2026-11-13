@@ -25,11 +25,11 @@ test('match has Sandstorm, frozen three-second reset, teleop, endgame, and finis
   s.elapsed=18.1;tick(s);assert.equal(s.phase,'teleop');s.elapsed=123.1;tick(s);assert.equal(s.phase,'endgame');s.elapsed=152.99;tick(s);assert.equal(s.mode,'finished');assert.equal(s.matchTime,150);
   const score=s.score.red;advance(s,{},2);assert.equal(s.score.red,score);
 });
-test('sandbox has no timer and permits repeat scoring at the same bay',()=>{
+test('sandbox has no timer but filled bays cannot score repeatedly',()=>{
   const s=createState(),p=s.ports.find(p=>p.id==='red-ship-front--0.37');
   Object.assign(s.robot,{x:p.x-.91,z:p.z,y:0,heading:Math.PI/2,held:'hatch',lift:.48});
   place(s);assert.equal(s.score.red,0);advance(s,{},2);assert.equal(s.score.red,2);assert.equal(p.hatch,true);
-  s.robot.held='hatch';place(s);advance(s,{},2);assert.equal(s.score.red,4);
+  s.robot.held='hatch';place(s);advance(s,{},2);assert.equal(s.score.red,2);assert.equal(s.robot.held,'hatch');assert.equal(s.assist,null);
   s.elapsed=1000;tick(s);assert.equal(s.mode,'sandbox');assert.equal(phaseAt(s),'sandbox');
 });
 test('cargo travels before being retained and scoring is not immediate',()=>{
@@ -138,7 +138,7 @@ test('station alignment can back out without spinning or using scoring height',(
 });
 test('both alliances can back into hatch and cargo poses at ships and rockets',()=>{
   for(const alliance of ['red','blue'])for(const id of ['elevator','swerve'])for(const kind of ['hatch','cargo'])for(const structure of ['ship','rocket']){
-    const s=createState(id,alliance);if(kind==='cargo')for(const p of s.ports)p.hatch=true;
+    const s=createState(id,alliance);if(kind==='cargo')for(const p of s.ports)p.hatch=true;else for(const p of s.ports)p.hatch=false;
     const p=s.ports.find(p=>p.alliance===alliance&&p.structure===structure&&p.level===1),a=portAnchor(p,kind);
     Object.assign(s.robot,{x:a.x+a.nx*.55,z:a.z+a.nz*.55,y:0,heading:Math.atan2(-a.nx,-a.nz),held:kind});
     assert.equal(targetStatus(s).ready,true);place(s);let angle=0;
