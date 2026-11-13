@@ -19,19 +19,15 @@ export function rocketOccludes(camera,subject,center){
 // Fixed relative to the field half, independent of the robot's heading.
 // Keep the previous facing near midfield so tiny position changes cannot flicker it.
 export function createStableFollowCamera(){
- let side=0,shipSide=1,yaw=null,alliance=null;
- const reset=()=>{side=0;shipSide=1;yaw=null;alliance=null;};
+ let side=0,yaw=null,alliance=null;
+ const reset=()=>{side=0;yaw=null;alliance=null;};
  return {reset,pose(s,dt=1/60){
   if(alliance!==s.alliance){reset();alliance=s.alliance;}
   const r=s.robot;
   if(!side)side=Math.sign(r.x)||(s.alliance==='red'?-1:1);
   else if(r.x>.30)side=1;else if(r.x<-.30)side=-1;
-  // Keep the existing view on the visible side. Only orbit toward the far
-  // cargo-ship face when the robot approaches that scoring lane. Separate
-  // enter/leave bounds keep the view from chattering around the lane edge.
-  if(Math.abs(r.x)<3.8&&r.z<-.95&&r.z> -2.3)shipSide=-1;
-  else if(Math.abs(r.x)>4.25||r.z>-.35||r.z< -2.8)shipSide=1;
-  const targetYaw=Math.atan2(-side*4.05,shipSide*1.89),radius=Math.hypot(4.05,1.89);
+  // Driving past scoring structures never changes this viewing direction.
+  const targetYaw=Math.atan2(-side*4.05,1.89),radius=Math.hypot(4.05,1.89);
   if(yaw===null)yaw=targetYaw;
   else{const error=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw));yaw+=error*(1-Math.exp(-Math.max(0,Math.min(.1,dt))*12));}
   const error=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw)),turning=Math.abs(error)>.001;
@@ -42,42 +38,61 @@ export function createStableFollowCamera(){
 }
 
 const angleWrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-// Keep the camera on the outside of the scoring face, with a small side view
-// of the robot. Proximity works with an empty intake too; heading alone never
-// changes which hatch face a stable camera shows.
-export function createRocketScoringCamera(){
- let active=null,face=1,yaw=null,weight=0;
- const reset=()=>{active=null;face=1;yaw=null;weight=0;};
+export const SCORING_CAMERA_MAX_TURN=Math.PI/6;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=t=>t*t*(3-2*t);
+// A scoring request is explicit intent, never a proximity/selection change.
+function scoringRequest(s){
+ const source=s.assist?.portId?s.assist:s.action?.type==='shoot'?s.action:(s.flights||[]).find(f=>f.physics==='ship'&&f.time<.12);
+ if(!source)return null;const port=s.ports?.find(p=>p.id===source.portId);if(!port)return null;
+ const kind=source.kind||(source.physics==='ship'?'cargo':s.robot.held||s.selectedPiece||'cargo');
+ const inboard=-Math.sign(port.z),rocket=port.structure==='rocket',anchor=rocket&&kind==='cargo'?{x:Math.sign(port.x)*2.44,y:.70+(port.level-1)*.71,z:Math.sign(port.z)*3.55+inboard*.52,nx:0,nz:inboard}:{x:port.x,y:kind==='cargo'?1.04:rocket?.48+(port.level-1)*.71:.48,z:port.z,nx:port.nx,nz:port.nz};
+ return {key:port.id+':'+kind,portId:port.id,structure:port.structure,kind,anchor,rocketView:rocket?{x:Math.sign(port.x)*2.44,z:Math.sign(port.z)*3.55,anchor}:null};
+}
+export function createScoringCamera(){
+ let active=null,yaw=null,focus=null,transition=null,away=0,lastElapsed=null;
+ const reset=()=>{active=null;yaw=null;focus=null;transition=null;away=0;lastElapsed=null;};
  return {reset,adjust(s,base,dt=1/60){
-  const r=s.robot,step=Math.max(0,Math.min(.1,dt)),alpha=1-Math.exp(-step*9);
-  let near=false;
-  if(active){const distance=Math.hypot(r.x-active.x,r.z-active.z);near=distance<2.05&&(r.z-active.z)*active.inboard>.18;}
-  if(!near){let nearest=null,best=1.75;
-   for(const x of [-2.44,2.44])for(const z of [-3.55,3.55]){const distance=Math.hypot(r.x-x,r.z-z),inboard=-Math.sign(z);if(distance<best&&(r.z-z)*inboard>.25){best=distance;nearest={x,z,inboard};}}
-   if(nearest){if(!active||nearest.x!==active.x||nearest.z!==active.z)face=Math.sign(r.x-nearest.x)||1;active=nearest;near=true;}
+  const r=s.robot,step=clamp(dt,0,.1),elapsed=s.elapsed;
+  if(Number.isFinite(elapsed)&&lastElapsed!==null&&elapsed<lastElapsed-.25)reset();
+  if(Number.isFinite(elapsed))lastElapsed=elapsed;
+  const radius=Math.hypot(base.position.x-r.x,base.position.z-r.z),baseYaw=Math.atan2(base.position.x-r.x,base.position.z-r.z),baseFocus={x:base.target.x-r.x,y:base.target.y-r.y,z:base.target.z-r.z};
+  const request=scoringRequest(s);
+  if(request&&(request.key!==active?.key||active?.phase==='leaving')){
+   const normal=Math.atan2(request.anchor.nx,request.anchor.nz),cone=Math.PI/4;
+   const desired=normal+clamp(angleWrap(baseYaw-normal),-cone,cone),bounded=baseYaw+clamp(angleWrap(desired-baseYaw),-SCORING_CAMERA_MAX_TURN,SCORING_CAMERA_MAX_TURN),fromYaw=yaw??baseYaw,goal=fromYaw+clamp(angleWrap(bounded-fromYaw),-SCORING_CAMERA_MAX_TURN,SCORING_CAMERA_MAX_TURN);
+   const correction=angleWrap(goal-baseYaw),cos=Math.cos(correction),sin=Math.sin(correction);
+   // Rotate camera and horizontal focus together: the 30-degree limit also
+   // bounds the actual viewing/drive direction, not just the orbit position.
+   active={...request,goalYaw:goal,goalFocus:{x:baseFocus.x*cos+baseFocus.z*sin,y:(.25+request.anchor.y-r.y)/2,z:-baseFocus.x*sin+baseFocus.z*cos},phase:'entering'};
+   transition={time:0,duration:.7,fromYaw:yaw??baseYaw,fromFocus:focus?{...focus}:{...baseFocus}};away=0;
   }
-  const radius=Math.hypot(base.position.x-r.x,base.position.z-r.z),preferred=Math.atan2(base.position.x-r.x,base.position.z-r.z);
-  if(!active)return {...base,turning:false,rocketView:null};
-  const cargo=(r.held||s.selectedPiece)==='cargo',locked=s.ports?.find(p=>p.id===s.assist?.portId&&p.structure==='rocket');
-  if(locked&&Math.hypot(locked.x-active.x,locked.z-active.z)<.8)face=Math.sign(locked.nx)||face;
-  else if(r.x-active.x>.20)face=1;else if(r.x-active.x<-.20)face=-1;
-  const nx=cargo?0:face*.8,nz=active.inboard*(cargo?1:.6),level=r.level||1;
-  const anchor={x:active.x+(cargo?0:face*.44),y:(cargo?.70:.48)+(level-1)*.71,z:active.z+active.inboard*(cargo?.52:.33),nx,nz};
-  const normalYaw=Math.atan2(nx,nz),limit=(cargo?35:45)*Math.PI/180,error=angleWrap(preferred-normalYaw);
-  const goal=near?normalYaw+Math.max(-limit,Math.min(limit,error)):preferred;
-  if(yaw===null)yaw=preferred;
-  yaw+=angleWrap(goal-yaw)*alpha;weight+=(Number(near)-weight)*alpha;
-  const moving=Math.abs(angleWrap(goal-yaw))>.001||Math.abs(Number(near)-weight)>.001;
-  if(!moving){yaw=goal;weight=Number(near);if(!near){reset();return {...base,turning:false,rocketView:null};}}
-  const focus={x:(r.x+anchor.x)/2,y:(r.y+.25+anchor.y)/2,z:(r.z+anchor.z)/2};
-  return {...base,position:{x:r.x+Math.sin(yaw)*radius,y:base.position.y,z:r.z+Math.cos(yaw)*radius},target:{x:base.target.x+(focus.x-base.target.x)*weight,y:base.target.y+(focus.y-base.target.y)*weight,z:base.target.z+(focus.z-base.target.z)*weight},turning:moving,rocketView:weight>.01?{...active,anchor}:null};
+  if(!active)return {...base,turning:false,rocketView:null,scoringTarget:null};
+  const requested=request?.key===active.key;
+  if(active.phase!=='leaving'){
+   if(!requested&&Math.hypot(r.x-active.anchor.x,r.z-active.anchor.z)>2.4)away+=step;else away=0;
+   if(away>=.55){active.phase='leaving';transition={time:0,duration:.85,fromYaw:yaw??baseYaw,fromFocus:focus?{...focus}:{...baseFocus}};}
+  }
+  const leaving=active.phase==='leaving',goalYaw=leaving?baseYaw:active.goalYaw,goalFocus=leaving?baseFocus:active.goalFocus;
+  if(transition){transition.time=Math.min(transition.duration,transition.time+step);const t=ease(transition.time/transition.duration);
+   yaw=transition.fromYaw+angleWrap(goalYaw-transition.fromYaw)*t;focus={x:transition.fromFocus.x+(goalFocus.x-transition.fromFocus.x)*t,y:transition.fromFocus.y+(goalFocus.y-transition.fromFocus.y)*t,z:transition.fromFocus.z+(goalFocus.z-transition.fromFocus.z)*t};
+   if(transition.time>=transition.duration){transition=null;if(leaving){reset();return {...base,turning:false,rocketView:null,scoringTarget:null};}active.phase='held';}
+  }else{yaw=goalYaw;focus={...goalFocus};}
+  return {...base,position:{x:r.x+Math.sin(yaw)*radius,y:base.position.y,z:r.z+Math.cos(yaw)*radius},target:{x:r.x+focus.x,y:r.y+focus.y,z:r.z+focus.z},turning:!!transition||away>0,rocketView:active.rocketView,scoringTarget:{portId:active.portId,kind:active.kind,structure:active.structure,phase:active.phase}};
  }};
 }
-// Once both camera and robot are outside the visible face, no part of the
-// convex rocket shell can sit between them. Keep that rocket opaque instead
-// of treating its own face-mounted target as an occluder.
+// Fade only after a real obstruction; a short clear delay prevents flashing
+// when an edge repeatedly grazes the line of sight.
+export function advanceCameraFade(state,blocked,dt){
+ const step=clamp(dt,0,.1);state.clearTime=blocked?0:(state.clearTime??1)+step;
+ const target=blocked||state.clearTime<.25?.22:1;
+ state.fade=(state.fade??1)+(target-(state.fade??1))*(1-Math.exp(-step*14));
+ const moving=Math.abs(target-state.fade)>.001;if(!moving)state.fade=target;
+ return {opacity:state.fade,moving:moving||!blocked&&state.clearTime<.25};
+}
+// Keep a clearly front-facing scoring surface opaque. Grazing views still
+// use fading: adjacent angled panels can hide an opening at those angles.
 export function rocketScoringFaceVisible(view,camera,robot,center){
  if(!view||view.x!==center.x||view.z!==center.z)return false;
  const a=view.anchor,front=p=>(p.x-a.x)*a.nx+(p.z-a.z)*a.nz;
- return front(camera)>.25&&front(robot)>.15;
+ return front(camera)>.25&&front(robot)>.15&&front(camera)/Math.max(.001,Math.hypot(camera.x-a.x,camera.z-a.z))>.60;
 }

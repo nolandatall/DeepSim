@@ -1,4 +1,4 @@
-# DeepSim 0.9.17
+# DeepSim 0.9.18
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 175 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 185 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -164,3 +164,11 @@ Follow and Stable follow now ease toward an outside view of the nearby rocket sc
 Start validation, drag bounds and both preview icons now include the same 14 mm bumper bevel as HAB contact physics. A small seam clearance prevents a valid L1 start touching the L2/L3 deck. Previously accepted edge coordinates safely fall back or snap to a legal position instead of jumping upward at the first physics step.
 
 Validation: 175 automated tests. Rocket view tests independently intersect rays against the rendered rocket mesh at all levels, all four rockets, both hatch faces and both camera modes. L1 regressions cover all archetypes, both alliances, center/outer lanes, legacy coordinates and preserved supported-L2 exits. Browser QA includes rocket views and dragging L3 Swerve beside the center-deck boundary, followed by a successful Sandstorm exit worth 3 points. See `research/v0917/validation.txt`.
+
+## Steadier scoring camera (0.9.18)
+
+Driving past rockets and cargo-ship scoring lanes no longer triggers proximity or side-selection orbits. Stable follow retains its field-half viewing direction. A single scoring controller serves both structures and both driver camera modes. An explicit scoring action selects the target once and eases into a view adjustment over 0.7 seconds, capped at 30 degrees for both orbit and viewing direction. It holds that angle and horizontal framing through piece release, selection changes, elevator changes and robot turns.
+
+After the robot stays farther than 2.4 m from the scoring anchor for 0.55 seconds, the view returns over 0.85 seconds. Merely coming back near the structure cannot rearm it. Rocket obstruction fading now eases in/out with a 0.25-second clear delay to prevent flicker. Strongly oblique views retain the fade fallback where adjacent panels could still block the opening.
+
+Validation: 185 tests. The rendered browser route showed only about 0.3 degrees of heading variation while Stable follow drove past the former proximity boundaries, and about 0.2 degrees in Follow with constant robot heading. An explicit rocket score made one 30-degree adjustment and held it after release. Departure, cargo-ship scoring and normal app loading were also checked. See `research/v0918/validation.txt`.

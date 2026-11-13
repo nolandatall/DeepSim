@@ -1,0 +1,10 @@
+DeepSim 0.9.18 validation
+
+185 automated tests passed, 0 failed. Updated earlier camera tests to reflect the approved bounded, intent-based behavior. Existing physics, legal starts, scoring, handling, replay and settings checks continue to pass.
+
+New coverage: explicit engine Space actions for rocket/ship hatches and ship cargo; no camera requests from proximity, piece selection, station pickup or climb; 0.7-second bounded transition at 30/60/120/144 Hz; actual view bearing and orbit angle limits; locked scoring view after release and turns; 2.4 m + 0.55 s departure threshold; gentle return without proximity rearm; new target requests without jumps; replay rewind; fade easing and edge-flicker delay; Follow mode heading changes cannot steer a held scoring view.
+
+Rendered QA used a temporary source-authored page with the real engine, scene and models. Stable follow route past rocket/ship boundaries: observed peak heading change 0.3 degrees, with no scoring requests. Follow route with constant robot heading: observed peak 0.2 degrees. Rocket scoring via actual place/tick: one requested transition, observed 30.0-degree peak, held after score. Drove away and observed ordinary view return. Cargo-ship hatch score in Follow: view held after scoring. Normal application loaded with version 0.9.18 and no startup errors.
+
+Screenshots: steady-driving.png, held-scoring-view.png, ship-scoring-view.png.
+The diagnostic HTML is retained here as a reproducible source fixture; __qa0918.html was removed from dist before publication. Original user recording and extracted frames stay outside the source/deployment.

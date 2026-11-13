@@ -7,16 +7,13 @@ import {ROCKET_WING as W,wingBend,rocketWingContact} from '../dist/rocket-wings.
 import {createRocket} from '../dist/rocket-model.js';
 const R=.1651,radius=Math.hypot(4.05,1.89),near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
 const settleCamera=(c,s)=>{let p;for(let i=0;i<90;i++)p=c.pose(s);return p;};
-test('stable follow preserves the good cargo-ship side and reveals the opposite scoring face on both alliances',()=>{
- for(const alliance of ['red','blue']){const side=alliance==='red'?-1:1,s=createState('swerve',alliance);Object.assign(s.robot,{x:side*1.4,z:1.62,y:0,heading:0});const camera=createStableFollowCamera(),good=camera.pose(s);near(good.position.x,s.robot.x-side*4.05);near(good.position.z,s.robot.z+1.89);
-  s.robot.z=-1.62;const first=camera.pose(s);assert.ok(first.turning);const p=settleCamera(camera,s);assert.ok(p.position.z<-.708,'camera must see the exterior of the far scoring face');near(p.position.z,s.robot.z-1.89);near(Math.hypot(p.position.x-s.robot.x,p.position.z-s.robot.z),radius);assert.equal(p.facing,alliance);s.robot.heading=2;assert.deepEqual(camera.pose(s),p);
-  s.robot.z=1.62;const back=settleCamera(camera,s);near(back.position.x,good.position.x);near(back.position.z,good.position.z);
+test('stable follow keeps its good-side driving view on both sides of the cargo ship',()=>{
+ for(const alliance of ['red','blue']){const side=alliance==='red'?-1:1,s=createState('swerve',alliance),camera=createStableFollowCamera();
+  for(const z of [1.62,-1.62,1.62]){Object.assign(s.robot,{x:side*1.4,z,y:0,heading:0});const pose=camera.pose(s);near(pose.position.x,s.robot.x-side*4.05);near(pose.position.z,s.robot.z+1.89);assert.equal(pose.turning,false);s.robot.heading=2;assert.deepEqual(camera.pose(s),pose);}
  }
 });
-test('cargo-ship camera correction eases around at constant distance and does not chatter at its approach boundary',()=>{
- const s=createState(),c=createStableFollowCamera();Object.assign(s.robot,{x:-4.5,z:-1.62,y:0});c.pose(s);s.robot.x=-3.7;let p=c.pose(s);for(let i=0;i<90;i++){const q=c.pose(s);near(Math.hypot(q.position.x-s.robot.x,q.position.z-s.robot.z),radius);assert.ok(Math.hypot(q.position.x-p.position.x,q.position.z-p.position.z)<1);p=q;}
- for(const x of [-3.85,-4.1,-3.79,-4.2]){s.robot.x=x;const q=c.pose(s);assert.equal(q.turning,false);assert.ok(q.position.z<s.robot.z);}
- s.robot.x=-4.3;assert.ok(c.pose(s).turning);const out=settleCamera(c,s);near(out.position.z,s.robot.z+1.89);
+test('crossing cargo-ship approach boundaries cannot trigger camera turns while driving',()=>{
+ const s=createState(),c=createStableFollowCamera();for(const x of [-4.5,-3.7,-3.85,-4.1,-3.79,-4.2,-4.3]){Object.assign(s.robot,{x,z:-1.62,y:0});const pose=c.pose(s);near(pose.position.x,x+4.05);near(pose.position.z,s.robot.z+1.89);assert.equal(pose.turning,false);}
 });
 function fixture(rx,rz,sign,u=.78,y=R,speed=4){const s=createState();Object.assign(s.robot,{x:6,z:0,y:0});const inboard=-Math.sign(rz),front=-W.back+wingBend(u)+W.frontLayer,g=newPiece('cargo',rx+sign*u,rz+inboard*(front+.45),y);g.vx=-sign*.573*speed;g.vz=-inboard*.819*speed;s.pieces=[g];return {s,g,inboard,front};}
 function wingTriangles(rx,rz){const scene=new THREE.Scene(),material=new THREE.MeshBasicMaterial(),box=(w,h,d,m,x=0,y=0,z=0,parent=scene)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o);return o;};const r=createRocket(Math.sign(rx),rz,{scene,box,mat:()=>material,metal:material,dark:material,red:material,blue:material});r.group.updateMatrixWorld(true);const triangles=[];
