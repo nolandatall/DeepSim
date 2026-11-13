@@ -70,9 +70,9 @@ test('empty elevators move gradually to selected levels and back down',()=>{
 });
 test('tank and swerve accelerate and brake rather than snapping to speed',()=>{
   for(const id of ['elevator','swerve']){
-    const s=createState(id);Object.assign(s.robot,{x:-4.5,z:1.3,y:0});tick(s,{forward:1});const start=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(start>0&&start<=.201);
-    advance(s,{forward:1},.25);const mid=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(mid>start&&mid<3.3);
-    advance(s,{forward:1},.5);const fast=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(fast>mid&&fast<=3.71);
+    const s=createState(id);Object.assign(s.robot,{x:-4.5,z:1.3,y:0});tick(s,{forward:1});const start=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(start>0&&start<=s.acceleration/60+.001);
+    advance(s,{forward:1},.25);const mid=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(mid>start);
+    advance(s,{forward:1},.5);const fast=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(fast>=mid&&fast<=3.71);
     tick(s,{});const braking=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(braking>0&&braking<fast);advance(s,{},1);assert.ok(Math.hypot(s.robot.vx,s.robot.vz)<.001);
   }
 });

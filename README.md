@@ -1,4 +1,4 @@
-# DeepSim 0.9.5
+# DeepSim 0.9.6
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 116 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 121 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -81,3 +81,18 @@ Manual sections 4.2–4.5 informed the 32 white 18-inch alignment marks, allianc
 ## HAB corners and center cover (0.9.5)
 
 Corner ramp triangles now meet along the raised-to-carpet ridge, with no flat triangle overlapping the carpet. Rendered ramps have 2 mm clearance and a depth bias to keep seams stable as the camera moves. The transparent cargo-ship center cover continues the adjacent ships’ lower walls, sloped shoulders, and narrow roof, with shared profile dimensions and slim edge framing.
+
+## Archetype handling (0.9.6)
+
+Eight archetypes include L2 Swerve and L3 Swerve. Every robot has distinct drive-speed, turn-speed, alignment-time, and acceleration defaults; all turn faster by default than in 0.9.5. The hangar lists default drive speed, turning rate, and alignment time. Advanced handling customizations stay separate per robot during a visit; Restore robot defaults resets only the selected robot. L2 Swerve has a quick two-level elevator, while L3 Swerve trades drive speed and acceleration for full rocket reach. Neither new archetype supports an elevated Sandstorm start.
+
+| Robot | Drive (m/s) | Turn (°/s) | Auto-align time | Acceleration (m/s²) |
+| --- | ---: | ---: | ---: | ---: |
+| Tank | 3.30 | 191 | 100% | 12.0 |
+| Hatch | 4.20 | 255 | 75% | 15.6 |
+| Swerve | 4.07 | 229 | 80% | 14.4 |
+| L2 Swerve | 3.51 | 263 | 85% | 10.8 |
+| L3 Swerve | 2.96 | 215 | 110% | 9.0 |
+| Ground Tank | 3.04 | 193 | 115% | 10.2 |
+| Ground Swerve | 4.02 | 231 | 95% | 13.2 |
+| Buddy | 2.55 | 186 | 130% | 8.4 |

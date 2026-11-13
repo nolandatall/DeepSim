@@ -1,3 +1,4 @@
+import {createHandlingPresets,handlingDefaults} from './handling-presets.js';
 import {resultBreakdown} from './match-results.js';
 import {createSettings} from './settings-ui.js';
 import {canonicalKey,gamepadInput,keyName,DEFAULT_KEYS} from './settings-core.js';
@@ -14,7 +15,7 @@ import {createReplayLibrary} from './replay-library.js';
 import {createStartPicker} from './start-picker.js';
 import {DriverInput} from './input.js';
 import {createScene} from './scene.js';
-const $=id=>document.getElementById(id),input=new DriverInput();
+const $=id=>document.getElementById(id),input=new DriverInput(),handlingPresets=createHandlingPresets(PROFILES);
 const settings=createSettings({onSave:applySettings,onOpen:()=>input.clear(),onClose:()=>{input.clear();(pauseActive?$('pause-resume'):$('viewport')).focus();}});
 let padPrevious=new Set();
 let screen='menu',selectedProfile='elevator',selectedAlliance='red',selectedMode='match',cameraMode='follow',sessionMode='sandbox';
@@ -45,41 +46,50 @@ function startSession(){
 const robotList=$('profile-list'),originalRobotPanel=document.querySelector('.setup-robots');
 const hangar=document.createElement('section');hangar.id='robot-hangar';hangar.className='robot-hangar';hangar.hidden=true;hangar.setAttribute('aria-label','Robot selection');
 hangar.innerHTML='<div class="hangar-heading"><button id="hangar-back" class="text-button">← Back</button><div><span class="eyebrow gold">CHOOSE YOUR MACHINE</span><h2>Robot hangar</h2></div><span class="pill">06 ARCHETYPES</span></div><div class="hangar-grid"><div id="hangar-list"></div><aside class="hangar-details"><span class="eyebrow gold">SELECTED ROBOT</span><h3 id="hangar-name"></h3><div class="hangar-illustration"><img id="hangar-photo" alt="Selected robot model"></div><p id="hangar-description" class="muted"></p><div id="hangar-capabilities" class="hangar-capabilities"></div><button id="use-robot" class="primary-button">Use this robot <span>→</span></button><p class="small-note">Archetype capabilities are provisional, not calibrated replicas of specific teams.</p></aside></div>';
-$('world').append(hangar);$('hangar-list').append(robotList);
+$('world').append(hangar);$('hangar-list').append(robotList);hangar.querySelector('.pill').textContent=String(PROFILES.length).padStart(2,'0')+' ARCHETYPES';
 originalRobotPanel.innerHTML='<span class="eyebrow">YOUR ROBOT</span><div class="chosen-robot"><img id="chosen-photo" class="chosen-photo" alt="Selected robot model"><strong id="chosen-name"></strong><small id="chosen-drive"></small><p id="chosen-description" class="muted"></p><button id="change-robot" class="primary-button">Change robot <span>→</span></button></div><div class="chosen-capabilities" id="chosen-capabilities"></div>';
 for(const p of PROFILES){
   const b=document.createElement('button');b.className='profile-button';b.dataset.profile=p.id;
   b.innerHTML=`<div class="profile-top"><img class="robot-photo" data-photo="${p.id}" alt="${p.name} robot model"><span><strong>${p.name}</strong><small>${p.drive.toUpperCase()} · ${p.maxLevel===3?'ALL LEVELS':p.maxLevel===2?'LOW + MID':'LOW LEVEL'}</small></span><span class="profile-check">✓</span></div><p class="profile-description">${p.description}</p><div class="profile-stats"><span>FLOOR HATCH <b>${p.floorHatch?'YES':'NO'}</b></span><span>HAB <b>L${p.climbLevel}</b></span></div>`;
-  b.addEventListener('click',()=>{hangarSelection=p.id;refreshPreview(p.id);updateHangar();});robotList.append(b);
+  b.addEventListener('click',()=>{hangarSelection=p.id;loadHandling(p.id);refreshPreview(p.id);updateHangar();});robotList.append(b);
 }
 function openHangar(){hangarReturn=screen;hangarSelection=selectedProfile;setScreen('robots');updateHangar();}
 function updateHangar(){
-  const p=PROFILES.find(p=>p.id===hangarSelection);
+  const p=PROFILES.find(p=>p.id===hangarSelection),d=handlingDefaults(p);
   document.querySelectorAll('[data-profile]').forEach(b=>{const active=b.dataset.profile===p.id;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.querySelector('.profile-check').style.visibility=active?'visible':'hidden';});
   $('hangar-name').textContent=p.name;$('hangar-description').textContent=p.description;$('hangar-photo').src=robotPhotos[p.id]||'';
-  $('hangar-capabilities').innerHTML=`<span>Drivetrain <b>${p.drive==='tank'?'Tank / differential':'Camera-relative swerve'}</b></span><span>Scoring reach <b>Level ${p.maxLevel}</b></span><span>Floor cargo <b>${p.floorCargo?'Yes':'No'}</b></span><span>Floor hatch <b>${p.floorHatch?'Yes':'No'}</b></span><span>HAB climb <b>Level ${p.climbLevel}</b></span><span>L2 drive-off <b>${p.hab2Drop?'Yes':'No'}</b></span><span>Mechanism accuracy <b>${Math.round(p.accuracy*100)}%</b></span>`;
+  $('hangar-capabilities').innerHTML=`<span>Drivetrain <b>${p.drive==='tank'?'Tank / differential':'Camera-relative swerve'}</b></span><span>Scoring reach <b>Level ${p.maxLevel}</b></span><span>Floor cargo <b>${p.floorCargo?'Yes':'No'}</b></span><span>Floor hatch <b>${p.floorHatch?'Yes':'No'}</b></span><span>HAB climb <b>Level ${p.climbLevel}</b></span><span>L2 drive-off <b>${p.hab2Drop?'Yes':'No'}</b></span><span>Mechanism accuracy <b>${Math.round(p.accuracy*100)}%</b></span><span>Default drive <b>${(p.speed*d.speedScale).toFixed(2)} m/s</b></span><span>Default turn <b>${Math.round(p.turn*d.turnScale*180/Math.PI)}°/s</b></span><span>Default auto-align time <b>${Math.round(d.alignTimeScale*100)}%</b></span>`;
 }
 startPicker=createStartPicker($('start-picker'),pose=>{startPose={x:pose.x,z:pose.z,heading:pose.heading};$('starting-level').value=String(pose.level);refreshPreview();});
 $('starting-level').addEventListener('change',()=>{startPose=null;refreshPreview();});
 $('change-robot').addEventListener('click',openHangar);
-$('hangar-back').addEventListener('click',()=>{refreshPreview();setScreen(hangarReturn);});
-$('use-robot').addEventListener('click',()=>{selectedProfile=hangarSelection;if(profileFor(preview).hatchOnly&&$('preload').value==='cargo')$('preload').value='hatch';refreshPreview();setScreen(hangarReturn);});
+$('hangar-back').addEventListener('click',()=>{loadHandling(selectedProfile);refreshPreview();setScreen(hangarReturn);});
+$('use-robot').addEventListener('click',()=>{selectedProfile=hangarSelection;loadHandling(selectedProfile);if(profileFor(preview).hatchOnly&&$('preload').value==='cargo')$('preload').value='hatch';refreshPreview();setScreen(hangarReturn);});
 $('brand').addEventListener('click',e=>{e.preventDefault();if(replay)exitReplay();else if(screen==='game'&&hasSession)openPause();else openMenu();});
 $('singleplayer-button').addEventListener('click',openSetup);$('setup-back').addEventListener('click',openMenu);
 $('start-session').addEventListener('click',startSession);
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{selectedMode=b.dataset.mode;refreshPreview();}));
 document.querySelectorAll('[data-alliance]').forEach(b=>b.addEventListener('click',()=>{selectedAlliance=b.dataset.alliance;refreshPreview();}));
-$('speed').addEventListener('input',()=>{$('speed-value').value=$('speed').value+'%';});
-function updateHandling(turnValue,accelerationValue){
-  $('turn-speed').value=$('live-turn-speed').value=String(turnValue);$('acceleration').value=$('live-acceleration').value=String(accelerationValue);
-  state.turnScale=preview.turnScale=Number(turnValue)/100;state.acceleration=preview.acceleration=Number(accelerationValue)/100*12;
-  $('turn-speed-value').value=$('live-turn-value').value=turnValue+'%';$('acceleration-value').value=$('live-acceleration-value').value=(Number(accelerationValue)/100*12).toFixed(1)+' m/s²';
+function loadHandling(id){
+ const d=handlingPresets.get(id);$('speed').value=String(Math.round(d.speedScale*100));
+ $('turn-speed').value=$('live-turn-speed').value=String(Math.round(d.turnScale*100));
+ $('align-time').value=$('live-align-time').value=String(Math.round(d.alignTimeScale*100));
+ $('acceleration').value=$('live-acceleration').value=String(Math.round(d.acceleration/12*100));syncHandlingLabels();
 }
-for(const id of ['turn-speed','live-turn-speed'])$(id).addEventListener('input',()=>updateHandling($(id).value,$('acceleration').value));
-for(const id of ['acceleration','live-acceleration'])$(id).addEventListener('input',()=>updateHandling($('turn-speed').value,$(id).value));
-function openControls(){input.clear();updateHandling($('turn-speed').value,$('acceleration').value);$('controls-dialog').showModal();}
+function syncHandlingLabels(){
+ $('speed-value').value=$('speed').value+'%';$('turn-speed-value').value=$('live-turn-value').value=$('turn-speed').value+'%';
+ $('align-time-value').value=$('live-align-time-value').value=$('align-time').value+'%';
+ $('acceleration-value').value=$('live-acceleration-value').value=(Number($('acceleration').value)/100*12).toFixed(1)+' m/s²';
+}
+function saveHandling(){
+ const id=screen==='robots'?hangarSelection:selectedProfile,d=handlingPresets.set(id,{speedScale:Number($('speed').value)/100,turnScale:Number($('turn-speed').value)/100,alignTimeScale:Number($('align-time').value)/100,acceleration:Number($('acceleration').value)/100*12});
+ if(screen==='game'&&!replay)Object.assign(state,d);if(preview.profileId===id)Object.assign(preview,d);syncHandlingLabels();
+}
+$('speed').addEventListener('input',saveHandling);
+for(const [setup,live] of [['turn-speed','live-turn-speed'],['acceleration','live-acceleration'],['align-time','live-align-time']])for(const id of [setup,live])$(id).addEventListener('input',()=>{$(setup).value=$(live).value=$(id).value;saveHandling();});
+$('reset-handling').addEventListener('click',()=>{handlingPresets.reset(selectedProfile);loadHandling(selectedProfile);refreshPreview();});
+function openControls(){input.clear();syncHandlingLabels();$('controls-dialog').showModal();}
 $('settings-button').addEventListener('click',()=>settings.open());$('menu-settings').addEventListener('click',()=>settings.open());
-for(const id of ['align-time','live-align-time'])$(id).addEventListener('input',()=>{const v=$(id).value;$('align-time').value=$('live-align-time').value=v;$('align-time-value').value=$('live-align-time-value').value=v+'%';state.alignTimeScale=preview.alignTimeScale=Number(v)/100;});
 $('controls-button').addEventListener('click',openControls);$('close-controls').addEventListener('click',()=>$('controls-dialog').close());
 $('multiplayer-button').addEventListener('click',()=>$('multiplayer-dialog').showModal());$('close-multiplayer').addEventListener('click',()=>$('multiplayer-dialog').close());
 $('multiplayer-solo').addEventListener('click',()=>{$('multiplayer-dialog').close();openSetup();});
@@ -246,6 +256,7 @@ $('world').append(touchControls);const touchPointers=new Map();
 touchControls.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-touch]');if(!b)return;e.preventDefault();b.setPointerCapture(e.pointerId);touchPointers.set(e.pointerId,b.dataset.touch);if(['KeyW','KeyS','KeyA','KeyD','KeyJ','KeyL'].includes(b.dataset.touch))input.down(b.dataset.touch);else performAction(b.dataset.touch);});
 function releaseTouch(e){const code=touchPointers.get(e.pointerId);touchPointers.delete(e.pointerId);if(code&&!Array.from(touchPointers.values()).includes(code))input.up(code);}
 for(const event of ['pointerup','pointercancel','lostpointercapture'])touchControls.addEventListener(event,releaseTouch);
+loadHandling(selectedProfile);
 try{scene=createScene($('viewport'),state);robotPhotos=scene.thumbnails(PROFILES);document.querySelectorAll('[data-photo]').forEach(img=>img.src=robotPhotos[img.dataset.photo]);}catch(error){console.error(error);$('renderer-error').hidden=false;}
 updateHangar();updateUI();let previous=performance.now(),lastRenderAt=0,accumulator=0,uiElapsed=0,lastVisualKey='',settleUntil=0;
 function frame(now){

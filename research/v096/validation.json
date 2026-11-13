@@ -1,0 +1,120 @@
+{
+  "release": "0.9.6",
+  "automated": {
+    "passed": 121,
+    "failed": 0
+  },
+  "handlingDefaults": [
+    {
+      "robot": "Tank",
+      "profileId": "elevator",
+      "maxLevel": 3,
+      "speedScale": 1,
+      "turnScale": 1.45,
+      "alignTimeScale": 1,
+      "acceleration": 12,
+      "driveMps": 3.3,
+      "turnDegPerSec": 191,
+      "liftMps": 0.85
+    },
+    {
+      "robot": "Hatch",
+      "profileId": "hatch",
+      "maxLevel": 1,
+      "speedScale": 1.05,
+      "turnScale": 1.65,
+      "alignTimeScale": 0.75,
+      "acceleration": 15.6,
+      "driveMps": 4.2,
+      "turnDegPerSec": 255,
+      "liftMps": 1
+    },
+    {
+      "robot": "Swerve",
+      "profileId": "swerve",
+      "maxLevel": 1,
+      "speedScale": 1.1,
+      "turnScale": 1.6,
+      "alignTimeScale": 0.8,
+      "acceleration": 14.4,
+      "driveMps": 4.07,
+      "turnDegPerSec": 229,
+      "liftMps": 1
+    },
+    {
+      "robot": "L2 Swerve",
+      "profileId": "mid-swerve",
+      "maxLevel": 2,
+      "speedScale": 0.9,
+      "turnScale": 1.7,
+      "alignTimeScale": 0.85,
+      "acceleration": 10.8,
+      "driveMps": 3.51,
+      "turnDegPerSec": 263,
+      "liftMps": 0.95
+    },
+    {
+      "robot": "L3 Swerve",
+      "profileId": "high-swerve",
+      "maxLevel": 3,
+      "speedScale": 0.8,
+      "turnScale": 1.5,
+      "alignTimeScale": 1.1,
+      "acceleration": 9,
+      "driveMps": 2.96,
+      "turnDegPerSec": 215,
+      "liftMps": 0.78
+    },
+    {
+      "robot": "Ground Tank",
+      "profileId": "ground-tank",
+      "maxLevel": 2,
+      "speedScale": 0.95,
+      "turnScale": 1.4,
+      "alignTimeScale": 1.15,
+      "acceleration": 10.2,
+      "driveMps": 3.04,
+      "turnDegPerSec": 193,
+      "liftMps": 0.7
+    },
+    {
+      "robot": "Ground Swerve",
+      "profileId": "ground-swerve",
+      "maxLevel": 1,
+      "speedScale": 1.15,
+      "turnScale": 1.55,
+      "alignTimeScale": 0.95,
+      "acceleration": 13.2,
+      "driveMps": 4.02,
+      "turnDegPerSec": 231,
+      "liftMps": 0.9
+    },
+    {
+      "robot": "Buddy",
+      "profileId": "buddy-lifter",
+      "maxLevel": 3,
+      "speedScale": 0.85,
+      "turnScale": 1.35,
+      "alignTimeScale": 1.3,
+      "acceleration": 8.4,
+      "driveMps": 2.55,
+      "turnDegPerSec": 186,
+      "liftMps": 0.8
+    }
+  ],
+  "browser": {
+    "viewport": "1280x720",
+    "checks": [
+      "Hangar shows eight archetypes including L2 and L3 Swerve",
+      "L3 defaults 80% drive, 150% turn, 110% auto-align and 9.0 m/s² acceleration",
+      "L2 defaults 90% drive, 170% turn, 85% auto-align and 10.8 m/s² acceleration",
+      "Custom L3 turn 180% survives selecting L2 and returning",
+      "Restore defaults resets L3 turn to 150%",
+      "Canceling a candidate selection preserves chosen robot and tuning",
+      "L3 in-game scoring height selectable; camera-relative movement and turning functional",
+      "Live Controls shows selected robots handling values"
+    ],
+    "consoleErrors": [],
+    "screenshot": "archetypes.png"
+  }
+}

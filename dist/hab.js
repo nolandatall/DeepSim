@@ -109,6 +109,7 @@ export function canTraverse(from,to){
   return undersideSupport({...to,pitch:from.pitch,roll:from.roll})<=(from.y||0)+.10&&after.every((q,i)=>terrainHeight(q.x,q.z)-terrainHeight(before[i].x,before[i].z)<=.10||body[i].y>=terrainHeight(q.x,q.z)-.012);
 }
 export function groundPose(robot,dt,{controlledDescent=false}={}){
+  const oldPitch=robot.pitch||0,oldRoll=robot.roll||0;
   const samples=footprint(robot.x,robot.z,robot.heading,.29,.34);
   const front=samples.filter((_,i)=>i%3===2),back=samples.filter((_,i)=>i%3===0),left=samples.slice(0,3),right=samples.slice(6,9);
   const average=points=>points.reduce((sum,q)=>sum+terrainHeight(q.x,q.z),0)/points.length;
@@ -117,7 +118,9 @@ export function groundPose(robot,dt,{controlledDescent=false}={}){
   robot.pitch=(robot.pitch||0)+(pitch-(robot.pitch||0))*(1-Math.exp(-dt*22));
   robot.roll=(robot.roll||0)+(roll-(robot.roll||0))*(1-Math.exp(-dt*22));
   if(Math.abs(robot.pitch)<1e-7)robot.pitch=0;if(Math.abs(robot.roll)<1e-7)robot.roll=0;
-  const targetY=undersideSupport(robot);
+  let targetY=undersideSupport(robot);
+  // Settling the chassis tilt must not lift it through the edge of a taller deck.
+  if(targetY>robot.y+.10){const before=undersideSupport({...robot,pitch:oldPitch,roll:oldRoll});if(before<=robot.y+.10){robot.pitch=oldPitch;robot.roll=oldRoll;targetY=before;}}
   if(targetY>=robot.y){robot.y=targetY;robot.vy=0;}
   else{robot.vy=Math.max(controlledDescent?-.65:-Infinity,(robot.vy||0)-(controlledDescent?3:9.81)*dt);robot.y=Math.max(targetY,robot.y+robot.vy*dt);if(robot.y===targetY)robot.vy=0;}
 }

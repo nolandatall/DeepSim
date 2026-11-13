@@ -39,9 +39,9 @@ test('L2 crawl normalizes diagonal driving and does not restrict L1, sandbox, or
 
 test('default turning is slightly faster while explicit handling choices remain effective',()=>{
   const normal=createState(),precise=createState('elevator','red',1,'sandbox',{turnScale:1});
-  assert.equal(normal.turnScale,1.15);assert.equal(precise.turnScale,1);
+  assert.equal(normal.turnScale,1.45);assert.equal(precise.turnScale,1);
   for(const s of [normal,precise])Object.assign(s.robot,{x:-4,z:0,y:0});
   for(let i=0;i<45;i++){tick(normal,{turn:1});tick(precise,{turn:1});}
   assert.ok(Math.abs(normal.robot.omega)>Math.abs(precise.robot.omega));
-  assert.ok(Math.abs(normal.robot.omega)<Math.abs(precise.robot.omega)*1.2);
+  assert.ok(Math.abs(normal.robot.omega)<Math.abs(precise.robot.omega)*1.5);
 });
