@@ -1,3 +1,5 @@
+import {shipCargoRest} from './ship-layout.js';
+import {sandstormScoringGuide,GUIDE_OPACITY} from './scoring-guide.js';
 import {intakeTarget} from './intake-target.js';
 import {effectiveCamera,firstPersonPose,rocketOccludes} from './camera-policy.js';
 import {batchStaticGeometry} from './static-batch.js';
@@ -82,30 +84,36 @@ export function createScene(container,initial){
       for(const child of scene.children.slice())if(!before.has(child))group.add(child);scene.add(group);rocketGroups.push({group,x:side*2.44,z,fade:1});
     }
   }
-  for(const d of DEPOTS){const color=d.side<0?red:blue;box(d.length,.008,d.width,mat(d.side<0?'#834e51':'#3b5c93'),d.x,.004,d.z);label('DEPOT',d.x,d.z,.57,'#f6dfaa');}
-  for(const b of depotRails)box(b.hi-b.lo,b.top,b.z1-b.z0,metal,(b.lo+b.hi)/2,b.top/2,(b.z0+b.z1)/2);
+  for(const b of depotRails){const x=(b.lo+b.hi)/2,z=(b.z0+b.z1)/2,color=b.alliance==='red'?red:blue;
+    box(b.hi-b.lo,b.top-.004,b.z1-b.z0,dark,x,(b.top-.004)/2,z);
+    box(b.hi-b.lo,.004,b.z1-b.z0,color,x,b.top-.002,z);
+  }
   box(.025,.008,8.2,mat('#d1d9e6'),0,.008,0);
   const ports=initial.ports.map(p=>{
     const a=portAnchor(p),group=new THREE.Group();group.position.set(a.x,a.y,a.z);group.lookAt(group.position.clone().add(new THREE.Vector3(a.nx,0,a.nz)));scene.add(group);
     if(p.structure!=='ship'){const hole=new THREE.Mesh(new THREE.CircleGeometry(.185,24),mat('#152136'));group.add(hole);}
     if(p.structure==='rocket')rocketGroups.find(g=>Math.sign(g.x)===Math.sign(p.x)&&Math.sign(g.z)===Math.sign(p.z)).group.add(group);
     const panel=hatch();panel.position.z=.025;group.add(panel);
-    const ball=cargo(),ca=portAnchor(p,'cargo');const rest=p.structure==='rocket'?rocketRest(p):{x:ca.x-ca.nx*.40,y:.48,z:ca.z-ca.nz*.40};ball.position.set(rest.x,rest.y,rest.z);scene.add(ball);
+    const ball=cargo(),ca=portAnchor(p,'cargo');const rest=p.structure==='rocket'?rocketRest(p):shipCargoRest(p);ball.position.set(rest.x,rest.y,rest.z);scene.add(ball);
     const retained=new THREE.Group();retained.position.set(p.x+p.nx*.05,p.structure==='ship'?.765:a.y+.26,p.z+p.nz*.05);retained.lookAt(retained.position.clone().add(new THREE.Vector3(p.nx,0,p.nz)));
     const led=new THREE.Mesh(new THREE.CircleGeometry(.045,20),new THREE.MeshBasicMaterial({color:'#ffb42b',side:THREE.DoubleSide}));retained.add(led);const rim=new THREE.Mesh(new THREE.TorusGeometry(.049,.009,5,24),dark);retained.add(rim);scene.add(retained);
     if(p.structure==='rocket')rocketGroups.find(g=>Math.sign(g.x)===Math.sign(p.x)&&Math.sign(g.z)===Math.sign(p.z)).group.add(retained);
     ball.castShadow=false;return {panel,ball,retained,group};
   });
-  const target=new THREE.Mesh(new THREE.TorusGeometry(.275,.011,6,48),new THREE.MeshBasicMaterial({color:'#ffdf70',transparent:true,opacity:.8,depthTest:true,depthWrite:false}));target.renderOrder=5;scene.add(target);
+  const target=new THREE.Mesh(new THREE.TorusGeometry(.265,.006,6,48),new THREE.MeshBasicMaterial({color:'#ffdf70',transparent:true,opacity:GUIDE_OPACITY,depthTest:true,depthWrite:false}));target.renderOrder=5;scene.add(target);
+  const guideBacking=new THREE.Mesh(new THREE.TorusGeometry(.265,.009,6,48),new THREE.MeshBasicMaterial({color:'#08111d',transparent:true,opacity:.85,depthTest:true,depthWrite:false}));guideBacking.renderOrder=4;scene.add(guideBacking);
   const bracketPositions=[-.22,.10,0,-.22,-.10,0,-.22,.10,0,-.12,.10,0,-.22,-.10,0,-.12,-.10,0,.22,.10,0,.22,-.10,0,.22,.10,0,.12,.10,0,.22,-.10,0,.12,-.10,0];
-  const bracketGeometry=new THREE.BufferGeometry();bracketGeometry.setAttribute('position',new THREE.Float32BufferAttribute(bracketPositions,3));
-  const cargoTarget=new THREE.LineSegments(bracketGeometry,new THREE.LineBasicMaterial({color:'#a6ffb1',transparent:true,opacity:.85,depthTest:true}));scene.add(cargoTarget);
+  const cargoTarget=new THREE.Group();cargoTarget.material=new THREE.MeshBasicMaterial({color:'#a6ffb1',transparent:true,opacity:.85,depthTest:true,depthWrite:false});
+  const bracketBacking=new THREE.MeshBasicMaterial({color:'#08111d',transparent:true,opacity:.85,depthTest:true,depthWrite:false});
+  for(let i=0;i<bracketPositions.length;i+=6){const a=new THREE.Vector3(...bracketPositions.slice(i,i+3)),b=new THREE.Vector3(...bracketPositions.slice(i+3,i+6)),direction=b.clone().sub(a),mid=a.clone().add(b).multiplyScalar(.5);
+    for(const [width,material,order] of [[.012,bracketBacking,4],[.007,cargoTarget.material,5]]){const segment=new THREE.Mesh(new THREE.BoxGeometry(width,width,direction.length()),material);segment.position.copy(mid);segment.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),direction.clone().normalize());segment.renderOrder=order;cargoTarget.add(segment);}
+  }scene.add(cargoTarget);
   const climbMarker=new THREE.Group();const climbPatch=new THREE.Mesh(new THREE.PlaneGeometry(1.22,1.04),new THREE.MeshBasicMaterial({color:'#ffcb64',transparent:true,opacity:.23,side:THREE.DoubleSide,depthWrite:false}));climbPatch.rotation.x=-Math.PI/2;climbMarker.add(climbPatch);
   const climbCorners=[new THREE.Vector3(-.525,0,-.455),new THREE.Vector3(.525,0,-.455),new THREE.Vector3(.525,0,.455),new THREE.Vector3(-.525,0,.455)];climbMarker.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(climbCorners),new THREE.LineBasicMaterial({color:'#ffd679',transparent:true,opacity:.75})));const climbBorder=new THREE.MeshBasicMaterial({color:'#ffd679',transparent:true,opacity:.85});
   for(const x of [-.61,.61])for(const z of [-.52,.52]){const alongX=new THREE.Mesh(new THREE.BoxGeometry(.22,.012,.026),climbBorder);alongX.position.set(x-Math.sign(x)*.11,.008,z);climbMarker.add(alongX);const alongZ=new THREE.Mesh(new THREE.BoxGeometry(.026,.012,.22),climbBorder);alongZ.position.set(x,.008,z-Math.sign(z)*.11);climbMarker.add(alongZ);}scene.add(climbMarker);
   const climbSigns=[2,3].map(level=>{const c=document.createElement('canvas');c.width=256;c.height=64;const ctx=c.getContext('2d');ctx.font='600 31px sans-serif';ctx.textAlign='center';ctx.fillStyle='#ffe0a1';ctx.fillText(`H · HAB L${level}`,128,43);const sign=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,opacity:.78,depthTest:true}));sign.scale.set(.75,.1875,1);scene.add(sign);return sign;});
   ink.outlineTree(scene);
-  const dynamic=[...stations.flatMap(st=>[st.panel,st.ball,st.hatchIndicator,st.cargoIndicator]),...ports.flatMap(p=>[p.group,p.ball,p.retained]),target,cargoTarget,climbMarker,...climbSigns];
+  const dynamic=[...stations.flatMap(st=>[st.panel,st.ball,st.hatchIndicator,st.cargoIndicator]),...ports.flatMap(p=>[p.group,p.ball,p.retained]),target,guideBacking,cargoTarget,climbMarker,...climbSigns];
   const batching=batchStaticGeometry(scene,[...dynamic,...rocketGroups.map(g=>g.group)]);
   for(const g of rocketGroups){batchStaticGeometry(g.group,dynamic);g.materials=[];g.inks=[];g.group.traverse(o=>{if(o.userData.ink){g.inks.push(o);return;}if(o.material){o.material=o.material.clone();o.material.transparent=true;g.materials.push({material:o.material,opacity:o.material.opacity,depthWrite:o.material.depthWrite});}});}
   // The field is static. Render its shadow map once; moving robots use a blob
@@ -116,6 +124,7 @@ export function createScene(container,initial){
   const firstPersonPiece=new THREE.Group(),firstPanel=hatch(),firstCargo=cargo();firstPersonPiece.add(firstPanel,firstCargo);camera.add(firstPersonPiece);scene.add(camera);firstCargo.position.set(0,-.48,-.56);firstPanel.position.set(0,-.61,-.64);firstPersonPiece.traverse(o=>{if(o.userData.ink&&o.isMesh)o.visible=false;if(o.material){const original=o.material;o.material=o.isMesh&&!o.userData.ink?new THREE.MeshBasicMaterial({color:original.color,map:original.map,transparent:original.transparent,opacity:original.opacity,side:original.side}):original.clone();o.material.depthTest=false;o.material.depthWrite=false;o.renderOrder=100;}o.castShadow=false;});
   const pickupGlow=new THREE.Mesh(new THREE.SphereGeometry(CARGO_RADIUS*1.04,18,12),new THREE.MeshBasicMaterial({color:'#39ff14',transparent:true,opacity:.85,depthWrite:false}));scene.add(pickupGlow);
   const panelGlow=new THREE.Mesh(panelGeometry,new THREE.MeshBasicMaterial({color:'#39ff14',transparent:true,opacity:.85,side:THREE.DoubleSide,depthWrite:false}));scene.add(panelGlow);
+  let lastResolution='auto';
   let renderFps=60,pixelRatio=Math.min(devicePixelRatio,1.15),qualityTime=0,frameCount=0;
   const kit={mat,metal,dark,red,blue,box,cylinder,hatch,cargo,ink};
   let robotModel,robot,carriage,heldPanel,heldCargo,transferPiece,profileId='',allianceId='';
@@ -139,9 +148,12 @@ export function createScene(container,initial){
     for(let i=0;i<11;i++){const d=(low+high)/2;camera.position.copy(targetPoint).addScaledVector(dir,d);camera.lookAt(targetPoint);camera.updateMatrixWorld();const fits=fitPoints.every(p=>{const v=p.clone().project(camera);return v.x>-.95&&v.x<.95-2*reserve&&Math.abs(v.y)<.82;});if(fits)high=d;else low=d;}
     return {position:targetPoint.clone().addScaledVector(dir,high*(screen==='menu'?.86:1)),target:targetPoint};
   }
-  function render(s,{cameraMode='overview',screen='game',dt=1/60,replayView=false}={}){
+  function render(s,{cameraMode='overview',screen='game',dt=1/60,replayView=false,settings={}}={}){
     if(profileId!==s.profileId||allianceId!==s.alliance)buildRobot(s);
     const r=s.robot,p=profileFor(s);
+    if(renderer.shadowMap.enabled!==(settings.shadows!==false)){renderer.shadowMap.enabled=settings.shadows!==false;renderer.shadowMap.needsUpdate=true;}
+    if(settings.resolution==='auto'&&lastResolution!=='auto'){pixelRatio=Math.min(devicePixelRatio,1.15);renderer.setPixelRatio(pixelRatio);}lastResolution=settings.resolution||'auto';
+    if(settings.resolution&&settings.resolution!=='auto'&&Math.abs(pixelRatio-Number(settings.resolution))>.01){pixelRatio=Number(settings.resolution);renderer.setPixelRatio(pixelRatio);}
     poseRobot(robotModel,r,p,{partners:s.partners||[],deployment:s.buddyDeployment||0,intaking:!!s.action||s.assist?.type==='station',dt});
     robotModel.tool.position.z=s.assist?.stage==='transfer'&&s.assist.type!=='station'?Math.min(1,s.assist.stageTime/.5)*.12:0;
     while(buddyVisuals.length<(s.partners||[]).length){const model=createRobotModel(PROFILES[1],s.alliance,kit);model.group.traverse(o=>o.castShadow=false);scene.add(model.group);buddyVisuals.push(model);}
@@ -150,7 +162,7 @@ export function createScene(container,initial){
     for(let i=0;i<pieceVisuals.length;i++){
       const g=s.pieces[i];if(!g){if(pieceVisuals[i])pieceVisuals[i].visible=false;continue;}
       if(!pieceVisuals[i]||pieceVisuals[i].userData.kind!==g.kind){if(pieceVisuals[i])scene.remove(pieceVisuals[i]);pieceVisuals[i]=g.kind==='hatch'?hatch():cargo();pieceVisuals[i].userData.kind=g.kind;pieceVisuals[i].traverse(o=>o.castShadow=false);scene.add(pieceVisuals[i]);}
-      const v=pieceVisuals[i];v.visible=g.active;if(v.visible){v.position.set(g.x,g.y,g.z);if(g.kind==='hatch')v.rotation.set(-Math.PI/2,0,0);else{v.rotation.set(g.rx??g.spin,g.ry||0,g.rz??g.spin*.31);}}
+      const v=pieceVisuals[i];v.visible=g.active;if(v.visible){v.position.set(g.x,g.y,g.z);v.scale.set(1,1,g.kind==='cargo'&&g.staged?(g.depotSquash||1):1);if(g.kind==='hatch')v.rotation.set(-Math.PI/2,0,0);else{v.rotation.set(g.rx??g.spin,g.ry||0,g.rz??g.spin*.31);}}
     }
     s.ports.forEach((p,i)=>{ports[i].panel.visible=p.hatch;ports[i].ball.visible=p.cargo;ports[i].retained.visible=p.cargo;});
     for(const station of stations){
@@ -180,7 +192,12 @@ export function createScene(container,initial){
     const zone=climbZone(s);climbMarker.position.set(zone.x,.087,zone.z);climbMarker.visible=screen==='game'&&!replayView&&zone.near&&!r.climb&&!s.buddyRaised&&!['sandstorm','field-reset','finished'].includes(s.phase);
     climbSigns.forEach((sign,i)=>{sign.visible=climbMarker.visible&&zone.target===i+2;sign.position.set(zone.x-(s.alliance==='red'?-1:1)*.35,.21,zone.z+(zone.z>0?-.74:.74));});
     const effective=effectiveCamera(s,screen,cameraMode),force=effective==='robot';
-    robot.visible=effective!=='robot';target.visible&&=effective!=='robot';cargoTarget.visible&&=effective!=='robot';
+    robot.visible=effective!=='robot';
+    if(effective==='robot'){
+      const guide=sandstormScoringGuide(s,status);target.visible=guide.visible&&!cargoAim;cargoTarget.visible=guide.visible&&cargoAim;
+      target.material.color.set(guide.color);cargoTarget.material.color.set(guide.color);target.material.opacity=cargoTarget.material.opacity=guide.opacity;
+    }else{target.material.opacity=cargoTarget.material.opacity=GUIDE_OPACITY;cargoTarget.material.color.set('#a6ffb1');}
+    guideBacking.visible=effective==='robot'&&target.visible;guideBacking.position.copy(target.position);guideBacking.quaternion.copy(target.quaternion);
     firstPersonPiece.visible=effective==='robot'&&!!r.held;firstPanel.visible=r.held==='hatch';firstCargo.visible=r.held==='cargo';
     robotShadow.position.set(r.x,Math.max(0,r.y-.02)+.006,r.z);robotShadow.rotation.z=-r.heading;
     const pickup=intakeTarget(s,p);pickupGlow.visible=panelGlow.visible=false;
@@ -198,6 +215,7 @@ export function createScene(container,initial){
     }else if(effective==='follow'){
       camera.fov=72;desiredPos=new THREE.Vector3(r.x-Math.sin(r.heading)*3.6,r.y+2.7,r.z-Math.cos(r.heading)*3.6);desiredTarget=new THREE.Vector3(r.x+Math.sin(r.heading)*.8,r.y+.45,r.z+Math.cos(r.heading)*.8);
     }else{const fit=overviewPosition(screen);desiredPos=fit.position;desiredTarget=fit.target;}
+    if(screen==='game')camera.fov=Math.min(110,camera.fov+(settings.fov||72)-72);
     const identity=effective+screen;if(!lastMode||force){smoothPosition.copy(desiredPos);smoothTarget.copy(desiredTarget);smoothFov=camera.fov;}else{smoothPosition.lerp(desiredPos,1-Math.exp(-dt*13));smoothTarget.lerp(desiredTarget,1-Math.exp(-dt*15));smoothFov+=(camera.fov-smoothFov)*(1-Math.exp(-dt*13));}camera.fov=smoothFov;
     lastMode=identity;camera.position.copy(smoothPosition);camera.lookAt(smoothTarget);camera.updateProjectionMatrix();
     const subjects=[{x:r.x,y:r.y+.3,z:r.z},{x:r.x+Math.sin(r.heading)*.5,y:r.y+r.lift,z:r.z+Math.cos(r.heading)*.5}];
@@ -206,7 +224,7 @@ export function createScene(container,initial){
     // Adapt the pixel budget after sustained slow render frames, without
     // changing game speed, collision steps, or control response.
     renderFps+=(1/Math.max(.001,dt)-renderFps)*.08;qualityTime+=dt;frameCount++;
-    if(qualityTime>1.5&&frameCount>25){const next=renderFps<45?Math.max(.75,pixelRatio-.15):renderFps>57?Math.min(Math.min(devicePixelRatio,1.15),pixelRatio+.05):pixelRatio;if(Math.abs(next-pixelRatio)>.01){pixelRatio=next;renderer.setPixelRatio(pixelRatio);}qualityTime=0;frameCount=0;}
+    if((!settings.resolution||settings.resolution==='auto')&&qualityTime>1.5&&frameCount>25){const next=renderFps<Math.min(settings.fpsCap||60,60)*.75?Math.max(.75,pixelRatio-.15):renderFps>Math.min(settings.fpsCap||60,60)*.95?Math.min(Math.min(devicePixelRatio,1.15),pixelRatio+.05):pixelRatio;if(Math.abs(next-pixelRatio)>.01){pixelRatio=next;renderer.setPixelRatio(pixelRatio);}qualityTime=0;frameCount=0;}
     renderer.render(scene,camera);
   }
   function thumbnails(profiles){

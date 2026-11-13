@@ -1,0 +1,57 @@
+# DeepSim 0.9.0
+
+Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
+
+Drag the robot icon in either starting-position preview to choose a legal L1 or supported L2 start. Nearby legal footprints snap into place; invalid drops keep the previous position. L3 remains unavailable for starting. Position buttons remain available for keyboard use.
+
+## Play on this Mac
+
+Double-click **Open DeepSim.command**. Keep its Terminal window open while playing. The launcher opens http://localhost:4173 in your browser. Press Control-C in that Terminal window to stop the server. If macOS opens the launcher as text, open Terminal in this folder and run `zsh 'Open DeepSim.command'`.
+
+The launcher uses an installed Node.js, or the existing Codex Node runtime on this Mac. On another computer, install Node.js from https://nodejs.org first. No package installation or build is required. The simulator runs locally; this launcher does not create a multiplayer server.
+
+## Hosting
+
+Existing owner-private Site: https://deepspacesim-training.aceticisle1.chatgpt.site/
+
+Source synchronization and publication use the supported Sites workflow for project `appgprj_6af6075667d08191bd3ef9d31b6b9954`. Local launchers serve the same static files.
+
+## Verification
+
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 94 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+
+The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
+
+## HAB controls and descent
+
+Press C to cycle supported climb levels (L2/L3); the current mode and C hint are always visible. Press H to align and climb. Mode changes are locked while climbing or carrying buddy partners. Match robots stay inside L3 after a climb. Sandbox allows L3 drive-off with a slower controlled descent. Terrain collision now checks the whole tilted underside, including platform-edge intersections and bumper bevel clearance.
+
+## Missed hatch panels
+
+Loose hatch panels now collide with rocket bodies, floor plinths, canopies, the cargo ship, and arena walls. Misses rebound and settle outside the structures; ground-intake robots can recover them. Attached scoring panels still use the normal scoring logic. New regression checks cover missed aligned shots on all rocket faces and levels, fast impacts, wall-adjacent contact, recovery by floor intake, and successful attachment.
+
+## Elevator model
+
+The carriage now travels as a child of the inner mast. Larger guide shoes wrap the rails, stage crossmembers connect the uprights, and reinforced overlapping forks join the intake to the carriage. Scoring reach and lift speed are unchanged.
+
+## Presets and Sandstorm
+
+NULL hatch presets score zero. Unsecured preset cargo starts at zero; attaching a hatch during Sandstorm adds 2 for the hatch and 3 for its cargo. Unsecured presets roll out without subtracting unearned points. Starting on L2 earns a one-time 6-point bonus when the whole bumper crosses the HAB line during Sandstorm; L1 earns 3. A green bonus message confirms the award.
+
+## Closer alignment engagement
+
+Scoring auto-align requires the robot center within 1.05 m of the port anchor (previously 1.25 m). Loading-station alignment requires the center within 0.45 m of the pickup pose (previously 0.65 m). Floor intake reach is unchanged.
+
+## Phase display
+
+FIELD RESET uses only the scoreboard phase label. The blocking overlay is removed; the three-second robot freeze remains. Teleoperated play is labeled TELEOP with a larger phase font.
+
+## Replay playback
+
+Replay playback interpolates robot and moving-piece poses between saved snapshots, reuses a render view per interval, and skips the large scene-state JSON comparison during playback. The time-based scrubber has visible vertical Sandstorm, Teleop, and Endgame ticks; click a marker to seek. Older full match recordings get fallback phase markers. Short clips only show phases within the recorded time span.
+
+## Settings
+
+Open Settings from the main menu or header. General controls FPS cap, FPS display, render resolution, shadows, fullscreen, default camera, camera FOV and match-cue volume. Input provides remappable keyboard actions, reset/unbind/conflict swapping, browser Gamepad axes/button maps, deadzone/sensitivity/inversion, and optional touch controls. Replay provides automatic saving and playback speed. Save applies and stores preferences in this browser; Cancel discards the draft. There is no account or online chat in DeepSim.
+
+Drive speed and Auto-align time are in Advanced handling during setup. Higher auto-align percentages slow alignment movement and turning; reach and scoring accuracy are unchanged. Auto-align time can also be adjusted through Controls during play. The actual duration depends on approach distance and orientation.

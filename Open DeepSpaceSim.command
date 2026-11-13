@@ -5,9 +5,9 @@ if [[ -z "$sim_node" ]]; then
   sim_node="/Users/noland/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node"
 fi
 if [[ ! -x "$sim_node" ]]; then
-  print 'Node.js is needed for local development. Use the hosted DeepSpaceSim link, or install Node.js from https://nodejs.org.'
+  print 'Node.js is needed to run DeepSim locally. Install Node.js from https://nodejs.org, then open this launcher again.'
   read -r '?Press Return to close.'
   exit 1
 fi
-print 'DeepSpaceSim is running. Keep this window open while you play. Press Control-C to stop.'
+print 'DeepSim is running. Keep this window open while you play. Press Control-C to stop.'
 SIM_OPEN_BROWSER=1 "$sim_node" server.mjs

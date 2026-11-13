@@ -1,0 +1,21 @@
+{
+  "version": "0.8.5",
+  "automated": {
+    "passed": 83,
+    "failed": 0
+  },
+  "changes": [
+    "Carriage is parented to the moving inner mast, with its local height offset maintaining the commanded world lift height.",
+    "Carriage is excluded from inner-mast static batching so it remains an independently moving part.",
+    "Larger rail guide shoes, lower stage crossmembers, reinforced overlapping forks and intake attachment blocks."
+  ],
+  "browser": [
+    "Raised Tank elevator to L3 in sandbox and inspected it from the stable camera.",
+    "Switched to L1 and verified the elevator began lowering.",
+    "No console warnings or errors observed."
+  ],
+  "screenshots": [
+    "elevator-high.png"
+  ],
+  "publication": "Local only; Sites publishing remains unavailable with the installed helper."
+}

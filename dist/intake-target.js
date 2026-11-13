@@ -1,4 +1,4 @@
-export const INTAKE_RANGE=.90,STATION_ALIGN_RANGE=.65;
+export const INTAKE_RANGE=.90,STATION_ALIGN_RANGE=.45;
 export function intakeTarget(s,profile){
   const r=s.robot;if(r.held||r.climb)return null;
   if(s.action?.source==='floor'){const i=s.action.pieceIndex,g=s.pieces[i];return g?.active?{type:'floor',pieceIndex:i,kind:g.kind,piece:g}:null;}

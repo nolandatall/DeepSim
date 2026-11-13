@@ -1,5 +1,6 @@
+import {advanceShipSpill} from './ship-spill.js';
 import {depotRails} from './depots.js';
-import {terrainHeight} from './hab.js';
+import {updateHatchPanels} from './hatch-physics.js';
 const R=.1651,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const decks=[];
 for(const side of [-1,1]){
@@ -74,15 +75,21 @@ function ballPairs(balls,dt){
     if(rel<0){const impulse=-rel*.79;a.vx-=nx*impulse;a.vy-=ny*impulse;a.vz-=nz*impulse;b.vx+=nx*impulse;b.vy+=ny*impulse;b.vz+=nz*impulse;}
   }
 }
+function touchesRobot(g,r){
+  const sin=Math.sin(r.heading),cos=Math.cos(r.heading),dx=g.x-r.x,dz=g.z-r.z;
+  const x=dx*cos-dz*sin,z=dx*sin+dz*cos,y=g.y-r.y;
+  return Math.hypot(x-clamp(x,-.43,.43),y-clamp(y,.025,.175),z-clamp(z,-.49,.49))<R+.015;
+}
 export function updateGamePieces(s,dt){
+  for(const g of s.pieces)if(g.active&&g.release)advanceShipSpill(g,dt);
   // Sleep the staged pile until a robot, intake, or loose cargo disturbs it.
   const free=s.pieces.filter(g=>g.active&&g.kind==='cargo'&&!g.staged),robots=[s.robot,...(s.partners||[])];
   const wake=new Set(s.pieces.filter((g,i)=>g.active&&g.staged&&(
-    robots.some(r=>Math.hypot(r.x-g.x,r.z-g.z)<.95)||s.action?.pieceIndex===i||
+    robots.some(r=>touchesRobot(g,r))||s.action?.pieceIndex===i||
     free.some(b=>Math.hypot(b.x-g.x,b.y-g.y,b.z-g.z)<2*R+Math.hypot(b.vx,b.vy,b.vz)*dt)
   )).map(g=>g.depotId));
   for(const g of s.pieces)if(wake.has(g.depotId))g.staged=false;
-  const balls=s.pieces.filter(g=>g.active&&!g.staged&&g.kind==='cargo'&&s.action?.pieceIndex!==s.pieces.indexOf(g)),steps=Math.max(1,Math.ceil(dt*180)),step=dt/steps;
+  const balls=s.pieces.filter(g=>g.active&&!g.staged&&!g.release&&g.kind==='cargo'&&s.action?.pieceIndex!==s.pieces.indexOf(g)),steps=Math.max(1,Math.ceil(dt*180)),step=dt/steps;
   for(let sub=0;sub<steps;sub++){
     for(const g of balls){g.grounded=false;g.vy-=9.81*step;g.vx*=Math.exp(-step*.025);g.vz*=Math.exp(-step*.025);g.x+=g.vx*step;g.y+=g.vy*step;g.z+=g.vz*step;}
     for(let iteration=0;iteration<2;iteration++){
@@ -97,5 +104,5 @@ export function updateGamePieces(s,dt){
       g.rx=(g.rx||0)+(g.wx||0)*step;g.ry=(g.ry||0)+(g.wy||0)*step;g.rz=(g.rz||0)+(g.wz||0)*step;g.spin=Math.hypot(g.rx,g.rz);
     }
   }
-  for(const g of s.pieces){if(!g.active||g.kind!=='hatch')continue;g.vy-=9.81*dt;g.x+=g.vx*dt;g.z+=g.vz*dt;g.y+=g.vy*dt;const floor=.009+terrainHeight(g.x,g.z);if(g.y<floor){g.y=floor;g.vy=0;g.vx*=Math.exp(-dt*5);g.vz*=Math.exp(-dt*5);}g.x=clamp(g.x,-7.98,7.98);g.z=clamp(g.z,-3.86,3.86);}
+  updateHatchPanels(s,dt);
 }

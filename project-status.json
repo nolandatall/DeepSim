@@ -1,7 +1,7 @@
 {
   "name": "DeepSim",
-  "version": "0.8.0",
-  "stage": "Rendering optimization, closer targeting, robot accuracy, phase-marked replays, two cameras, elevator first-person view and DeepSim rename",
+  "version": "0.9.0",
+  "stage": "Settings menu, remappable inputs, gamepad/touch driving and adjustable alignment time",
   "implemented": [
     "Main menu with Singleplayer, Multiplayer availability panel, and Replays",
     "Separate six-archetype robot hangar",
@@ -75,8 +75,8 @@
     "Full-body terrain support and pitch/roll keep chassis undersides above HAB steps on L2/L3 drive-off; existing overlaps permit escape movement",
     "Connected three-stage elevator rails, slider blocks, carriage plate and guided extending end effector remain connected throughout scoring travel",
     "World-space quaternion floor-hatch acquisition lifts the entire panel clear of the carpet before turning to the gripper; replay import retains the acquisition animation",
-    "Four alliance depots beside HAB, each seeded with six non-overlapping cargo; low rails use manual section 4.6 dimensions and physical contacts",
-    "Depot cargo starts in two carpet-level columns of three and wakes on robot proximity, intake or loose-cargo contact",
+    "Four carpet depots directly beside HAB, each with six staged cargo in two columns of three; the HAB and wall form two sides and front/outer L-shaped low rails form the other sides",
+    "Depot cargo starts in two carpet-level columns of three and wakes on actual bumper contact, intake or loose-cargo contact; a nearby untouched HAB L2 start does not disturb it",
     "Robot mechanism accuracy: Tank 92%, Hatch 95%, Swerve 88%, Ground Tank 85%, Ground Swerve 78%, Buddy 90%; each release resolves once and replay snapshots preserve outcomes",
     "Scoring alignment range tightened from 1.65 m to 1.25 m; station alignment restricted to 0.65 m of its approach pose",
     "Nearest reachable floor piece has priority over station alignment and uses the same target for 85% opacity bright green highlighting and E acquisition",
@@ -88,7 +88,31 @@
     "Centered second row of L2 start buttons",
     "Static field and stationary robot geometry batched by material; field shadows cached and moving robots use contact shadows",
     "Automatic 75-115% render pixel ratio adapts to sustained frame time without changing physics or drive speed; Controls shows recent FPS",
-    "DeepSim branding, browser title, site display title, package name and export filenames; existing replay formats and storage remain compatible"
+    "DeepSim branding, browser title, site display title, package name and export filenames; existing replay formats and storage remain compatible",
+    "Cargo ship end pair occupies a separate forward compartment with a tapered net bulkhead and center divider; six side bays sit in the aft block, with blank corner panels and a shorter tapered canopy over the end bays",
+    "Shared cargo-ship layout defines actual side port coordinates, per-bay containment, retained cargo, scoring flight destination and unsecured rollout origin; eight retained cargo cannot overlap",
+    "Bay identifiers remain stable for preset choices and recorded occupancy while physical side-bay positions follow the corrected ship layout",
+    "Unsecured ship cargo crosses the open hatch and settles to carpet over 1.9 seconds, followed by a 0.22 m/s initial gentle roll; point removal still happens exactly once at Sandstorm end",
+    "Active Sandstorm scoring target has a thin 85% opacity neon-green ready or bright-red unavailable guide, including during first-person replay; ring and cargo-bracket guides respect physical scoring heights",
+    "Depot cargo has a mild staged width compression to fit inflatable pieces in the narrow two-column pack, and becomes round on disturbance; replay import preserves the staged appearance",
+    "Drag robot in HAB inset or field preview; legal footprint snapping, invalid-drop rollback, pointer capture, and keyboard presets",
+    "Full tilted underside terrain clipping at HAB patch boundaries, with bumper bevel clearance",
+    "Match L3 edge guard; controlled sandbox L3 drive-off",
+    "Always-visible climb mode readout and C cycling without a dropdown",
+    "Missed hatch panels bounce off rocket bodies/plinths/canopies and the cargo ship, remain outside guardrails, and stay recoverable",
+    "Carriage attached to inner mast, visible rail guide shoes, stage crossmembers, and overlapping intake forks",
+    "NULL presets score zero; preset cargo scores three once secured by a Sandstorm hatch",
+    "L2 exit grants six after the whole bumper clears the HAB line, with a bonus message",
+    "Scoring alignment engages within 1.05 m of port anchor; station alignment within 0.45 m of pickup pose",
+    "Removed reset overlay; FIELD RESET uses scoreboard label and TELEOP replaces TELEOPERATED in a larger font",
+    "Cached replay render-state interpolation between recorded snapshots, including robot, loose pieces, lift and mechanisms",
+    "Replay scrubber uses elapsed time; phase buttons show explicit vertical ticks and seek to Sandstorm, Teleop and Endgame",
+    "Drive speed moved into Advanced handling with auto-align time scaling",
+    "Settings with General, keyboard/controller/touch input and Replay tabs; Save/Cancel/default reset and browser persistence",
+    "Rendering-only FPS caps, FPS counter, resolution, shadows, camera FOV/default, fullscreen and match cue volume",
+    "Remappable keyboard actions with conflict swaps and unbinding; live HUD keycaps",
+    "Gamepad axes, deadzone, turn sensitivity, inversion and remappable buttons; optional multi-touch controls",
+    "Replay auto-save preference and playback speeds"
   ],
   "limitations": [
     "One controlled robot; Buddy Lifter has two scripted practice partners; no AI opponents",
@@ -105,11 +129,26 @@
     "Requested rocket 60/40 distribution is a training preference, not a measured 2019 success rate",
     "Depot cargo uses two sleeping carpet-level columns of three until disturbed; the spherical equators overhang low rails, while lower surfaces clear the rail height; contact and chassis support remain approximate",
     "Accuracy percentages are simulation settings, not calibrated historical team performance",
-    "Local performance observations are not a frame-rate guarantee on every browser or display"
+    "Local performance observations are not a frame-rate guarantee on every browser or display",
+    "Cargo ship silhouette and bays are simplified geometry, not a complete measured CAD reproduction",
+    "Older recordings retain their original robot paths while the displayed field uses the updated geometry"
   ],
   "validation": {
-    "automated": "64 tests pass, covering accuracy success/failure, recorded shot results, tighter approach gates, forced empty-compartment routing, matching highlighted/acquired targets, mechanism status priority, exact two-by-three depot layout, replay phase indices, camera restrictions and elevator tracking, occlusion detection, and world-transform-safe static batching, plus all prior regressions.",
-    "browser": "Verified live floor-cargo pickup beside the station with green targeting and Intaking progress; centered L2 buttons; only two normal camera choices; full-match replay phase ticks and clickable Teleop/Endgame seeking; elevator-mounted Sandstorm camera and visible held cargo; successful three-point cargo retention and an obstructing rocket fading to show robot/scoring. No console warnings/errors. Screenshots in research/v080.",
+    "automated": "94 tests pass including settings normalization/storage recovery, conflict-swapping bindings, controller samples and alignment-time behavior.",
+    "browser": "Reviewed the supplied official animation at 0:39-0:44 for depot structure and staging and 1:20-1:25 for unsecured cargo release. Verified corrected carpet/L-rail depot, the separate end/side cargo-ship layout, slow spill at intermediate/settled frames, and green/red hatch plus green cargo scoring guides in the Sandstorm robot camera. No console warnings/errors observed. Screenshots in research/v081.",
     "performance": "Matched local Tank/Stable follow driving view: previous v0.7.0 1506 draw calls versus optimized 496 (67.1% fewer). Optimized preview reported 60 FPS at 115% render scale. This is a local observation, not an M2 Air frame-rate guarantee."
+  },
+  "dragStartingPosition": {
+    "maps": [
+      "HAB inset",
+      "full-field preview"
+    ],
+    "legalLevels": [
+      1,
+      2
+    ],
+    "invalidDrop": "Keep previous selection",
+    "keyboardPresets": true,
+    "publication": "Blocked by installed Sites helper authentication incompatibility"
   }
 }

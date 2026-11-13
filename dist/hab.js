@@ -9,6 +9,7 @@ export function footprint(x,z,heading,hw=ROBOT_HALF_WIDTH,hl=ROBOT_HALF_LENGTH){
   return points;
 }
 export const supportHeight=(x,z,h)=>Math.max(...footprint(x,z,h).map(p=>terrainHeight(p.x,p.z)));
+export function crossedHabLine(robot,alliance){const side=alliance==='red'?-1:1;return footprint(robot.x,robot.z,robot.heading,ROBOT_HALF_WIDTH+.014,ROBOT_HALF_LENGTH+.014).every(q=>side*q.x<5.8);}
 export function platformLevel(robot,alliance){
   const side=alliance==='red'?-1:1,points=footprint(robot.x,robot.z,robot.heading);
   if(robot.climb||points.some(p=>side*p.x<5.80||Math.abs(p.z)>1.625))return 0;
@@ -54,18 +55,49 @@ export function advanceClimb(robot,climb,dt){
 
 // Same YXZ transform as the renderer. Support includes the entire chassis base,
 // so an average wheel height can never sink the underside into a HAB riser.
-export function bodyContacts(robot){
+export function bodyContacts(robot,halfWidth=ROBOT_HALF_WIDTH,halfLength=ROBOT_HALF_LENGTH){
   const points=[],cp=Math.cos(robot.pitch||0),sp=Math.sin(robot.pitch||0),cr=Math.cos(robot.roll||0),sr=Math.sin(robot.roll||0),cy=Math.cos(robot.heading),sy=Math.sin(robot.heading);
-  for(const lx of [-ROBOT_HALF_WIDTH,0,ROBOT_HALF_WIDTH])for(const lz of [-ROBOT_HALF_LENGTH,0,ROBOT_HALF_LENGTH]){
+  for(const lx of [-halfWidth,0,halfWidth])for(const lz of [-halfLength,0,halfLength]){
     const xx=lx*cr,yy=lx*sr,zz=lz,py=yy*cp-zz*sp,pz=yy*sp+zz*cp;
     points.push({x:robot.x+xx*cy+pz*sy,y:robot.y+py,z:robot.z-xx*sy+pz*cy,offsetY:py});
   }return points;
 }
+// Clip the tilted underside to each terrain patch. Every overlap vertex is a
+// contact candidate, including HAB edges that pass between the nine old samples.
+function clipToPatch(points,x0,x1,z0,z1){
+  let polygon=points;
+  for(const [axis,bound,sign] of [['x',x0,1],['x',x1,-1],['z',z0,1],['z',z1,-1]]){
+    const output=[];
+    for(let i=0;i<polygon.length;i++){
+      const a=polygon[i],b=polygon[(i+1)%polygon.length],insideA=sign*(a[axis]-bound)>=-1e-10,insideB=sign*(b[axis]-bound)>=-1e-10;
+      if(insideA)output.push(a);
+      if(insideA!==insideB){const t=(bound-a[axis])/(b[axis]-a[axis]);output.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,offsetY:a.offsetY+(b.offsetY-a.offsetY)*t});}
+    }
+    polygon=output;if(!polygon.length)break;
+  }
+  return polygon;
+}
+export function undersideSupport(robot){
+  const samples=bodyContacts(robot,ROBOT_HALF_WIDTH+.014,ROBOT_HALF_LENGTH+.014),corners=[samples[0],samples[6],samples[8],samples[2]];
+  let height=Math.max(0,...samples.map(q=>-q.offsetY));
+  for(const side of [-1,1]){
+    const local=corners.map(q=>({...q,x:side*q.x}));
+    if(Math.max(...local.map(q=>q.x))<5.8||Math.min(...local.map(q=>q.x))>8.4||Math.min(...local.map(q=>q.z))>1.625||Math.max(...local.map(q=>q.z))< -1.625)continue;
+    const patches=[[5.8,6.09,-1.625,1.625,null],[6.09,7,-1.625,1.625,.08],[7,8.4,-1.625,-.61,.23],[7,8.4,-.61,.61,.56],[7,8.4,.61,1.625,.23]];
+    for(const [x0,x1,z0,z1,y] of patches)for(const q of clipToPatch(local,x0,x1,z0,z1))height=Math.max(height,(y??(q.x-5.8)/.29*.08)-q.offsetY);
+  }
+  return height;
+}
+export function habDriveAllowed(s,to,from=s.robot){
+  if(s.mode!=='match'||platformLevel(from,s.alliance)!==3)return true;
+  const side=s.alliance==='red'?-1:1;
+  return footprint(to.x,to.z,to.heading,ROBOT_HALF_WIDTH+.014,ROBOT_HALF_LENGTH+.014).every(q=>side*q.x>=7&&side*q.x<=8.20&&Math.abs(q.z)<.61);
+}
 export function canTraverse(from,to){
   const before=footprint(from.x,from.z,from.heading),after=footprint(to.x,to.z,to.heading),body=bodyContacts({...from,y:from.y||0});
-  return after.every((q,i)=>terrainHeight(q.x,q.z)-terrainHeight(before[i].x,before[i].z)<=.10||body[i].y>=terrainHeight(q.x,q.z)-.012);
+  return undersideSupport({...to,pitch:from.pitch,roll:from.roll})<=(from.y||0)+.10&&after.every((q,i)=>terrainHeight(q.x,q.z)-terrainHeight(before[i].x,before[i].z)<=.10||body[i].y>=terrainHeight(q.x,q.z)-.012);
 }
-export function groundPose(robot,dt){
+export function groundPose(robot,dt,{controlledDescent=false}={}){
   const samples=footprint(robot.x,robot.z,robot.heading,.29,.34);
   const front=samples.filter((_,i)=>i%3===2),back=samples.filter((_,i)=>i%3===0),left=samples.slice(0,3),right=samples.slice(6,9);
   const average=points=>points.reduce((sum,q)=>sum+terrainHeight(q.x,q.z),0)/points.length;
@@ -74,7 +106,7 @@ export function groundPose(robot,dt){
   robot.pitch=(robot.pitch||0)+(pitch-(robot.pitch||0))*(1-Math.exp(-dt*22));
   robot.roll=(robot.roll||0)+(roll-(robot.roll||0))*(1-Math.exp(-dt*22));
   if(Math.abs(robot.pitch)<1e-7)robot.pitch=0;if(Math.abs(robot.roll)<1e-7)robot.roll=0;
-  const targetY=Math.max(0,...bodyContacts(robot).map(q=>terrainHeight(q.x,q.z)-q.offsetY));
+  const targetY=undersideSupport(robot);
   if(targetY>=robot.y){robot.y=targetY;robot.vy=0;}
-  else{robot.vy=(robot.vy||0)-9.81*dt;robot.y=Math.max(targetY,robot.y+robot.vy*dt);if(robot.y===targetY)robot.vy=0;}
+  else{robot.vy=Math.max(controlledDescent?-.65:-Infinity,(robot.vy||0)-(controlledDescent?3:9.81)*dt);robot.y=Math.max(targetY,robot.y+robot.vy*dt);if(robot.y===targetY)robot.vy=0;}
 }

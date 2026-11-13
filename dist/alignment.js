@@ -9,8 +9,9 @@ function rotate(robot,heading,limit,dt){
   return Math.abs(wrap(heading-robot.heading));
 }
 // Translate and turn together. A locked reverse choice prevents direction flips.
-export function stepAlignment(robot,profile,assist,goal,turnScale,dt,move){
-  const dx=goal.x-robot.x,dz=goal.z-robot.z,distance=Math.hypot(dx,dz),turn=profile.turn*turnScale;
+export function stepAlignment(robot,profile,assist,goal,turnScale,dt,move,timeScale=1){
+  const rate=1/clamp(timeScale,.5,2);
+  const dx=goal.x-robot.x,dz=goal.z-robot.z,distance=Math.hypot(dx,dz),turn=profile.turn*turnScale*rate;
   if(!assist.navigationStage){
     assist.navigationStage='travel';
     const forward=Math.atan2(dx,dz),reverse=wrap(forward+Math.PI);
@@ -26,12 +27,12 @@ export function stepAlignment(robot,profile,assist,goal,turnScale,dt,move){
   if(profile.drive==='swerve'){
     const error=rotate(robot,goal.heading,turn,dt);
     // Give orientation time to finish during translation, before reaching the port.
-    const speed=Math.min(1.3,distance*4,Math.abs(error)>.10?distance*turn/Math.abs(error)*.7:1.3);
+    const speed=Math.min(1.3*rate,distance*4*rate,Math.abs(error)>.10?distance*turn/Math.abs(error)*.7:1.3*rate);
     robot.vx=dx/distance*speed;robot.vz=dz/distance*speed;move(robot.vx,robot.vz,dt);return false;
   }
   const bearing=wrap(Math.atan2(dx,dz)+(assist.reverse?Math.PI:0));
   const error=rotate(robot,bearing,turn,dt);
-  const speed=Math.min(1.15,distance*3)*Math.max(0,1-error/.40)*(assist.reverse?-1:1);
+  const speed=Math.min(1.15,distance*3)*rate*Math.max(0,1-error/.40)*(assist.reverse?-1:1);
   robot.vx=Math.sin(robot.heading)*speed;robot.vz=Math.cos(robot.heading)*speed;robot.driveVelocity=speed;
   move(robot.vx,robot.vz,dt);return false;
 }

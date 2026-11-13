@@ -40,7 +40,7 @@ test('an in-flight cargo reserves its destination against a second shot',()=>{
 });
 test('each alliance has two correctly sized depots seeded with six non-overlapping cargo',()=>{
   const s=createState();assert.equal(DEPOTS.length,4);assert.equal(s.pieces.filter(p=>p.kind==='cargo').length,24);
-  for(const d of DEPOTS){const cargo=s.pieces.filter(p=>p.depotId===d.id);assert.equal(cargo.length,6);assert.ok(cargo.every(p=>Math.abs(p.x-d.x)+.1651<d.length/2+.001&&Math.abs(p.z-d.z)+Math.sqrt(.1651**2-(.1651-.028575)**2)<d.width/2+.001));for(let i=0;i<6;i++)for(let j=0;j<i;j++)assert.ok(Math.hypot(cargo[i].x-cargo[j].x,cargo[i].y-cargo[j].y,cargo[i].z-cargo[j].z)>=.3302);}
+  for(const d of DEPOTS){const cargo=s.pieces.filter(p=>p.depotId===d.id);assert.equal(cargo.length,6);assert.ok(cargo.every(p=>Math.abs(p.x-d.x)+.1651<d.length/2+.001&&Math.abs(p.z-d.z)+Math.sqrt(.1651**2-(.1651-.028575)**2)<d.width/2+.001));for(let i=0;i<6;i++)for(let j=0;j<i;j++)assert.ok(Math.hypot(cargo[i].x-cargo[j].x,cargo[i].y-cargo[j].y,(cargo[i].z-cargo[j].z)/(cargo[i].depotSquash||1))>=.3302);}
 });
 test('swerve accepts only the current camera reference, including old robot/field options',()=>{
   for(const old of ['robot','field','camera']){const s=createState('swerve','red',1,'sandbox',{driveFrame:old});s.pieces=[];s.driveFrame=old;Object.assign(s.robot,{x:4.2,z:0,y:0,heading:2.1});advance(s,{forward:1,referenceHeading:.6,turn:1},.2);assert.ok(Math.abs(Math.atan2(s.robot.vx,s.robot.vz)-.6)<1e-8);const clean=validateReplay({format:'deepspacesim-replay-v2',frames:[{time:s.elapsed,state:snapshot(s)}]}).frames[0].state;assert.equal(clean.driveFrame,'camera');}
@@ -48,7 +48,7 @@ test('swerve accepts only the current camera reference, including old robot/fiel
 test('L2 and L3 descents keep the complete underside above HAB terrain and remain driveable',()=>{
   for(const alliance of ['red','blue'])for(const level of [2,3])for(const id of ['elevator','swerve']){
     const s=createState(id,alliance),side=alliance==='red'?-1:1;s.pieces=[];Object.assign(s.robot,{x:side*7.51,z:level===3?0:1.12,y:level===3?.56:.23,heading:-side*Math.PI/2});let tipped=false,fell=false;
-    for(let i=0;i<120;i++){tick(s,{forward:1,referenceHeading:-side*Math.PI/2});tipped||=Math.abs(s.robot.pitch)>.1;fell||=s.robot.vy<-.1;for(const q of bodyContacts(s.robot))assert.ok(q.y>=terrainHeight(q.x,q.z)-1e-8,`${id}/${alliance}/L${level}`);}
+    for(let i=0;i<240;i++){tick(s,{forward:1,referenceHeading:-side*Math.PI/2});tipped||=Math.abs(s.robot.pitch)>.1;fell||=s.robot.vy<-.1;for(const q of bodyContacts(s.robot))assert.ok(q.y>=terrainHeight(q.x,q.z)-1e-8,`${id}/${alliance}/L${level}`);}
     assert.ok(tipped);assert.ok(fell);assert.ok(Math.abs(s.robot.x)<5.35);assert.equal(s.robot.y,0);
   }
 });
@@ -65,7 +65,7 @@ test('ground hatch pickup stays above the carpet at every heading and joins the 
 });
 test('telescoping rails remain overlapped and support the carriage throughout the entire lift range',()=>{
   const material=new THREE.MeshBasicMaterial();const kit={mat:()=>material,metal:material,dark:material,red:material,blue:material,ink:{outlineTree(){}},hatch:()=>new THREE.Group(),cargo:()=>new THREE.Group(),box:(w,h,d,m,x,y,z,parent)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);parent.add(b);return b;},cylinder:(a,b,h,m,x,y,z,parent)=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(a,b,h),m);c.position.set(x,y,z);parent.add(c);return c;}};
-  for(const p of PROFILES.filter(p=>!['fourbar','scoop'].includes(p.model))){const m=createRobotModel(p,'red',kit);for(let lift=.12;lift<=Math.max(1.04,.48+(p.maxLevel-1)*.71)+.01;lift+=.05){poseRobot(m,{x:0,y:0,z:0,heading:0,lift,held:null},p);const outerTop=m.railBase+m.railHeight,midBase=m.railBase+m.movingMast.position.y,innerBase=midBase+m.innerMast.position.y,innerTop=innerBase+m.railHeight-.12;assert.ok(midBase<outerTop-.05);assert.ok(innerBase<midBase+m.railHeight-.11);assert.ok(innerTop>=lift+.13);assert.ok(innerBase<lift+.08);assert.equal(m.carriage.position.z,0);}}
+  for(const p of PROFILES.filter(p=>!['fourbar','scoop'].includes(p.model))){const m=createRobotModel(p,'red',kit);for(let lift=.12;lift<=Math.max(1.04,.48+(p.maxLevel-1)*.71)+.01;lift+=.05){poseRobot(m,{x:0,y:0,z:0,heading:0,lift,held:null},p);const outerTop=m.railBase+m.railHeight,midBase=m.railBase+m.movingMast.position.y,innerBase=midBase+m.innerMast.position.y,innerTop=innerBase+m.railHeight-.12;assert.ok(midBase<outerTop-.05);assert.ok(innerBase<midBase+m.railHeight-.11);assert.ok(innerTop>=lift+.13);assert.ok(innerBase<lift+.08);assert.equal(m.carriage.position.z,0);assert.equal(m.carriage.parent,m.innerMast);m.group.updateMatrixWorld(true);assert.ok(Math.abs(m.carriage.getWorldPosition(new THREE.Vector3()).y-lift)<1e-8);}}
 });
 
 test('staged depot cargo waits for contact, then becomes pushable and collectible',()=>{

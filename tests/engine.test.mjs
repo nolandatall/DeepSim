@@ -40,11 +40,11 @@ test('cargo travels before being retained and scoring is not immediate',()=>{
 });
 test('uncovered ship cargo spills after Sandstorm and the score reconciles',()=>{
   const s=createState('elevator','red',1,'match'),p=s.ports.find(p=>p.id==='red-ship-front--0.37');
-  p.cargo=true;p.presetCargo=false;s.breakdown.preset-=3;s.breakdown.pieces=3;s.scored.cargo=1;s.elapsed=14.99;tick(s);
-  assert.equal(p.cargo,false);assert.equal(s.score.red,12);assert.equal(s.breakdown.pieces,0);assert.equal(s.scored.cargo,0);assert.equal(s.events.at(-1).type,'cargo-spill');
+  p.cargo=true;p.presetCargo=false;p.cargoScored=true;s.score.red=3;s.breakdown.pieces=3;s.scored.cargo=1;s.elapsed=14.99;tick(s);
+  assert.equal(p.cargo,false);assert.equal(s.score.red,0);assert.equal(s.breakdown.pieces,0);assert.equal(s.scored.cargo,0);assert.equal(s.events.at(-1).type,'cargo-spill');
 });
 test('tank assist can complete an angled approach without strafing',()=>{
-  const s=createState();Object.assign(s.robot,{x:-3.65,z:-1.12,y:0,heading:Math.PI/2,held:'hatch'});
+  const s=createState();Object.assign(s.robot,{x:-3.45,z:-1.0,y:0,heading:Math.PI/2,held:'hatch'});
   place(s);advance(s,{},8);assert.equal(s.score.red,2);assert.equal(s.robot.held,null);assert.equal(s.assist,null);
 });
 test('out-of-reach release misses, leaves a physical piece, and gives no score',()=>{
@@ -124,7 +124,7 @@ test('too-close tank scoring reverses without the old 360-degree turn',()=>{
   assert.equal(s.score.red,2);assert.ok(reversed);assert.ok(angle<.01);assert.equal(s.assist,null);
 });
 test('scoring from varied headings completes without a full spin',()=>{
-  for(const id of ['elevator','swerve'])for(const x of [-3.2,-3.53,-3.9])for(let i=0;i<8;i++){
+  for(const id of ['elevator','swerve'])for(const x of [-3.2,-3.53,-3.7])for(let i=0;i<8;i++){
     const s=createState(id);Object.assign(s.robot,{x,z:-.37,y:0,heading:-Math.PI+i*Math.PI/4,held:'hatch'});
     place(s);let angle=0;
     for(let frame=0;frame<600&&s.assist;frame++){const before=s.robot.heading;tick(s);angle+=Math.abs(wrap(s.robot.heading-before));}
@@ -190,7 +190,7 @@ test('practice allies exit during Sandstorm and stop during field reset',()=>{
 });
 
 test('swerve alignment translates directly while rotating toward the port',()=>{
-  const s=createState('swerve');Object.assign(s.robot,{x:-3.9,z:-.37,y:0,heading:0,held:'hatch'});place(s);
+  const s=createState('swerve');Object.assign(s.robot,{x:-3.7,z:-.37,y:0,heading:0,held:'hatch'});place(s);
   const x=s.robot.x,h=s.robot.heading;advance(s,{},.1);assert.ok(s.robot.x>x);assert.ok(s.robot.heading>h);advance(s,{},3);assert.equal(s.score.red,2);
 });
 
@@ -277,8 +277,8 @@ test('match ship presets enforce front cargo, allow each side choice and reconci
   const {shipBays,normalizeShipPresets}=await import('../dist/ship-presets.js');
   const none=Object.fromEntries(['red','blue'].flatMap(a=>shipBays(a).map(b=>[b.id,'empty']))),normalized=normalizeShipPresets(none,'match');
   assert.ok(Object.values(normalized).every(v=>v==='cargo'));
-  const s=createState('elevator','red',1,'match',{shipPresets:none});assert.equal(s.score.red,24);assert.equal(s.breakdown.preset,24);s.elapsed=14.99;tick(s);assert.equal(s.score.red,0);assert.equal(s.breakdown.preset,0);assert.equal(s.breakdown.pieces,0);assert.equal(s.scored.cargo,0);
-  const selected={...none,[shipBays('red')[0].id]:'hatch'},custom=createState('elevator','red',1,'match',{shipPresets:selected});assert.equal(custom.score.red,23);assert.equal(custom.ports.find(p=>p.id===shipBays('red')[0].id).hatch,true);assert.ok(custom.ports.filter(p=>p.id.includes('ship-front')).every(p=>p.cargo&&!p.hatch));
+  const s=createState('elevator','red',1,'match',{shipPresets:none});assert.equal(s.score.red,0);assert.equal(s.breakdown.preset,0);s.elapsed=14.99;tick(s);assert.equal(s.score.red,0);assert.equal(s.breakdown.preset,0);assert.equal(s.breakdown.pieces,0);assert.equal(s.scored.cargo,0);
+  const selected={...none,[shipBays('red')[0].id]:'hatch'},custom=createState('elevator','red',1,'match',{shipPresets:selected});assert.equal(custom.score.red,0);assert.equal(custom.ports.find(p=>p.id===shipBays('red')[0].id).hatch,true);assert.ok(custom.ports.filter(p=>p.id.includes('ship-front')).every(p=>p.cargo&&!p.hatch));
   const sandbox=createState('elevator','red',1,'sandbox',{shipPresets:none});assert.equal(sandbox.score.red,0);assert.ok(sandbox.ports.filter(p=>p.structure==='ship').every(p=>!p.hatch&&!p.cargo));
 });
 

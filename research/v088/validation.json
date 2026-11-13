@@ -1,0 +1,18 @@
+{
+  "version": "0.8.8",
+  "automated": {
+    "passed": 87,
+    "failed": 0
+  },
+  "browser": [
+    "Started a full match and observed TELEOP after Sandstorm/reset.",
+    "Larger phase label visible; field unobstructed.",
+    "Reset overlay DOM element count is zero.",
+    "No browser warnings or errors."
+  ],
+  "physics": "Three-second reset and robot freeze unchanged; existing phase tests pass.",
+  "screenshots": [
+    "teleop-label.png"
+  ],
+  "publication": "Local only; known Sites helper publishing limitation remains."
+}

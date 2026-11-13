@@ -10,6 +10,6 @@ export function normalizeShipPresets(input,mode='match'){
 }
 export function applyShipPresets(ports,mode,selection){
   const presets=normalizeShipPresets(selection,mode),score={red:0,blue:0};
-  for(const p of ports){if(p.structure!=='ship')continue;p.hatch=presets[p.id]==='hatch';p.cargo=presets[p.id]==='cargo';p.presetCargo=p.cargo;if(mode==='match')score[p.alliance]+=p.hatch?2:p.cargo?3:0;}
+  for(const p of ports){if(p.structure!=='ship')continue;p.hatch=presets[p.id]==='hatch';p.nullHatch=p.hatch;p.cargo=presets[p.id]==='cargo';p.presetCargo=p.cargo;p.cargoScored=false;}
   return score;
 }

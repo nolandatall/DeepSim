@@ -1,10 +1,12 @@
 import {intakeTarget} from './intake-target.js';
 import {oppositeRocketPort} from './rocket-routing.js';
-import {depotCargo} from './depots.js';
+import {SHIP_SIDE_IDS,SHIP_SIDE_CENTERS,SHIP_SIDE_Z,SHIP_FRONT_Z,SHIP_FRONT,shipCargoRest} from './ship-layout.js';
+import {beginShipSpill} from './ship-spill.js';
+import {depotCargo,DEPOTS} from './depots.js';
 import {routeRocketCargo,nextShotRandom,rocketRest,rocketExit} from './rocket-routing.js';
 import {updateLift,updateDrive} from './handling.js';
 import {stepAlignment} from './alignment.js';
-import {terrainHeight,supportHeight,platformLevel,feetFor,advanceClimb,canTraverse,groundPose} from './hab.js';
+import {terrainHeight,supportHeight,platformLevel,feetFor,advanceClimb,canTraverse,groundPose,habDriveAllowed,crossedHabLine} from './hab.js';
 import {applyShipPresets} from './ship-presets.js';
 import {resolveStart} from './starts.js';
 import {updateGamePieces} from './cargo-physics.js';
@@ -31,8 +33,8 @@ export function makePorts(){
   const ports=[];
   for(const alliance of ['red','blue']){
     const side=alliance==='red'?-1:1;
-    for(const z of [-.708,.708])for(const x of [.63,1.42,2.21])ports.push({id:`${alliance}-ship-${x}-${z}`,alliance,structure:'ship',x:side*x,z,nx:0,nz:Math.sign(z),level:1,hatch:true,cargo:false,cooldown:0});
-    for(const z of [-.37,.37])ports.push({id:`${alliance}-ship-front-${z}`,alliance,structure:'ship',x:side*2.66,z,nx:side,nz:0,level:1,hatch:false,cargo:false,cooldown:0});
+    for(const z of SHIP_SIDE_Z)for(const [i,key] of SHIP_SIDE_IDS.entries())ports.push({id:`${alliance}-ship-${key}-${z}`,alliance,structure:'ship',x:side*SHIP_SIDE_CENTERS[i],z,nx:0,nz:Math.sign(z),level:1,hatch:true,cargo:false,cooldown:0});
+    for(const z of SHIP_FRONT_Z)ports.push({id:`${alliance}-ship-front-${z}`,alliance,structure:'ship',x:side*SHIP_FRONT,z,nx:side,nz:0,level:1,hatch:false,cargo:false,cooldown:0});
     for(const rz of [-3.55,3.55])for(const face of [-1,1])for(let level=1;level<=3;level++){
       const nx=face*.8,nz=-Math.sign(rz)*.6;
       ports.push({id:`${alliance}-rocket-${rz}-${face}-${level}`,alliance,structure:'rocket',x:side*2.44+nx*.55,z:rz+nz*.55,nx,nz,level,hatch:false,cargo:false,cooldown:0});
@@ -45,7 +47,7 @@ export function createState(profileId='elevator',alliance='red',speedScale=1,mod
   const start=resolveStart(profile,alliance,options),startingLevel=start.level;
   const preload=options.preload==='cargo'&&!profile.hatchOnly?'cargo':options.preload==='none'?null:'hatch';
   const ports=makePorts(),score=applyShipPresets(ports,mode,options.shipPresets);
-  return {version:8,shotSeed:(Number(options.shotSeed)>>>0)||((Math.random()*4294967295)>>>0)||1,profileId:profile.id,alliance,speedScale,turnScale:clamp(Number(options.turnScale)||1,.75,2),acceleration:clamp(Number(options.acceleration)||12,6,18),mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
+  return {version:11,alignTimeScale:clamp(Number(options.alignTimeScale)||1,.5,2),shotSeed:(Number(options.shotSeed)>>>0)||((Math.random()*4294967295)>>>0)||1,profileId:profile.id,alliance,speedScale,turnScale:clamp(Number(options.turnScale)||1,.75,2),acceleration:clamp(Number(options.acceleration)||12,6,18),mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
     robot:{x:start.x,z:start.z,y:startingLevel===2?.23:.08,heading:start.heading,pitch:0,roll:0,vy:0,vx:0,vz:0,driveVelocity:0,level:1,lift:.48,liftTarget:.48,liftVelocity:0,held:mode==='match'?preload:null,omega:0,climb:null},
     ports,pieces:[...depotCargo(),...(mode==='sandbox'?[-1,1].flatMap(side=>[-1.85,1.85].map(z=>newPiece('hatch',side*4.7,z))):[])],
     score,scored:{hatch:0,cargo:0},breakdown:{preset:score[alliance],pieces:0,sandstorm:0,hab:0,buddy:0},
@@ -85,15 +87,17 @@ function heldCargoBlocked(r,x,z,heading){
   return Math.abs(cx)+CARGO_RADIUS>8.221&&bottom<1.05||Math.abs(cz)+CARGO_RADIUS>4.106&&bottom<.56;
 }
 function moveRobot(s,vx,vz,dt){
-  const r=s.robot,nx=r.x+vx*dt,nz=r.z+vz*dt;
-  const canMove=(x,z)=>(!robotBlocked(x,z,r.heading)||robotOverlap(x,z,r.heading)<robotOverlap(r.x,r.z,r.heading)-1e-8)&&!heldCargoBlocked(r,x,z,r.heading)&&canTraverse(r,{...r,x,z});
-  if(profileFor(s).drive==='tank'&&!canMove(nx,nz)){r.vx=0;r.vz=0;r.driveVelocity=0;groundPose(r,dt);return;}
+  const r=s.robot,controlledDescent=s.mode==='sandbox'&&r.y>.081;
+  if(controlledDescent&&r.y>.27){const scale=Math.min(1,.9/Math.hypot(vx,vz));vx*=scale;vz*=scale;r.vx=vx;r.vz=vz;r.driveVelocity=clamp(r.driveVelocity,-.9,.9);}
+  const nx=r.x+vx*dt,nz=r.z+vz*dt;
+  const canMove=(x,z)=>(!robotBlocked(x,z,r.heading)||robotOverlap(x,z,r.heading)<robotOverlap(r.x,r.z,r.heading)-1e-8)&&!heldCargoBlocked(r,x,z,r.heading)&&habDriveAllowed(s,{...r,x,z})&&canTraverse(r,{...r,x,z});
+  if(profileFor(s).drive==='tank'&&!canMove(nx,nz)){r.vx=0;r.vz=0;r.driveVelocity=0;groundPose(r,dt,{controlledDescent});return;}
   if(canMove(nx,r.z))r.x=nx;else r.vx=0;
   if(canMove(r.x,nz))r.z=nz;else r.vz=0;
-  groundPose(r,dt);
+  groundPose(r,dt,{controlledDescent});
 }
 function addPiece(s,p){const index=s.pieces.findIndex(p=>!p.active);if(index>=0)s.pieces[index]=p;else if(s.pieces.length<120)s.pieces.push(p);}
-export const ALIGN_RANGE=1.25;
+export const ALIGN_RANGE=1.05;
 const cargoFull=(s,p)=>!!p&&(p.cargo||s.flights.some(f=>f.portId===p.id));
 function cargoOpening(s,p){
   if(p.structure!=='rocket')return !cargoFull(s,p);
@@ -154,6 +158,10 @@ export function drop(s){
   addPiece(s,p);event(s,'drop',{piece:r.held});r.held=null;
 }
 export function changeLevel(s,level){if(frozen(s)||s.robot.climb)return;s.assist=null;s.robot.level=clamp(level,1,profileFor(s).maxLevel);s.robot.liftTarget=.48+(s.robot.level-1)*.71;}
+export function cycleClimbMode(s){
+  if(frozen(s)||s.robot.climb||s.assist?.type==='climb'||s.buddyArmed||s.buddyRaised)return;
+  s.climbTarget=profileFor(s).climbLevel>=3?(s.climbTarget===3?2:3):2;
+}
 export function climbZone(s){
   const p=profileFor(s),side=s.alliance==='red'?-1:1,target=clamp(s.climbTarget,2,p.climbLevel),z=target===3?0:(s.robot.z<0?-1.12:1.12);
   const goal={x:side*6.24,z,heading:side*Math.PI/2};
@@ -189,20 +197,25 @@ function scorePiece(s,p,kind){
   if(p[kind])return false;
   const points=kind==='hatch'?2:3;
   p[kind]=true;p.cooldown=0;s.score[s.alliance]+=points;s.scored[kind]++;s.breakdown.pieces+=points;
+  if(kind==='cargo')p.cargoScored=true;
+  if(kind==='hatch'){
+    p.nullHatch=false;
+    if(s.mode==='match'&&s.phase==='sandstorm'&&p.presetCargo&&p.cargo&&!p.cargoScored){p.cargoScored=true;s.score[p.alliance]+=3;s.breakdown.preset+=3;event(s,'preset-cargo-secured',{portId:p.id,points:3});}
+  }
   event(s,'score',{piece:kind,portId:p.id,points});announce(s,`${kind==='hatch'?'Hatch attached':'Cargo retained'} · +${points}`);
 }
 function updateAssist(s,dt){
   if(['climb','buddy'].includes(s.assist.type)){
     const a=s.assist;a.time+=dt;
     if(a.time>10){s.assist=null;announce(s,'Climb alignment timed out — approach the highlighted box again.');return;}
-    const done=stepAlignment(s.robot,profileFor(s),a,a.goal,s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step));
+    const done=stepAlignment(s.robot,profileFor(s),a,a.goal,s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1);
     if(done){s.assist=null;if(a.type==='buddy')togglePartners(s,profileFor(s));else beginClimb(s,a.goal);}return;
   }
   if(s.assist.type==='station'){updateStationAssist(s,dt);return;}
   const a=s.assist,r=s.robot,p=profileFor(s),port=s.ports.find(p=>p.id===a.portId),anchor=portAnchor(port,a.kind);
   if(!eligible(s,port,a.kind)){s.assist=null;r.vx=0;r.vz=0;r.driveVelocity=0;announce(s,'Bay already full · choose another bay.');return;}
   a.time+=dt;if(a.time>10){s.assist=null;announce(s,'Auto-align timed out. Approach from the port’s open face.');return;}
-  const aligned=stepAlignment(r,p,a,{x:anchor.x+anchor.nx*.91,z:anchor.z+anchor.nz*.91,heading:Math.atan2(-anchor.nx,-anchor.nz)},s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step));
+  const aligned=stepAlignment(r,p,a,{x:anchor.x+anchor.nx*.91,z:anchor.z+anchor.nz*.91,heading:Math.atan2(-anchor.nx,-anchor.nz)},s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1);
   const height=anchor.y-r.y;updateLift(r,p,height,dt);
   if(aligned&&Math.abs(r.lift-height)<.025){
     a.stage='transfer';a.stageTime+=dt;r.vx=0;r.vz=0;r.driveVelocity=0;
@@ -216,7 +229,7 @@ function updateAssist(s,dt){
         const destination=port.structure==='rocket'?routeRocketCargo(s.ports,port,nextShotRandom(s),s.flights.map(f=>f.portId)):port;
         const accurate=nextShotRandom(s)<p.accuracy,duration=accurate?(port.structure==='ship'?.50:.38):.50;
         const depth=port.structure==='ship'?.40:.15;
-        const goal=accurate?{x:anchor.x-anchor.nx*depth,y:port.structure==='ship'?.48:anchor.y-.04,z:anchor.z-anchor.nz*depth}:{x:anchor.x+anchor.nx*.34+anchor.nz*.24,y:.18+r.y,z:anchor.z+anchor.nz*.34-anchor.nx*.24};
+        const goal=accurate?(port.structure==='ship'?shipCargoRest(port):{x:anchor.x-anchor.nx*depth,y:anchor.y-.04,z:anchor.z-anchor.nz*depth}):{x:anchor.x+anchor.nx*.34+anchor.nz*.24,y:.18+r.y,z:anchor.z+anchor.nz*.34-anchor.nx*.24};
         const final=accurate&&port.structure==='rocket'?(destination.hatch?rocketRest(destination):rocketExit(destination)):goal;
         event(s,'cargo-route',{intendedPortId:port.id,destinationPortId:destination.id,opposite:destination.id!==port.id,accurate});
         s.flights.push({kind:'cargo',accurate,...start,entryDuration:duration,entry:goal,destination:final,intendedPortId:port.id,vx:(goal.x-start.x)/duration,vy:(goal.y-start.y+4.905*duration*duration)/duration,vz:(goal.z-start.z)/duration,time:0,duration:duration+(accurate&&port.structure==='rocket'?.45:0),portId:destination.id});r.held=null;
@@ -227,7 +240,7 @@ function updateAssist(s,dt){
 function updateStationAssist(s,dt){
   const a=s.assist,r=s.robot,p=profileFor(s),side=s.alliance==='red'?-1:1;
   a.time+=dt;if(a.time>10){s.assist=null;announce(s,'Station alignment timed out. Approach from the open field.');return;}
-  const aligned=stepAlignment(r,p,a,{x:side*7.14,z:a.stationZ,heading:side*Math.PI/2},s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step));
+  const aligned=stepAlignment(r,p,a,{x:side*7.14,z:a.stationZ,heading:side*Math.PI/2},s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1);
   const height=(a.kind==='cargo'?.93:.48)-r.y;updateLift(r,p,height,dt);
   if(aligned&&Math.abs(r.lift-height)<.025){
     a.stage='transfer';a.stageTime+=dt;r.vx=0;r.vz=0;r.driveVelocity=0;
@@ -263,7 +276,7 @@ function updateClimb(s,dt){
 function beginReset(s){
   s.transitionDone=true;s.robot.vx=0;s.robot.vz=0;s.robot.omega=0;s.robot.driveVelocity=0;s.robot.liftVelocity=0;
   // At Sandstorm's end uncovered cargo-ship bays tip and release their cargo.
-  for(const p of s.ports)if(p.structure==='ship'&&p.cargo&&!p.hatch){p.cargo=false;s.score[p.alliance]-=3;if(p.alliance===s.alliance){if(p.presetCargo)s.breakdown.preset-=3;else {s.breakdown.pieces-=3;s.scored.cargo=Math.max(0,s.scored.cargo-1);}}p.presetCargo=false;const a=portAnchor(p,'cargo');addPiece(s,newPiece('cargo',a.x+a.nx*.45,a.z+a.nz*.45,.75));event(s,'cargo-spill',{portId:p.id,points:-3});}
+  for(const p of s.ports)if(p.structure==='ship'&&p.cargo&&!p.hatch){const points=p.presetCargo&&!p.cargoScored?0:3;p.cargo=false;s.score[p.alliance]-=points;if(p.alliance===s.alliance){if(p.presetCargo)s.breakdown.preset-=points;else {s.breakdown.pieces-=points;s.scored.cargo=Math.max(0,s.scored.cargo-1);}}p.presetCargo=false;p.cargoScored=false;addPiece(s,beginShipSpill(p));event(s,'cargo-spill',{portId:p.id,points:-points});}
   announce(s,'Field reset · 3 seconds · robots stopped');
 }
 function finish(s){
@@ -287,7 +300,7 @@ export function tick(s,input={},dt=1/60){
   else if(s.buddyRaised){r.vx=0;r.vz=0;r.driveVelocity=0;r.omega=0;}
   else{
     const oldHeading=r.heading;updateDrive(r,p,input,s.speedScale,s.turnScale||1,s.acceleration||12,s.driveFrame,dt);
-    if((robotBlocked(r.x,r.z,r.heading)&&robotOverlap(r.x,r.z,r.heading)>=robotOverlap(r.x,r.z,oldHeading)-1e-8)||heldCargoBlocked(r,r.x,r.z,r.heading)||!canTraverse({...r,heading:oldHeading},r)){r.heading=oldHeading;r.omega=0;}
+    if((robotBlocked(r.x,r.z,r.heading)&&robotOverlap(r.x,r.z,r.heading)>=robotOverlap(r.x,r.z,oldHeading)-1e-8)||heldCargoBlocked(r,r.x,r.z,r.heading)||!habDriveAllowed(s,r,{...r,heading:oldHeading})||!canTraverse({...r,heading:oldHeading},r)){r.heading=oldHeading;r.omega=0;}
     moveRobot(s,r.vx,r.vz,dt);
     const desiredLift=s.action?.source==='floor'?(s.action.kind==='hatch'?(s.action.stage==='lower'?.12:.33):.19):.48+(r.level-1)*.71;updateLift(r,p,desiredLift,dt);
   }
@@ -298,8 +311,8 @@ export function tick(s,input={},dt=1/60){
       if(!piece||piece.active&&Math.hypot(piece.x-r.x,piece.z-r.z)<1.3){r.held=a.kind;if(piece)piece.active=false;event(s,'collect',{piece:a.kind,source:a.source});announce(s,`${a.kind==='hatch'?'Hatch panel':'Cargo'} collected`);}else announce(s,'Piece moved out of the intake.');s.action=null;
     }
   }
-  if(s.mode==='match'&&s.phase==='sandstorm'&&!s.sandstormAwarded&&Math.abs(r.x)<5.35){const points=s.startingLevel===2?6:3;s.sandstormAwarded=true;s.breakdown.sandstorm+=points;s.score[s.alliance]+=points;event(s,'hab-exit',{points});}
-  if(Math.abs(r.x)<5.31)s.exitedHab=true;updatePartners(s,p,dt);
+  if(s.mode==='match'&&s.phase==='sandstorm'&&!s.sandstormAwarded&&crossedHabLine(r,s.alliance)){const points=s.startingLevel===2?6:3;s.sandstormAwarded=true;s.breakdown.sandstorm+=points;s.score[s.alliance]+=points;event(s,'hab-exit',{points});announce(s,`Sandstorm bonus · +${points}`);}
+  if(crossedHabLine(r,s.alliance))s.exitedHab=true;updatePartners(s,p,dt);
   updateFlights(s,dt);updatePieces(s,dt);
 }
 export const snapshot=s=>JSON.parse(JSON.stringify(s));
@@ -313,10 +326,11 @@ export function validateReplay(data){
     if(!r||!['x','z','heading'].every(k=>Number.isFinite(r[k]))||Math.abs(r.x)>10||Math.abs(r.z)>6||![1,2,3].includes(r.level)||![null,'hatch','cargo'].includes(r.held))throw Error('Invalid replay robot.');
     if(!Array.isArray(s.ports)||s.ports.length!==40||!Array.isArray(s.pieces)||s.pieces.length>500||!s.pieces.every(g=>Number.isFinite(g.x)&&Number.isFinite(g.z)&&Math.abs(g.x)<20&&Math.abs(g.z)<10))throw Error('Invalid replay field.');
     const clean=createState(s.profileId,s.alliance,clamp(Number(s.speedScale)||1,.7,1.25));
-    clean.turnScale=clamp(Number(s.turnScale)||1,.75,2);clean.acceleration=clamp(Number(s.acceleration)||12,2.4,18);clean.driveFrame='camera';clean.buddyArmed=!!s.buddyArmed;clean.buddyRaised=!!s.buddyRaised;clean.buddyDeployment=clamp(Number(s.buddyDeployment)||0,0,1);
+    clean.climbTarget=s.climbTarget===2?2:profileFor(clean).climbLevel;
+    clean.alignTimeScale=clamp(Number(s.alignTimeScale)||1,.5,2);clean.turnScale=clamp(Number(s.turnScale)||1,.75,2);clean.acceleration=clamp(Number(s.acceleration)||12,2.4,18);clean.driveFrame='camera';clean.buddyArmed=!!s.buddyArmed;clean.buddyRaised=!!s.buddyRaised;clean.buddyDeployment=clamp(Number(s.buddyDeployment)||0,0,1);
     Object.assign(clean.robot,{x:r.x,z:r.z,heading:r.heading,level:r.level,held:r.held,pitch:clamp(Number(r.pitch)||0,-.75,.75),roll:clamp(Number(r.roll)||0,-.7,.7),y:clamp(Number(r.y)||0,0,1),lift:clamp(Number(r.lift)||.48,.10,2.5),liftTarget:clamp(Number(r.liftTarget)||Number(r.lift)||.48,.10,2.5),liftVelocity:clamp(Number(r.liftVelocity)||0,-2,2)});
-    for(let i=0;i<40;i++){clean.ports[i].hatch=!!s.ports[i].hatch;clean.ports[i].cargo=!!s.ports[i].cargo;}
-    clean.pieces=s.pieces.map(g=>({...newPiece(g.kind==='hatch'?'hatch':'cargo',g.x,g.z),y:clamp(Number(g.y)||CARGO_RADIUS,.005,4),spin:Number(g.spin)||0,rx:Number(g.rx)||0,ry:Number(g.ry)||0,rz:Number(g.rz)||0,active:!!g.active}));
+    for(let i=0;i<40;i++){clean.ports[i].hatch=!!s.ports[i].hatch;clean.ports[i].cargo=!!s.ports[i].cargo;for(const flag of ['presetCargo','cargoScored','nullHatch'])clean.ports[i][flag]=!!s.ports[i][flag];}
+    clean.pieces=s.pieces.map(g=>({...newPiece(g.kind==='hatch'?'hatch':'cargo',g.x,g.z),y:clamp(Number(g.y)||CARGO_RADIUS,.005,4),spin:Number(g.spin)||0,rx:Number(g.rx)||0,ry:Number(g.ry)||0,rz:Number(g.rz)||0,active:!!g.active,staged:!!g.staged&&DEPOTS.some(d=>d.id===g.depotId),depotId:DEPOTS.some(d=>d.id===g.depotId)?g.depotId:undefined,depotSquash:g.depotSquash===.86?.86:1}));
     if(r.climb&&['time','duration','fromX','fromY','targetX','targetY','target'].every(k=>Number.isFinite(r.climb[k]))&&r.climb.duration>0&&r.climb.duration<20&&[2,3].includes(r.climb.target)&&['prepare','lift','traverse','land','retract'].includes(r.climb.stage))clean.robot.climb={time:clamp(r.climb.time,0,20),duration:r.climb.duration,fromX:clamp(r.climb.fromX,-9,9),fromY:clamp(r.climb.fromY,0,1),targetX:clamp(r.climb.targetX,-9,9),targetY:clamp(r.climb.targetY,0,1),target:r.climb.target,stage:r.climb.stage,stageTime:clamp(Number(r.climb.stageTime)||0,0,20),heading:clamp(Number(r.climb.heading)||r.heading,-10,10),fromHeading:clamp(Number(r.climb.fromHeading)||r.heading,-10,10),buddy:!!r.climb.buddy,feet:Array.isArray(r.climb.feet)&&r.climb.feet.length===4?r.climb.feet.map(f=>({x:clamp(Number(f.x)||0,-.4,.4),z:clamp(Number(f.z)||0,-.4,.4),y:clamp(Number(f.y)||0,0,1.2)})):feetFor(clean.robot)};
     if(Array.isArray(s.flights)&&s.flights.length<=20)clean.flights=s.flights.filter(f=>['x','y','z','vx','vy','vz','time','duration'].every(k=>Number.isFinite(f[k]))&&clean.ports.some(p=>p.id===f.portId)).map(f=>({kind:'cargo',x:clamp(f.x,-10,10),y:clamp(f.y,0,5),z:clamp(f.z,-6,6),vx:clamp(f.vx,-20,20),vy:clamp(f.vy,-20,20),vz:clamp(f.vz,-20,20),time:clamp(f.time,0,10),duration:clamp(f.duration,.01,10),accurate:f.accurate!==false,portId:f.portId}));
     if(profileFor(clean).buddyCapacity&&Array.isArray(s.partners)&&s.partners.length<=2)clean.partners=s.partners.filter(p=>['x','y','z','heading'].every(k=>Number.isFinite(p[k]))).map((p,i)=>({id:`partner-${i}`,x:clamp(p.x,-9,9),z:clamp(p.z,-5,5),y:clamp(p.y,0,1),heading:wrap(p.heading),loaded:!!p.loaded,exited:!!p.exited,stage:'idle'}));

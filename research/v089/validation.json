@@ -1,0 +1,26 @@
+{
+  "version": "0.8.9",
+  "automated": {
+    "passed": 90,
+    "failed": 0
+  },
+  "browser": [
+    "Imported an engine-generated full-match fixture with 766 snapshots.",
+    "All three phase buttons present and vertical ticks visibly rendered.",
+    "Teleop marker seeks to 0:18; Endgame marker seeks to 2:03.",
+    "Playback controls reported 59 FPS, Auto 115%, 492 draw calls during the preview. This is one local measurement, not a guarantee across devices.",
+    "No browser warnings or errors observed.",
+    "All three ticks verified at 1 px wide by 12 px tall; invisible click targets retained."
+  ],
+  "changes": [
+    "Interpolated poses between snapshots with cached render views and shortest-path heading blending.",
+    "Skipped large scene JSON comparisons during active replay playback.",
+    "Time-based slider and marker positions.",
+    "Explicit tick styling overrides the general transparent button background.",
+    "Legacy full matches receive fallback phase ticks; short clips only show phases within the recording."
+  ],
+  "publication": "Local only; known Sites publishing blocker remains.",
+  "screenshots": [
+    "replay-markers.png"
+  ]
+}

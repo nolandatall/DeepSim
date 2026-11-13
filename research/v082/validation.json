@@ -1,0 +1,16 @@
+{
+  "version": "0.8.2",
+  "automated": {
+    "passed": 75,
+    "failed": 0
+  },
+  "browser": [
+    "Dragged red robot from L1 to L2 in HAB inset; Starting HAB changed to Level 2.",
+    "Dropped onto L3; prior legal position stayed unchanged.",
+    "Dragged between left and right L2 platforms.",
+    "Switched to blue and dragged from L2 to L1 in full-field preview.",
+    "No browser warnings or errors observed."
+  ],
+  "implementation": "Pointer capture with grab offset; legal footprint snapping; invalid drops restore prior position; static map background retained during drags.",
+  "publication": "Not published. Sites issued codex_auth access, rejected by installed source helper; direct endpoint fetch returned HTTP 400."
+}

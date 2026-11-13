@@ -1,0 +1,23 @@
+{
+  "version": "0.8.6",
+  "automated": {
+    "passed": 87,
+    "failed": 0
+  },
+  "manual": "2019 Game Manual Table 5-1 excludes NULL hatches, scores cargo behind NULL/scored hatches at 3, and assigns 6 for an L2 Sandstorm HAB exit.",
+  "browser": [
+    "Setup labels NULL hatches as 0 points.",
+    "Drove Tank from L2 during Sandstorm; scoreboard showed red 6, blue 0 and Sandstorm bonus +6."
+  ],
+  "scoring": [
+    "Both alliances start at zero.",
+    "Securing preset cargo during Sandstorm adds 2 hatch points and 3 cargo points exactly once.",
+    "Unsecured uncounted cargo rolls out without a points deduction.",
+    "L2 bonus requires the full bumper footprint to cross the HAB line; awarded once.",
+    "Replay preserves NULL/preset/counted cargo markers."
+  ],
+  "publication": "Local only; existing Sites publishing blocker remains.",
+  "screenshots": [
+    "l2-bonus.png"
+  ]
+}

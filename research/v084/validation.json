@@ -1,0 +1,23 @@
+{
+  "version": "0.8.4",
+  "automated": {
+    "passed": 83,
+    "failed": 0
+  },
+  "behavior": [
+    "Flat loose-panel collision uses its 0.2413 m radius.",
+    "Rocket bodies, wider floor plinths, tapered canopies, ship envelope, and walls repel loose panels.",
+    "Substeps prevent fast-panel tunneling; restitution produces outward rebound without changing scoring success rates.",
+    "Panels settle outside structures and remain ground-intake targets."
+  ],
+  "publication": "Local only: issued codex_auth access is unsupported by the installed Sites source helper.",
+  "browser": [
+    "Imported a deterministic engine-generated missed L2 shot as a replay on an isolated local origin.",
+    "Reviewed the rebound frame and settled frame; the panel remains outside the rocket and the score stays zero.",
+    "Moved the fixture robot away after the miss for an unobstructed screenshot.",
+    "No browser warnings or errors observed."
+  ],
+  "screenshots": [
+    "hatch-outside.png"
+  ]
+}

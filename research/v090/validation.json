@@ -1,0 +1,48 @@
+{
+  "version": "0.9.0",
+  "automated": {
+    "passed": 94,
+    "failed": 0
+  },
+  "recordingReference": {
+    "reviewedFrames": [
+      "/private/tmp/biosim-review/demo-011.jpg",
+      "/private/tmp/biosim-review/demo-012.jpg"
+    ],
+    "timestamps": [
+      "1:45 keyboard settings",
+      "1:55 General settings"
+    ],
+    "observed": [
+      "General/Input/Replay tabs",
+      "Controller/Keyboard/Touch sub-tabs",
+      "Keyboard rebind and reset",
+      "Save/Cancel",
+      "Volume and default camera",
+      "Account/chat-specific options omitted because DeepSim has neither accounts nor chat."
+    ]
+  },
+  "browser": [
+    "Settings accessible from main menu and header.",
+    "Changed FPS cap to 30 and enabled the FPS counter; rendering reported about 28\u201331 FPS during the check.",
+    "Rebound intake E to R; saved and reloaded; the binding and FPS cap persisted.",
+    "Changed FPS to 120 then Cancel; reopening retained 30 FPS.",
+    "Rebound piece selection K to T; pressing T in a sandbox session selected Cargo and HUD showed T.",
+    "Drive speed hidden inside Advanced handling when collapsed.",
+    "Set auto-align time to 160%; Controls in the session showed 160%.",
+    "Touch controls displayed; piece selection and drive presses operated.",
+    "Restore defaults and Save returned preference values to defaults.",
+    "General and keyboard settings screenshots checked; fixed footer is visible.",
+    "No browser console errors or warnings."
+  ],
+  "limits": [
+    "No physical controller was connected. Controller axes/buttons/deadzones/disconnect behavior verified with synthetic pad objects in unit tests.",
+    "Fullscreen fallback is implemented; fullscreen entry not exercised during QA.",
+    "Match cue synthesis is implemented; audibility was not checked."
+  ],
+  "screenshots": [
+    "settings-general.png",
+    "settings-input.png",
+    "advanced-handling.png"
+  ]
+}

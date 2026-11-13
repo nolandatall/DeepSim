@@ -13,3 +13,12 @@
 .toast[data-tone="success"]{color:#39ff14;opacity:1;text-shadow:0 0 9px #43ff3270,0 2px 5px #071b00,0 0 2px #000;font-weight:750}
 .lift-progress.intaking>div:first-child{color:#54ff4b}.lift-progress.intaking .lift-track i{background:#39ff14}
 .replay-timeline{position:relative;flex:1;min-width:60px;display:flex;align-items:center;height:42px;margin:5px 0}.replay-timeline input{width:100%;margin:0;min-width:0}.replay-markers{position:absolute;inset:0 8px;pointer-events:none}.replay-marker{position:absolute;top:15px;width:2px;height:12px;padding:0;background:#f7e7af;pointer-events:auto;transform:translateX(-50%);border:0;border-radius:0}.replay-marker:before{content:'';position:absolute;inset:-7px -5px}.replay-marker span{position:absolute;bottom:17px;font-size:9px;color:#f7e7af;white-space:nowrap;transform:translateX(-50%);font-weight:600}.replay-marker.sandstorm span{transform:none;left:0}.replay-marker.teleop span{bottom:auto;top:17px}.replay-player{padding-top:10px;padding-bottom:10px}.replay-player .replay-marker{font-size:9px}
+#field-preview,#hab-map{cursor:default;touch-action:none;user-select:none}#start-picker [data-start-robot]{cursor:grab;pointer-events:all}#start-picker .dragging,#start-picker .dragging [data-start-robot]{cursor:grabbing}
+
+.climb-mode{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:12px;padding:9px 11px;border:1px solid #748aad55;border-radius:5px;background:#203453;color:#f3dcaa;font-family:inherit;font-size:13px;font-weight:600}.climb-mode:disabled{opacity:.65}.climb-panel:not([open])>.climb-mode{display:flex}.climb-mode kbd{margin-left:12px}
+
+.climb-heading{display:flex;align-items:center;justify-content:space-between;color:#e9cc8e;font-size:13px;font-weight:600}
+
+#phase-label{font-size:16px;font-weight:700;letter-spacing:1.4px;line-height:1.4}@media(max-width:700px){#phase-label{font-size:12px;letter-spacing:.8px}}
+
+.replay-player .replay-marker{background:#ffe28a;width:1px;height:12px;top:15px;z-index:3;box-shadow:none;opacity:1}.replay-player .replay-marker.endgame{background:#ffbf45}.replay-marker span{font-size:11px;font-weight:700;color:#ffe8af}.replay-marker.endgame span{color:#ffcd67}.replay-player{padding-top:17px;padding-bottom:17px}

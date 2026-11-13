@@ -1,0 +1,25 @@
+{
+  "version": "0.8.3",
+  "automated": {
+    "passed": 79,
+    "failed": 0
+  },
+  "behavior": [
+    "C cycles L2/L3 when supported and idle; limited robots remain L2.",
+    "HAB mode is always visible and uses a button/readout instead of a dropdown.",
+    "Full underside is clipped against terrain patches to catch riser intersections between point samples.",
+    "Match L3 edges reject translation/rotation that would leave the platform.",
+    "Sandbox high-deck driving is capped at 0.9 m/s; descent uses 3 m/s\u00b2 and caps downward speed at 0.65 m/s. These are simulator tuning values."
+  ],
+  "browser": [
+    "C visibly switched Level 3 to Level 2, then back to Level 3.",
+    "H started an assisted climb; mode control disabled during the climb.",
+    "Sandbox climb completed on L3; chassis remained above the deck.",
+    "Drove off L3 in sandbox using S and visually checked the transition onto L1.",
+    "No browser warnings or errors observed."
+  ],
+  "publication": "Local only: installed Sites source helper does not support issued codex_auth access.",
+  "screenshots": [
+    "climb-mode.png"
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "version": "0.8.1",
+  "automated": {
+    "passed": 72,
+    "failed": 0
+  },
+  "reference": {
+    "url": "https://www.youtube.com/watch?v=Mew6G_og-PI",
+    "title": "2019 FIRST Robotics Competition Destination: Deep Space Game Animation",
+    "reviewMethod": "Browser playback, paused visual review, authored captions",
+    "sections": [
+      {
+        "seconds": [
+          39.9,
+          43.57
+        ],
+        "observations": [
+          "Two columns of three cargo on ordinary carpet",
+          "HAB and alliance wall bound two sides; low L-shaped rails bound the other two"
+        ]
+      },
+      {
+        "seconds": [
+          80.66,
+          84.62
+        ],
+        "observations": [
+          "Cargo exits through an uncovered hatch",
+          "Cargo rolls onto the carpet rather than spawning high above it"
+        ]
+      }
+    ],
+    "manual": "2019 Game Manual sections 4.4 and 4.6, figures 4-16/4-17/4-23"
+  },
+  "browser": "Reviewed the supplied official animation at 0:39-0:44 for depot structure and staging and 1:20-1:25 for unsecured cargo release. Verified corrected carpet/L-rail depot, the separate end/side cargo-ship layout, slow spill at intermediate/settled frames, and green/red hatch plus green cargo scoring guides in the Sandstorm robot camera. No console warnings/errors observed. Screenshots in research/v081.",
+  "simulationChoices": [
+    "Staged inflatable cargo width is mildly compressed; active free cargo remains spherical",
+    "Unsecured cargo transition uses a 1.9-second constrained release before free carpet physics",
+    "Cargo-ship bay IDs are unchanged, while six side-bay positions move aft to make room for the independent end pair"
+  ],
+  "screenshots": [
+    "ship-bays.png",
+    "depot.png",
+    "green-guide.png",
+    "red-guide.png",
+    "cargo-guide.png",
+    "spill-mid.png"
+  ]
+}

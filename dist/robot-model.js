@@ -12,13 +12,16 @@ export function createRobotModel(p,alliance,kit){
   for(let z=-.28;z<=.29;z+=.14)box(.57,.013,.015,dark,0,.240,z,g);
   box(.24,.10,.25,mat(p.color),0,.29,-.23,g);
   const movingMast=new THREE.Group(),innerMast=new THREE.Group();g.add(movingMast);movingMast.add(innerMast);
-  const carriage=new THREE.Group(),tool=new THREE.Group();g.add(carriage);carriage.add(tool);
+  const carriage=new THREE.Group(),tool=new THREE.Group();carriage.add(tool);
   const bars=[],mast=p.model!=='fourbar'&&p.model!=='scoop';
   const railHeight=p.maxLevel>1?1.13:.72,railBase=.14;
+  (mast?innerMast:g).add(carriage);
   if(mast){
     for(const [parent,x,height,z] of [[g,.23,railHeight,-.10],[movingMast,.185,railHeight-.06,-.045],[innerMast,.14,railHeight-.12,.005]]){
       for(const side of [-1,1])box(.032,height,.038,metal,side*x,railBase+height/2,z,parent);
       box(x*2+.034,.032,.045,dark,0,railBase+height,z,parent);
+      box(x*2+.034,.04,.055,metal,0,railBase+.04,z,parent);
+      if(parent!==g)for(const side of [-1,1])box(.068,.17,.09,dark,side*x,railBase+.12,z,parent);
     }
     for(const x of [-.23,.23]){const brace=box(.018,.65,.018,dark,x,.49,-.13,g);brace.rotation.z=x<0?.48:-.48;}
   }else{
@@ -26,8 +29,15 @@ export function createRobotModel(p,alliance,kit){
   }
   const cable=cylinder(.008,.008,1,dark,0,.5,.01,g,8);cable.visible=mast;
   // Slider blocks stay on the inner rails while only the end effector extends.
-  box(.34,.16,.055,metal,0,0,.015,carriage);
-  for(const x of [-.14,.14]){box(.055,.13,.07,dark,x,0,.005,carriage);box(.035,.04,.34,metal,x,-.025,.165,carriage);}
+  box(.39,.15,.065,metal,0,0,.035,carriage);
+  for(const x of [-.14,.14]){
+    // Deep guide shoes wrap the inner rails; the forks overlap both the
+    // crossplate and intake plate instead of ending at their edges.
+    box(.085,.20,.10,dark,x,0,.005,carriage);
+    box(.052,.065,.32,metal,x,-.045,.16,carriage);
+    const brace=box(.035,.03,Math.hypot(.26,.065),metal,x,-.0475,.16,carriage);brace.rotation.x=-Math.atan2(.065,.26);
+    box(.075,.06,.11,metal,x,0,.28,carriage);
+  }
   box(.52,.05,.22,mat(p.color),0,0,.24,tool);
   for(const x of [-.27,.27])box(.035,.075,.29,metal,x,-.025,.30,tool);
   const rollers=[];
@@ -50,13 +60,14 @@ export function createRobotModel(p,alliance,kit){
   const selection=new THREE.Mesh(new THREE.RingGeometry(.61,.625,64),new THREE.MeshBasicMaterial({color:'#ffdb75',side:THREE.DoubleSide,transparent:true,opacity:.85}));selection.rotation.x=-Math.PI/2;selection.position.y=.008;g.add(selection);
   const arrow=new THREE.Mesh(new THREE.ConeGeometry(.07,.19,3),new THREE.MeshBasicMaterial({color:'#ffe09b'}));arrow.rotation.x=Math.PI/2;arrow.position.set(0,.02,.67);g.add(arrow);ink.outlineTree(g);
   batchStaticGeometry(g,[movingMast,carriage,cable,...legs.flatMap(l=>[l.leg,l.foot]),...(buddy?[buddy.beam,...buddy.platforms.flatMap(p=>[p.column,p.platform])]:[]),selection,arrow,...bars.map(b=>b.link)]);
-  batchStaticGeometry(movingMast,[innerMast]);batchStaticGeometry(innerMast);batchStaticGeometry(carriage,[tool]);batchStaticGeometry(tool,[heldPanel,heldCargo,...rollers]);
+  batchStaticGeometry(movingMast,[innerMast]);batchStaticGeometry(innerMast,[carriage]);batchStaticGeometry(carriage,[tool]);batchStaticGeometry(tool,[heldPanel,heldCargo,...rollers]);
   return {group:g,bars,mast,railHeight,railBase,carriage,tool,movingMast,innerMast,cable,heldPanel,heldCargo,legs,rollers,buddy,selection,arrow};
 }
 export function poseRobot(model,r,p,{partners=[],deployment=0,selected=true,intaking=false,dt=0}={}){
-  model.group.position.set(r.x,r.y,r.z);model.group.rotation.set(r.pitch||0,r.heading,r.roll||0,'YXZ');model.carriage.position.y=r.lift;
+  model.group.position.set(r.x,r.y,r.z);model.group.rotation.set(r.pitch||0,r.heading,r.roll||0,'YXZ');
   const extension=model.mast?Math.max(0,r.lift+.14-(model.railBase+model.railHeight-.12)):0;
   model.movingMast.position.y=extension/2;model.innerMast.position.y=extension/2;model.tool.position.z=0;
+  model.carriage.position.y=r.lift-extension;
   const top=model.railBase+model.railHeight-.12+extension;model.cable.scale.y=Math.max(.025,Math.abs(top-r.lift));model.cable.position.y=(top+r.lift)/2;
   for(const part of model.bars){const z0=-.25,z1=.22,y0=part.y,y1=r.lift+(part.y-.33);part.link.position.set(part.x,(y0+y1)/2,(z0+z1)/2);part.link.scale.z=Math.hypot(z1-z0,y1-y0);part.link.rotation.x=-Math.atan2(y1-y0,z1-z0);}
   model.heldPanel.visible=r.held==='hatch';model.heldCargo.visible=r.held==='cargo';model.selection.visible=selected;model.arrow.visible=selected;
