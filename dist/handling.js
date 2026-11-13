@@ -11,11 +11,11 @@ export function updateLift(robot,profile,target,dt){
 }
 export function updateDrive(robot,profile,input,speedScale,turnScale,acceleration,driveFrame,dt){
   const targetTurn=(input.turn||0)*profile.turn*turnScale;
-  robot.omega=approach(robot.omega||0,targetTurn,24*turnScale*dt);
+  robot.omega=approach(robot.omega||0,targetTurn,(Math.abs(targetTurn)<.01?24:16)*turnScale*dt);
   robot.heading=Math.atan2(Math.sin(robot.heading+robot.omega*dt),Math.cos(robot.heading+robot.omega*dt));
   let forward=clamp(input.forward||0,-1,1),left=profile.drive==='swerve'?clamp(input.strafe||0,-1,1):0;
   const length=Math.max(1,Math.hypot(forward,left));forward/=length;left/=length;
-  const speed=profile.speed*speedScale,braking=Math.abs(forward)+Math.abs(left)<.001?2.7:1;
+  const speed=profile.speed*speedScale,braking=Math.abs(forward)+Math.abs(left)<.001?1.45:1;
   if(profile.drive==='tank'){
     const current=Number.isFinite(robot.driveVelocity)?robot.driveVelocity:robot.vx*Math.sin(robot.heading)+robot.vz*Math.cos(robot.heading);
     robot.driveVelocity=approach(current,forward*speed,acceleration*braking*dt);

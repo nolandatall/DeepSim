@@ -1,4 +1,5 @@
 import {PROFILES,createState,tick,collect,place,drop,changeLevel,startClimb,deployBuddies,targetStatus,profileFor,snapshot,validateReplay,habLevel,frozen,portLabel} from './engine.js';
+import {createStartPicker} from './start-picker.js';
 import {DriverInput} from './input.js';
 import {createScene} from './scene.js';
 const $=id=>document.getElementById(id),input=new DriverInput();
@@ -6,20 +7,21 @@ let screen='menu',selectedProfile='elevator',selectedAlliance='red',selectedMode
 let state=createState(),preview=createState(),hasSession=false,scene,lastNoticeId=0;
 let frames=[],lastCaptured=-1,replay=null,replayIndex=0,replayClock=0,replayPlaying=false,replayReturn='menu';
 let hangarReturn='setup',hangarSelection=selectedProfile,toastTimeout;
-let robotPhotos={};
+let robotPhotos={},startPose=null,startPicker,lastPanelProfile='',lastPanelPhase='';
+const cameras=['follow','stable','fixed','overview','robot'];
 const formatTime=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').hidden=true,4200);}
 function setScreen(value){screen=value;document.body.dataset.screen=value;input.clear();updateUI();}
 function capture(force=false){if(!hasSession||replay)return;if(force||state.elapsed-lastCaptured>=.2){frames.push({time:state.elapsed,state:snapshot(state)});if(frames.length>4500)frames.shift();lastCaptured=state.elapsed;}}
 const visibleState=()=>replay?replay.frames[replayIndex].state:['menu','setup','robots'].includes(screen)?preview:state;
-function refreshPreview(id=selectedProfile){preview=createState(id,selectedAlliance,Number($('speed').value)/100,'sandbox',options());updateUI();}
+function refreshPreview(id=selectedProfile){preview=createState(id,selectedAlliance,Number($('speed').value)/100,'sandbox',options());startPose={x:preview.robot.x,z:preview.robot.z,heading:preview.robot.heading};$('starting-level').value=String(preview.startingLevel);updateUI();}
 function openSetup(){replay=null;refreshPreview();setScreen('setup');}
 function openMenu(){replay=null;setScreen('menu');}
-function options(){return {preload:$('preload').value,startingLevel:Number($('starting-level').value),sandstormView:$('sandstorm-view').value,turnScale:Number($('turn-speed').value)/100,driveFrame:$('drive-frame').value,acceleration:Number($('acceleration').value)/100*9.6};}
+function options(){return {startPose,preload:$('preload').value,startingLevel:Number($('starting-level').value),sandstormView:$('sandstorm-view').value,turnScale:Number($('turn-speed').value)/100,driveFrame:$('drive-frame').value,acceleration:Number($('acceleration').value)/100*12};}
 function startSession(){
   state=createState(selectedProfile,selectedAlliance,Number($('speed').value)/100,selectedMode,options());sessionMode=selectedMode;
   hasSession=true;replay=null;frames=[];lastCaptured=-1;lastNoticeId=0;cameraMode='follow';scene?.resetOverview();setScreen('game');capture(true);$('viewport').focus();
-  toast(selectedMode==='match'?'Sandstorm · 15 seconds · manual driving enabled':'Sandbox · unlimited station supply and repeat scoring');
+
 }
 const resume=document.createElement('button');resume.id='resume-button';resume.className='menu-button';resume.innerHTML='<span><b>Resume session</b><small>Your current run is paused</small></span><span>▷</span>';resume.hidden=true;document.querySelector('.menu-buttons').prepend(resume);resume.addEventListener('click',()=>{setScreen(state.mode==='finished'?'results':'game');$('viewport').focus();});
 // Robot selection is its own screen, separate from match configuration.
@@ -38,8 +40,10 @@ function updateHangar(){
   const p=PROFILES.find(p=>p.id===hangarSelection);
   document.querySelectorAll('[data-profile]').forEach(b=>{const active=b.dataset.profile===p.id;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.querySelector('.profile-check').style.visibility=active?'visible':'hidden';});
   $('hangar-name').textContent=p.name;$('hangar-description').textContent=p.description;$('hangar-photo').src=robotPhotos[p.id]||'';
-  $('hangar-capabilities').innerHTML=`<span>Drivetrain <b>${p.drive==='tank'?'Tank / differential':'Camera-relative swerve'}</b></span><span>Scoring reach <b>Level ${p.maxLevel}</b></span><span>Floor cargo <b>${p.floorCargo?'Yes':'No'}</b></span><span>Floor hatch <b>${p.floorHatch?'Yes':'No'}</b></span><span>HAB climb <b>Level ${p.climbLevel}</b></span>`;
+  $('hangar-capabilities').innerHTML=`<span>Drivetrain <b>${p.drive==='tank'?'Tank / differential':'Camera-relative swerve'}</b></span><span>Scoring reach <b>Level ${p.maxLevel}</b></span><span>Floor cargo <b>${p.floorCargo?'Yes':'No'}</b></span><span>Floor hatch <b>${p.floorHatch?'Yes':'No'}</b></span><span>HAB climb <b>Level ${p.climbLevel}</b></span><span>L2 drive-off <b>${p.hab2Drop?'Yes':'No'}</b></span>`;
 }
+startPicker=createStartPicker($('start-picker'),pose=>{startPose={x:pose.x,z:pose.z,heading:pose.heading};$('starting-level').value=String(pose.level);refreshPreview();});
+$('starting-level').addEventListener('change',()=>{startPose=null;refreshPreview();});
 $('change-robot').addEventListener('click',openHangar);
 $('hangar-back').addEventListener('click',()=>{refreshPreview();setScreen(hangarReturn);});
 $('use-robot').addEventListener('click',()=>{selectedProfile=hangarSelection;if(profileFor(preview).hatchOnly&&$('preload').value==='cargo')$('preload').value='hatch';refreshPreview();setScreen(hangarReturn);});
@@ -51,8 +55,8 @@ document.querySelectorAll('[data-alliance]').forEach(b=>b.addEventListener('clic
 $('speed').addEventListener('input',()=>{$('speed-value').value=$('speed').value+'%';});
 function updateHandling(turnValue,accelerationValue){
   $('turn-speed').value=$('live-turn-speed').value=String(turnValue);$('acceleration').value=$('live-acceleration').value=String(accelerationValue);
-  state.turnScale=preview.turnScale=Number(turnValue)/100;state.acceleration=preview.acceleration=Number(accelerationValue)/100*9.6;
-  $('turn-speed-value').value=$('live-turn-value').value=turnValue+'%';$('acceleration-value').value=$('live-acceleration-value').value=(Number(accelerationValue)/100*9.6).toFixed(1)+' m/s²';
+  state.turnScale=preview.turnScale=Number(turnValue)/100;state.acceleration=preview.acceleration=Number(accelerationValue)/100*12;
+  $('turn-speed-value').value=$('live-turn-value').value=turnValue+'%';$('acceleration-value').value=$('live-acceleration-value').value=(Number(accelerationValue)/100*12).toFixed(1)+' m/s²';
 }
 for(const id of ['turn-speed','live-turn-speed'])$(id).addEventListener('input',()=>updateHandling($(id).value,$('acceleration').value));
 for(const id of ['acceleration','live-acceleration'])$(id).addEventListener('input',()=>updateHandling($('turn-speed').value,$(id).value));
@@ -61,15 +65,16 @@ function openControls(){input.clear();updateHandling($('turn-speed').value,$('ac
 $('controls-button').addEventListener('click',openControls);$('close-controls').addEventListener('click',()=>$('controls-dialog').close());
 $('multiplayer-button').addEventListener('click',()=>$('multiplayer-dialog').showModal());$('close-multiplayer').addEventListener('click',()=>$('multiplayer-dialog').close());
 $('multiplayer-solo').addEventListener('click',()=>{$('multiplayer-dialog').close();openSetup();});
-function act(action){if(screen!=='game'||replay)return;const message=action();if(typeof message==='string')toast(message);capture(true);updateUI();}
+function feedback(message){if(!message)return;if(/Hatch attached/.test(message))toast('Hatch scored');else if(/Cargo retained/.test(message))toast('Cargo scored');else if(/HAB level.*reached/.test(message))toast('Climb successful');else if(/Placement missed|Cargo fell out/i.test(message))toast('Piece missed');else if(/climb.*unavailable|climb.*timed out/i.test(message))toast(message);}
+function act(action){if(screen!=='game'||replay)return;const message=action();if(typeof message==='string')feedback(message);capture(true);updateUI();}
 $('collect-button').addEventListener('click',()=>act(()=>collect(state)));$('place-button').addEventListener('click',()=>act(()=>place(state)));$('drop-button').addEventListener('click',()=>act(()=>drop(state)));$('climb-button').addEventListener('click',()=>act(()=>startClimb(state)));
 $('buddy-button').addEventListener('click',()=>act(()=>deployBuddies(state)));
-$('climb-level').addEventListener('change',()=>{state.climbTarget=Number($('climb-level').value);});
+$('climb-level').addEventListener('change',()=>{state.climbTarget=Number($('climb-level').value);$('viewport').focus();});
 document.querySelectorAll('[data-level]').forEach(b=>b.addEventListener('click',()=>act(()=>changeLevel(state,Number(b.dataset.level)))));
 function selectPiece(kind){if(profileFor(state).hatchOnly&&kind==='cargo')return 'This robot only handles hatch panels.';state.selectedPiece=kind;}
 document.querySelectorAll('[data-piece]').forEach(b=>b.addEventListener('click',()=>act(()=>selectPiece(b.dataset.piece))));
 function setCamera(value){cameraMode=value;updateUI();}
-document.querySelectorAll('[data-camera]').forEach(b=>b.addEventListener('click',()=>setCamera(b.dataset.camera)));
+$('camera-select').addEventListener('change',()=>{setCamera($('camera-select').value);$('viewport').focus();});
 function restart(){selectedProfile=state.profileId;selectedAlliance=state.alliance;selectedMode=sessionMode;startSession();}
 $('reset-session').addEventListener('click',restart);$('result-again').addEventListener('click',restart);$('result-menu').addEventListener('click',openMenu);
 window.addEventListener('keydown',e=>{
@@ -77,9 +82,9 @@ window.addEventListener('keydown',e=>{
   if(e.code==='Escape'){if(replay)exitReplay();else if(screen==='game')openMenu();else if(screen==='robots'){refreshPreview();setScreen(hangarReturn);}else if(screen==='setup')openMenu();return;}
   if(screen!=='game'||e.target.matches('select,input'))return;
   const movement=['KeyW','KeyA','KeyS','KeyD','KeyJ','KeyL'],actions=['KeyE','KeyK','KeyQ','KeyH','KeyB','Space','Tab','Digit1','Digit2','Digit3'];
-  if(!movement.includes(e.code)&&!actions.includes(e.code))return;e.preventDefault();const first=input.down(e.code);if(replay){if(first&&e.code==='Tab')setCamera(['follow','overview','robot'][(['follow','overview','robot'].indexOf(cameraMode)+1)%3]);return;}
+  if(!movement.includes(e.code)&&!actions.includes(e.code))return;e.preventDefault();const first=input.down(e.code);if(replay){if(first&&e.code==='Tab')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}
   if(!first||e.repeat||!actions.includes(e.code))return;
-  if(e.code==='Tab'){if(state.phase!=='sandstorm')setCamera(['follow','overview','robot'][(['follow','overview','robot'].indexOf(cameraMode)+1)%3]);return;}
+  if(e.code==='Tab'){if(state.phase!=='sandstorm')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}
   if(frozen(state))return;
   if(e.code==='KeyE')act(()=>collect(state));if(e.code==='Space')act(()=>place(state));if(e.code==='KeyQ')act(()=>drop(state));if(e.code==='KeyH')act(()=>startClimb(state));
   if(e.code==='KeyB')act(()=>deployBuddies(state));
@@ -111,28 +116,29 @@ function updateUI(){
   $('chosen-capabilities').textContent=`Scoring: L${chosen.maxLevel} · HAB: L${chosen.climbLevel} · Floor hatch: ${chosen.floorHatch?'yes':'no'}`;
   const sandbox=selectedMode==='sandbox';$('setup-mode-title').textContent=sandbox?'Room to experiment.':'Make every second count.';$('setup-mode-description').textContent=sandbox?'Drive freely, push cargo, retrieve floor pieces, and repeat scores without a time limit.':'Play the complete match clock: Sandstorm, teleoperated play, and a final 30-second endgame.';
   $('phase-summary').hidden=sandbox;$('setup-note').textContent=chosen.buddyCapacity?'Two practice allies exit during Sandstorm. Return to the center HAB lane, face your wall, and press B to board them; H lifts the group.':sandbox?'Unlimited loading-station supply. Reusable scoring bays. Loose hatches and cargo on the field. Climb and experiment at your own pace.':'One controlled robot, no AI opponents. Includes piece scoring, Sandstorm HAB exit points, and end-of-match HAB scoring.';
-  $('start-session').firstChild.textContent=sandbox?'Enter sandbox ':'Enter match ';for(const id of ['preload','starting-level','sandstorm-view'])$(id).disabled=sandbox;$('preload').querySelector('option[value=cargo]').disabled=chosen.hatchOnly;
+  $('start-session').firstChild.textContent=sandbox?'Enter sandbox ':'Enter match ';for(const id of ['preload','sandstorm-view'])$(id).disabled=sandbox;$('preload').querySelector('option[value=cargo]').disabled=chosen.hatchOnly;$('starting-level').querySelector('option[value="2"]').disabled=!chosen.hab2Drop;startPicker?.render(chosen,selectedAlliance,{x:preview.robot.x,z:preview.robot.z,heading:preview.robot.heading,level:preview.startingLevel});
   $('red-score').textContent=s.score.red;$('blue-score').textContent=s.score.blue;
   const phaseNames={'sandstorm':'SANDSTORM','field-reset':'FIELD RESET','teleop':'TELEOPERATED','endgame':'ENDGAME','sandbox':'SANDBOX','finished':'FINAL'};
   $('phase-label').textContent=replay?'REPLAY':phaseNames[s.phase]||'SANDBOX';
   $('timer').textContent=replay?formatTime(replay.frames[replayIndex].time):s.mode==='sandbox'?'∞':formatTime(Math.max(0,Math.ceil(150-s.matchTime)));
   $('clock-progress').style.width=(s.mode==='sandbox'?100:Math.max(0,100*(1-s.matchTime/150)))+'%';
   $('session-mode').textContent=replay?'REPLAY':sessionMode==='sandbox'?'SINGLEPLAYER / SANDBOX':'SINGLEPLAYER / MATCH';$('active-robot').textContent=p.name;$('drive-description').textContent=p.drive==='swerve'?`${s.driveFrame==='robot'?'Robot':s.driveFrame==='field'?'Field':'Camera'}-relative swerve`:'Tank / differential drive';$('move-hint').textContent=p.drive==='swerve'?`${(s.driveFrame||'camera').toUpperCase()} DRIVE`:'W/S DRIVE';
-  document.querySelectorAll('[data-camera]').forEach(b=>{const active=b.dataset.camera===(storm?'robot':cameraMode);b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=storm&&b.dataset.camera!=='robot';});
+  $('camera-select').value=storm?'robot':cameraMode;$('camera-select').disabled=storm;
   $('phase-overlay').hidden=s.phase!=='field-reset'||!!replay;$('overlay-count').textContent=Math.max(1,Math.ceil(18-s.elapsed));$('blind-veil').hidden=!(storm&&s.sandstormView==='blind');
   $('held-icon').textContent=r.held==='hatch'?'◉':r.held==='cargo'?'●':'○';$('held-icon').style.color=r.held==='cargo'?'#ff913d':r.held==='hatch'?'#fff8d1':'#91a8ce';
   $('held-label').textContent=r.held==='hatch'?'Hatch panel held':r.held==='cargo'?'Cargo held':s.action||s.assist?.type==='station'?'Intaking…':'Empty intake';$('piece-label').textContent=(s.selectedPiece==='hatch'?'Hatch panel':'Cargo')+' selected · K to switch';
   document.querySelectorAll('[data-piece]').forEach(b=>{const active=b.dataset.piece===s.selectedPiece;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||frozen(s)||p.hatchOnly&&b.dataset.piece==='cargo';});
   document.querySelectorAll('[data-level]').forEach(b=>{const active=Number(b.dataset.level)===r.level;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||frozen(s)||Number(b.dataset.level)>p.maxLevel;});
-  $('level-readout').textContent=['','LOW','MID','HIGH'][r.level];$('target-hint').textContent=status.message;$('target-distance').textContent=status.distance===undefined?'':status.distance.toFixed(1)+' M';
+  $('level-readout').textContent=['','LOW','MID','HIGH'][r.level];$('target-hint').textContent=r.climb?'Climbing…':['climb','buddy'].includes(s.assist?.type)?'Aligning to HAB…':s.assist?'Aligning…':!r.held?'E · intake a game piece':status.ready?'Space · align & score':r.level>1?'Rocket targets only · move closer':'Move closer to a scoring bay';$('target-hint').title=status.message;$('target-distance').textContent=status.distance===undefined?'':status.distance.toFixed(1)+' M';
   $('target-name').textContent=status.highlight&&status.port?portLabel(status.port,r.held||s.selectedPiece):s.assist?.type==='station'?'Loading station · fixed intake height':r.level>1?`ROCKET L${r.level} ONLY`:'';
   const liftTarget=Number.isFinite(r.liftTarget)?r.liftTarget:r.lift,liftMoving=Math.abs(liftTarget-r.lift)>.025;
   $('lift-status').textContent=liftMoving?(liftTarget>r.lift?'Elevator raising…':'Elevator lowering…'):'Elevator at height';$('lift-height').value=r.lift.toFixed(2)+' m';
   $('lift-fill').style.width=Math.max(0,Math.min(100,(r.lift-.10)/(Math.max(1.12,.48+(p.maxLevel-1)*.71)-.10)*100))+'%';$('lift-status').closest('.lift-progress').classList.toggle('moving',liftMoving);
   $('collect-button').disabled=!!replay||!!r.held||!!s.action||!!s.assist||!!r.climb||frozen(s);$('place-button').disabled=!!replay||!r.held||!!s.action||!!r.climb||frozen(s);$('drop-button').disabled=!!replay||!r.held||frozen(s);
-  $('place-button').firstChild.textContent=s.assist?'Cancel assist ':'Align & score ';$('hatch-count').textContent=s.scored.hatch;$('cargo-count').textContent=s.scored.cargo;
+  $('place-button').firstChild.textContent=s.assist&&s.assist.type!=='climb'?'Cancel ':'Score ';$('hatch-count').textContent=s.scored.hatch;$('cargo-count').textContent=s.scored.cargo;
   $('climb-level').querySelector('option[value="3"]').disabled=p.climbLevel<3;$('climb-level').value=String(s.climbTarget);$('climb-level').disabled=!!r.climb||frozen(s);$('climb-button').disabled=!!replay||frozen(s)||s.phase==='sandstorm'||!!r.climb;
-  $('climb-hint').textContent=r.climb?`${r.climb.stage.toUpperCase()} · L${r.climb.target}`:habLevel(s)>0?`Currently supported on HAB level ${habLevel(s)}`:'Center lane: L3 · outer lanes: L2';$('sandbox-note').hidden=sessionMode!=='sandbox';
+  $('climb-hint').textContent=r.climb?'Climb in progress':habLevel(s)>0?`Currently supported on HAB level ${habLevel(s)}`:'H: align from the highlighted area';$('sandbox-note').hidden=true;
+  if(lastPanelProfile!==p.id||lastPanelPhase!==s.phase&&s.phase==='endgame')$('climb-panel').open=!!p.buddyCapacity||s.phase==='endgame';lastPanelProfile=p.id;lastPanelPhase=s.phase;
   $('buddy-panel').hidden=!p.buddyCapacity;$('buddy-button').disabled=!!replay||frozen(s)||s.phase==='sandstorm'||!!r.climb||s.buddyRaised;$('buddy-button').firstChild.textContent=s.buddyArmed?'Unload partners ':'Load partners ';$('buddy-status').textContent=s.buddyRaised?'Both partners supported above L3':s.buddyArmed?`${s.partners.filter(p=>p.loaded).length}/2 partners aboard · wait, then H`:'B: center at front of HAB, face your wall';
   $('result-buddy').textContent=state.breakdown.buddy||0;
   $('result-score').textContent=state.score[state.alliance];$('result-pieces').textContent=state.breakdown.pieces;$('result-sandstorm').textContent=state.breakdown.sandstorm;$('result-hab').textContent=state.breakdown.hab;
@@ -140,13 +146,16 @@ function updateUI(){
   if(replay){$('replay-slider').value=String(replayIndex);$('replay-time').value=formatTime(replay.frames[replayIndex].time);$('replay-play').textContent=replayPlaying?'Ⅱ':'▶';$('replay-play').setAttribute('aria-label',replayPlaying?'Pause replay':'Play replay');}
 }
 try{scene=createScene($('viewport'),state);robotPhotos=scene.thumbnails(PROFILES);document.querySelectorAll('[data-photo]').forEach(img=>img.src=robotPhotos[img.dataset.photo]);}catch(error){console.error(error);$('renderer-error').hidden=false;}
-updateHangar();updateUI();let previous=performance.now(),accumulator=0,uiElapsed=0;
+updateHangar();updateUI();let previous=performance.now(),accumulator=0,uiElapsed=0,lastVisualKey='',settleUntil=0;
 function frame(now){
   const delta=Math.min((now-previous)/1000,.1);previous=now;
   if(replay){if(replayPlaying){replayClock+=delta;while(replayIndex<replay.frames.length-1&&replay.frames[replayIndex+1].time<=replayClock)replayIndex++;if(replayIndex===replay.frames.length-1)replayPlaying=false;}accumulator=0;}
   else if(screen==='game'&&!document.hidden&&!$('controls-dialog').open&&!$('multiplayer-dialog').open){
     accumulator+=delta;while(accumulator>=1/60){const oldPhase=state.phase;tick(state,{...input.sample(),referenceHeading:scene?.driveHeading()},1/60);if(oldPhase==='sandstorm'&&state.phase!=='sandstorm')cameraMode='follow';accumulator-=1/60;capture();if(state.mode==='finished'){capture(true);setScreen('results');break;}}
-    if(state.noticeId!==lastNoticeId){lastNoticeId=state.noticeId;if(state.notice)toast(state.notice);}
+    if(state.noticeId!==lastNoticeId){lastNoticeId=state.noticeId;if(state.notice)feedback(state.notice);}
   }else accumulator=0;
-  scene?.render(visibleState(),{cameraMode,screen,dt:delta,replayView:!!replay});uiElapsed+=delta;if(uiElapsed>.1){updateUI();uiElapsed=0;}requestAnimationFrame(frame);
+  const visual=visibleState(),r=visual.robot,round=v=>Math.round((v||0)*10000);
+  const visualKey=JSON.stringify([screen,cameraMode,scene?.revision(),innerWidth,innerHeight,visual.profileId,visual.alliance,visual.phase,visual.selectedPiece,visual.climbTarget,visual.buddyDeployment,r.held,r.level,...['x','y','z','heading','pitch','roll','lift'].map(k=>round(r[k])),r.climb?.stage,r.climb?.stageTime,visual.assist?.type,visual.assist?.stage,visual.assist?.stageTime,visual.action?.time,visual.ports.map(p=>[p.hatch,p.cargo,p.cooldown>0]),visual.pieces.map(p=>[p.active,...['x','y','z','rx','ry','rz','spin'].map(k=>round(p[k]))]),visual.flights,visual.partners]);
+  if(visualKey!==lastVisualKey){lastVisualKey=visualKey;settleUntil=now+550;}
+  if(now<settleUntil)scene?.render(visual,{cameraMode,screen,dt:delta,replayView:!!replay});uiElapsed+=delta;if(uiElapsed>.1){updateUI();uiElapsed=0;}requestAnimationFrame(frame);
 }requestAnimationFrame(frame);

@@ -1,7 +1,7 @@
 {
   "name": "DeepSpaceSim",
-  "version": "0.4.0",
-  "stage": "Camera-relative handling, model previews, and cooperative HAB climbs",
+  "version": "0.5.0",
+  "stage": "Handling, field setup, cargo contact, camera and HUD refinements",
   "implemented": [
     "Main menu with Singleplayer, Multiplayer availability panel, and Replays",
     "Separate six-archetype robot hangar",
@@ -27,8 +27,8 @@
     "Finite-speed elevator with acceleration/deceleration, including empty level changes",
     "Moving elevator inner stage, carriage, and lift cable",
     "Live elevator status, height readout, and progress bar",
-    "Default turn rate increased to 135% with independent 75-200% turn adjustment",
-    "Drive acceleration/braking with adjustable 4.8-14.4 m/s\u00b2 acceleration",
+    "100% default turning, finite angular acceleration/braking, independent 75-200% turn adjustment",
+    "Drive acceleration/braking with adjustable 6.0-18.0 m/s\u00b2 acceleration",
     "Handling sliders in setup and the in-session Controls panel",
     "Toon shading with thin black geometry edges and curved silhouettes",
     "Stronger alliance red and blue shared by field structures and robot bumpers",
@@ -38,12 +38,26 @@
     "Only the piece currently being fed temporarily leaves the station display",
     "Tank auto-alignment locks forward/reverse and blends travel with small heading corrections",
     "Swerve auto-alignment translates independently from chassis facing",
-    "Snappier 9.6 m/s\u00b2 default acceleration and stronger braking",
+    "Snappier 12.0 m/s\u00b2 default acceleration and stronger braking",
     "Direct swerve alignment with concurrent rotation during approach",
     "Robot model thumbnails shared with the gameplay model",
     "Continuous rounded alliance bumpers, hidden wheels",
     "Footprint-aware HAB support and sequential lift/traverse/land/retract with terrain-clearing feet",
-    "Buddy Lifter with folding platforms, two automated practice allies, supported HAB scoring, and replay snapshots"
+    "Buddy Lifter with folding platforms, two automated practice allies, supported HAB scoring, and replay snapshots",
+    "Legal L1/L2 starting-position map with presets, facing, full-field preview and HAB inset; shared validator rejects L3 and unsupported positions",
+    "Only Elevator Generalist and Compact Swerve presets support L2 starting drive-off; gravity and support-plane pitch/roll animate departures and ramps",
+    "Fixed field camera remains still; Stable follow translates with the robot without orbiting on chassis turns",
+    "Quick damped camera position, look target and FOV transitions; Sandstorm restricted-view start remains immediate to prevent overhead leakage",
+    "Lower rounded bumper profile within the 2019 bumper-zone height; distinct elevator, four-bar and floor-scoop layouts",
+    "2019 ship silhouette with hatch apertures, upper cargo mouths, sloped bay frames, central spine, netting and recessed base",
+    "Ship cargo crosses upper mouth before settling inside bay; cargo uses bracket aiming marks instead of hatch circles",
+    "Substepped 3D cargo sphere contacts, rolling spin, friction, restitution, robot surface motion, HAB faces, ramps, and ball piles",
+    "HAB body and deck caps have separate surfaces to eliminate coplanar flicker",
+    "Wider HAB approach area with H alignment assist, highlighted box and climb key label; B assists alignment before partner boarding",
+    "Compact manipulator HUD with collapsible HAB panel, condensed camera selector and slightly larger/heavier typography",
+    "Large borderless 68% opacity scoring success/miss and climb result feedback; routine stage notices suppressed",
+    "Full oriented bumper-footprint collisions against guardrails, cargo ships and rockets",
+    "Idle 3D scenes stop redrawing once camera motion settles; physics and HUD continue updating, and movement, orbit input and state changes invalidate the view"
   ],
   "limitations": [
     "One controlled robot; Buddy Lifter has two scripted practice partners; no AI opponents",
@@ -52,11 +66,13 @@
     "No penalties, ranking points, or full referee adjudication",
     "Contact, support, and mechanism physics remain simplified and uncalibrated",
     "HAB support and climb behavior use an explicit simplified state machine",
-    "No measured frame-rate guarantee"
+    "No measured frame-rate guarantee",
+    "Handling is qualitatively tuned from sampled footage; source key events and physical robot measurements were not available",
+    "Start picker offers a conservative legal subset using the simulated support contacts and body footprint; L2 availability is a robot preset capability, not a universal game-rule restriction"
   ],
   "validation": {
-    "automated": "29 tests pass: input and camera bases, diagonal rotation, scoring across 48 headings and 16 alliance/drive/piece/structure combinations, L2/L3 body and foot clearance on both alliances, buddy boarding/lift/support scoring and replay validation.",
-    "browser": "Verified six rendered robot thumbnails, camera-relative default and simultaneous driving/rotation, Buddy Lifter boarding and completed three-robot HAB climb. No browser errors/warnings observed.",
+    "automated": "38 tests pass: existing scoring, controls and replay regressions plus legal start validation, L2 capability restrictions and six-point exits, gravity and ramp pitch, wider climb-assist starts/cancellation, 3D cargo energy/stacking, tall HAB collision and upper cargo-mouth crossing. Includes full oriented bumper-corner collision checks and buddy alignment from the default legal start.",
+    "browser": "Verified direct map placement and disabled L2 selection on Hatch Runner, L2 selection and six-point Sandstorm exit, six distinct rendered robot layouts, fixed/stable camera selection, compact HUD, successful assisted HAB3 from an offset approach, and borderless result feedback at 22px with 0.68 opacity and transparent background. No browser errors/warnings observed. Saved screenshots in research/handling-reference/.",
     "performance": "Not benchmarked."
   }
 }

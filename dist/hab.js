@@ -51,3 +51,22 @@ export function advanceClimb(robot,climb,dt){
   if(climb.stage==='land')for(const foot of climb.feet){const fx=robot.x+foot.x*Math.cos(robot.heading)+foot.z*Math.sin(robot.heading),fz=robot.z-foot.x*Math.sin(robot.heading)+foot.z*Math.cos(robot.heading);foot.y=Math.max(terrainHeight(fx,fz)+.018,Math.min(foot.y,robot.y+.17));}
   return false;
 }
+
+// The drive contacts are inside the bumpers; body pitch follows the support plane.
+export function canTraverse(from,to){
+  const before=footprint(from.x,from.z,from.heading),after=footprint(to.x,to.z,to.heading);
+  return after.every((q,i)=>terrainHeight(q.x,q.z)-terrainHeight(before[i].x,before[i].z)<=.10);
+}
+export function groundPose(robot,dt){
+  const samples=footprint(robot.x,robot.z,robot.heading,.29,.34);
+  const front=samples.filter((_,i)=>i%3===2),back=samples.filter((_,i)=>i%3===0);
+  const left=samples.slice(0,3),right=samples.slice(6,9);
+  const average=points=>points.reduce((sum,q)=>sum+terrainHeight(q.x,q.z),0)/points.length;
+  const targetY=(average(front)+average(back))/2;
+  const pitch=Math.max(-.32,Math.min(.32,-Math.atan2(average(front)-average(back),.68)));
+  const roll=Math.max(-.25,Math.min(.25,Math.atan2(average(right)-average(left),.58)));
+  robot.pitch=(robot.pitch||0)+(pitch-(robot.pitch||0))*(1-Math.exp(-dt*22));
+  robot.roll=(robot.roll||0)+(roll-(robot.roll||0))*(1-Math.exp(-dt*22));
+  if(targetY>=robot.y){robot.y=targetY;robot.vy=0;}
+  else {robot.vy=(robot.vy||0)-9.81*dt;robot.y=Math.max(targetY,robot.y+robot.vy*dt);if(robot.y===targetY)robot.vy=0;}
+}

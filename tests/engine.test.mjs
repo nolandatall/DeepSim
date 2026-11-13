@@ -34,7 +34,7 @@ test('sandbox has no timer and permits repeat scoring at the same bay',()=>{
 });
 test('cargo travels before being retained and scoring is not immediate',()=>{
   const s=createState(),p=s.ports.find(p=>p.id==='red-ship-front--0.37');p.hatch=true;
-  Object.assign(s.robot,{x:p.x-.91,z:p.z,y:0,heading:Math.PI/2,held:'cargo',lift:1.12});
+  Object.assign(s.robot,{x:p.x-.91,z:p.z,y:0,heading:Math.PI/2,held:'cargo',lift:1.04});
   place(s);advance(s,{},.32);assert.equal(s.score.red,0);assert.ok(s.flights.length>0);advance(s,{},1);assert.equal(s.score.red,3);assert.equal(p.cargo,true);
 });
 test('uncovered ship cargo spills after Sandstorm and the score reconciles',()=>{
@@ -69,8 +69,8 @@ test('empty elevators move gradually to selected levels and back down',()=>{
 });
 test('tank and swerve accelerate and brake rather than snapping to speed',()=>{
   for(const id of ['elevator','swerve']){
-    const s=createState(id);Object.assign(s.robot,{x:-4.5,z:1.3,y:0});tick(s,{forward:1});const start=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(start>0&&start<.17);
-    advance(s,{forward:1},.25);const mid=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(mid>start&&mid<2.7);
+    const s=createState(id);Object.assign(s.robot,{x:-4.5,z:1.3,y:0});tick(s,{forward:1});const start=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(start>0&&start<=.201);
+    advance(s,{forward:1},.25);const mid=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(mid>start&&mid<3.3);
     advance(s,{forward:1},.5);const fast=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(fast>mid&&fast<=3.71);
     tick(s,{});const braking=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(braking>0&&braking<fast);advance(s,{},1);assert.ok(Math.hypot(s.robot.vx,s.robot.vz)<.001);
   }
@@ -191,4 +191,68 @@ test('practice allies exit during Sandstorm and stop during field reset',()=>{
 test('swerve alignment translates directly while rotating toward the port',()=>{
   const s=createState('swerve');Object.assign(s.robot,{x:-3.9,z:-.37,y:0,heading:0,held:'hatch'});place(s);
   const x=s.robot.x,h=s.robot.heading;advance(s,{},.1);assert.ok(s.robot.x>x);assert.ok(s.robot.heading>h);advance(s,{},3);assert.equal(s.score.red,2);
+});
+
+test('starting poses stay on supported HAB L1/L2 and only two presets permit L2',async()=>{
+  const {PROFILES}=await import('../dist/engine.js'),{legalStart,defaultStart}=await import('../dist/starts.js');
+  assert.equal(PROFILES.filter(p=>p.hab2Drop).length,2);
+  for(const p of PROFILES)for(const alliance of ['red','blue']){
+    for(const level of [1,2]){const pose=defaultStart(p,alliance,level);assert.ok(legalStart(p,alliance,pose,pose.level));}
+    const invalid={x:alliance==='red'?-7.5:7.5,z:0,heading:Math.PI/2};assert.equal(legalStart(p,alliance,invalid,3),false);assert.equal(legalStart(p,alliance,invalid,2),false);
+    const s=createState(p.id,alliance,1,'match',{startingLevel:2,startPose:{x:0,z:0,heading:0}});assert.equal(s.startingLevel,p.hab2Drop?2:1);assert.ok(Math.abs(s.robot.x)>6);
+  }
+});
+
+test('L2 drive-off has gravity, pitch and six-point Sandstorm exit on both alliances',()=>{
+  for(const alliance of ['red','blue']){
+    const s=createState('elevator',alliance,1,'match',{startingLevel:2});let tilted=false,airborne=false;
+    for(let i=0;i<90;i++){tick(s,{forward:1});tilted||=Math.abs(s.robot.pitch)>.05;airborne||=s.robot.vy<-.01;}
+    assert.ok(tilted);assert.ok(airborne);assert.equal(s.robot.y,0);assert.equal(s.breakdown.sandstorm,6);
+  }
+});
+
+test('HAB ramp pitches a robot back and pitch settles after leaving the ramp',()=>{
+  const s=createState();Object.assign(s.robot,{x:-5.35,z:0,y:0,heading:-Math.PI/2});let pitched=false;
+  for(let i=0;i<50;i++){tick(s,{forward:1});pitched||=s.robot.pitch<-.04;}
+  assert.ok(pitched);advance(s,{forward:-1},1);advance(s,{},.5);assert.ok(Math.abs(s.robot.pitch)<.01);
+});
+
+test('climb assist accepts wider lateral and heading error, and driving cancels it',()=>{
+  for(const id of ['elevator','swerve'])for(const alliance of ['red','blue'])for(const level of [2,3]){
+    const side=alliance==='red'?-1:1,s=createState(id,alliance);s.pieces=[];s.climbTarget=level;
+    Object.assign(s.robot,{x:side*5.65,z:level===3?.33:1.04,y:0,heading:side*Math.PI/2+.5});
+    startClimb(s);assert.equal(s.assist?.type,'climb');advance(s,{},18);assert.equal(s.assist,null);assert.equal(s.robot.climb,null);assert.equal(habLevel(s),level,`${id}/${alliance}/L${level}`);
+  }
+  const s=createState();Object.assign(s.robot,{x:-5.6,z:.2,y:0});startClimb(s);tick(s,{forward:1});assert.equal(s.assist,null);assert.equal(s.robot.climb,null);
+});
+
+test('cargo collides in 3D, rolls with spin, and loses energy without gaining it',()=>{
+  const s=createState();Object.assign(s.robot,{x:-4,z:0,y:0});const a=newPiece('cargo',4,1.3),b=newPiece('cargo',4.5,1.3);a.vx=2;s.pieces=[a,b];advance(s,{},.4);
+  assert.ok(b.vx>0);assert.ok(Math.abs(a.rz)+Math.abs(b.rz)>.1);assert.ok(Math.hypot(a.vx,a.vy,a.vz)**2+Math.hypot(b.vx,b.vy,b.vz)**2<4.1);
+  const overhead=newPiece('cargo',4,1.3,2);overhead.vx=1;s.pieces=[newPiece('cargo',4.3,1.3),overhead];advance(s,{},.1);assert.ok(Math.abs(s.pieces[0].vx)<.01);
+  const pile=Array.from({length:8},(_,i)=>newPiece('cargo',4.8+(i%2)*.29,2.2+Math.floor(i/2)*.29,.18+(i%2)*.15));s.pieces=pile;advance(s,{},8);assert.ok(pile.every(p=>Number.isFinite(p.y)&&p.y>=.164&&Math.abs(p.vy)<.2));
+});
+
+test('cargo bounces off a tall HAB step instead of teleporting onto the deck',()=>{
+  const s=createState();s.robot.x=4;s.robot.z=0;const g=newPiece('cargo',-6.5,0,.08+.1651);g.vx=-2;s.pieces=[g];advance(s,{},.5);
+  assert.ok(g.x>-7);assert.ok(g.y<.50);assert.ok(g.vx>0);
+});
+
+test('ship cargo crosses the upper mouth above the hatch, then settles inside the bay',()=>{
+  const s=createState(),p=s.ports.find(p=>p.id==='red-ship-front--0.37');s.pieces=[];p.hatch=true;
+  Object.assign(s.robot,{x:p.x-.91,z:p.z,y:0,heading:Math.PI/2,held:'cargo',lift:1.04});place(s);let crossed=false;
+  for(let i=0;i<180;i++){const before=s.flights[0]?.x;tick(s);const f=s.flights[0];if(f&&before<p.x&&f.x>=p.x){crossed=true;assert.ok(f.y>.965&&f.y<1.30);}}
+  assert.ok(crossed);assert.equal(s.score.red,3);
+});
+
+test('buddy boarding assists alignment from the legal match setup pose',()=>{
+  const s=createState('buddy-lifter');s.pieces=[];
+  deployBuddies(s);assert.equal(s.assist?.type,'buddy');advance(s,{},8);assert.equal(s.assist,null);assert.equal(s.buddyArmed,true);assert.equal(s.partners.filter(p=>p.loaded).length,2);
+});
+
+test('bumper corners use the full oriented footprint at walls and spacecraft',async()=>{
+  const {robotBlocked}=await import('../dist/engine.js');
+  assert.equal(robotBlocked(7.65,0,Math.PI/4),true);assert.equal(robotBlocked(7.5,0,Math.PI/4),false);
+  assert.equal(robotBlocked(3.25,0,Math.PI/4),true);assert.equal(robotBlocked(3.4,0,Math.PI/4),false);
+  const s=createState('swerve');s.pieces=[];Object.assign(s.robot,{x:7.4,z:2.1,y:0,heading:Math.PI/4});advance(s,{forward:1,referenceHeading:Math.PI/2},.5);assert.ok(s.robot.x<7.6);
 });
