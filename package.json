@@ -1,6 +1,6 @@
 {
-  "name": "deepspacesim",
-  "version": "0.7.0",
+  "name": "deepsim",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "scripts": {

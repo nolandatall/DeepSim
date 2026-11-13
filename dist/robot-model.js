@@ -1,3 +1,4 @@
+import {batchStaticGeometry} from './static-batch.js';
 import * as THREE from './vendor/three.module.js';
 import {terrainHeight} from './hab.js';
 function roundedRect(w,h,r){const s=new THREE.Shape(),x=-w/2,y=-h/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s;}
@@ -48,6 +49,8 @@ export function createRobotModel(p,alliance,kit){
   }
   const selection=new THREE.Mesh(new THREE.RingGeometry(.61,.625,64),new THREE.MeshBasicMaterial({color:'#ffdb75',side:THREE.DoubleSide,transparent:true,opacity:.85}));selection.rotation.x=-Math.PI/2;selection.position.y=.008;g.add(selection);
   const arrow=new THREE.Mesh(new THREE.ConeGeometry(.07,.19,3),new THREE.MeshBasicMaterial({color:'#ffe09b'}));arrow.rotation.x=Math.PI/2;arrow.position.set(0,.02,.67);g.add(arrow);ink.outlineTree(g);
+  batchStaticGeometry(g,[movingMast,carriage,cable,...legs.flatMap(l=>[l.leg,l.foot]),...(buddy?[buddy.beam,...buddy.platforms.flatMap(p=>[p.column,p.platform])]:[]),selection,arrow,...bars.map(b=>b.link)]);
+  batchStaticGeometry(movingMast,[innerMast]);batchStaticGeometry(innerMast);batchStaticGeometry(carriage,[tool]);batchStaticGeometry(tool,[heldPanel,heldCargo,...rollers]);
   return {group:g,bars,mast,railHeight,railBase,carriage,tool,movingMast,innerMast,cable,heldPanel,heldCargo,legs,rollers,buddy,selection,arrow};
 }
 export function poseRobot(model,r,p,{partners=[],deployment=0,selected=true,intaking=false,dt=0}={}){

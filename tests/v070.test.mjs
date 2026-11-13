@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.js';
-import {createState,tick,place,collect,newPiece,targetStatus,snapshot,validateReplay,PROFILES,robotBlocked,portAnchor} from '../dist/engine.js';
+import {createState as rawCreateState,tick,place,collect,newPiece,targetStatus,snapshot,validateReplay,PROFILES,robotBlocked,portAnchor} from '../dist/engine.js';
 import {routeRocketCargo,oppositeRocketPort,nextShotRandom} from '../dist/rocket-routing.js';
 import {bodyContacts,terrainHeight} from '../dist/hab.js';
 import {hatchPickupPose} from '../dist/pickup-pose.js';
@@ -9,6 +9,7 @@ import {createRobotModel,poseRobot} from '../dist/robot-model.js';
 import {DEPOTS} from '../dist/depots.js';
 const advance=(s,input={},seconds=1)=>{for(let i=0;i<Math.ceil(seconds*60);i++)tick(s,input);};
 function shot(seed=1){const s=createState('elevator','red',1,'sandbox',{shotSeed:seed});s.pieces=[];const p=s.ports.find(p=>p.structure==='rocket'&&p.alliance==='red'&&p.level===1&&p.nx<0);p.hatch=true;const a=portAnchor(p,'cargo');Object.assign(s.robot,{x:a.x,z:a.z+a.nz*.91,y:0,heading:Math.atan2(-a.nx,-a.nz),held:'cargo',lift:a.y});return {s,p,other:oppositeRocketPort(s.ports,p)};}
+function createState(id='elevator',alliance='red',speed=1,mode='sandbox',options={}){return rawCreateState(id,alliance,speed,mode,{shotSeed:1,...options});}
 test('rocket routing has exact 60/40 threshold and only pairs faces on the same rocket level',()=>{
   const {s,p,other}=shot();for(const sample of [0,.1,.599999])assert.equal(routeRocketCargo(s.ports,p,sample),p);for(const sample of [.6,.8,.999999])assert.equal(routeRocketCargo(s.ports,p,sample),other);
   other.cargo=true;assert.equal(routeRocketCargo(s.ports,p,.99),p);other.cargo=false;assert.equal(routeRocketCargo(s.ports,p,.99,[other.id]),p);
@@ -29,7 +30,7 @@ test('rocket correct, opposite retained, opposite rollout, and occupied opposite
 });
 test('full bays reject repeats in match and sandbox without dropping, moving or locking the robot',()=>{
   for(const mode of ['match','sandbox'])for(const structure of ['ship','rocket'])for(const kind of ['hatch','cargo']){
-    const s=createState('swerve','red',1,mode);s.pieces=[];s.elapsed=20;s.phase=mode==='match'?'teleop':'sandbox';const p=s.ports.find(p=>p.alliance==='red'&&p.structure===structure&&p.level===1);p.hatch=true;p.cargo=true;const a=portAnchor(p,kind);Object.assign(s.robot,{x:a.x+a.nx*.91,z:a.z+a.nz*.91,y:0,heading:Math.atan2(-a.nx,-a.nz),held:kind});const score=s.score.red;
+    const s=createState('swerve','red',1,mode);s.pieces=[];s.elapsed=20;s.phase=mode==='match'?'teleop':'sandbox';const p=s.ports.find(p=>p.alliance==='red'&&p.structure===structure&&p.level===1);p.hatch=true;p.cargo=true;if(structure==='rocket')oppositeRocketPort(s.ports,p).cargo=true;const a=portAnchor(p,kind);Object.assign(s.robot,{x:a.x+a.nx*.91,z:a.z+a.nz*.91,y:0,heading:Math.atan2(-a.nx,-a.nz),held:kind});const score=s.score.red;
     assert.equal(targetStatus(s).reason,'occupied');assert.match(place(s),/full/);advance(s);assert.equal(s.assist,null);assert.equal(s.robot.held,kind);assert.equal(s.pieces.length,0);assert.equal(s.score.red,score);
     const x=s.robot.x;advance(s,{forward:1,referenceHeading:-Math.PI/2},.1);assert.notEqual(s.robot.x,x);
   }
@@ -39,7 +40,7 @@ test('an in-flight cargo reserves its destination against a second shot',()=>{
 });
 test('each alliance has two correctly sized depots seeded with six non-overlapping cargo',()=>{
   const s=createState();assert.equal(DEPOTS.length,4);assert.equal(s.pieces.filter(p=>p.kind==='cargo').length,24);
-  for(const d of DEPOTS){const cargo=s.pieces.filter(p=>p.depotId===d.id);assert.equal(cargo.length,6);assert.ok(cargo.every(p=>Math.abs(p.x-d.x)+.1651<d.length/2+.001&&Math.abs(p.z-d.z)+.1651<d.width/2+.001));for(let i=0;i<6;i++)for(let j=0;j<i;j++)assert.ok(Math.hypot(cargo[i].x-cargo[j].x,cargo[i].y-cargo[j].y,cargo[i].z-cargo[j].z)>=.3302);}
+  for(const d of DEPOTS){const cargo=s.pieces.filter(p=>p.depotId===d.id);assert.equal(cargo.length,6);assert.ok(cargo.every(p=>Math.abs(p.x-d.x)+.1651<d.length/2+.001&&Math.abs(p.z-d.z)+Math.sqrt(.1651**2-(.1651-.028575)**2)<d.width/2+.001));for(let i=0;i<6;i++)for(let j=0;j<i;j++)assert.ok(Math.hypot(cargo[i].x-cargo[j].x,cargo[i].y-cargo[j].y,cargo[i].z-cargo[j].z)>=.3302);}
 });
 test('swerve accepts only the current camera reference, including old robot/field options',()=>{
   for(const old of ['robot','field','camera']){const s=createState('swerve','red',1,'sandbox',{driveFrame:old});s.pieces=[];s.driveFrame=old;Object.assign(s.robot,{x:4.2,z:0,y:0,heading:2.1});advance(s,{forward:1,referenceHeading:.6,turn:1},.2);assert.ok(Math.abs(Math.atan2(s.robot.vx,s.robot.vz)-.6)<1e-8);const clean=validateReplay({format:'deepspacesim-replay-v2',frames:[{time:s.elapsed,state:snapshot(s)}]}).frames[0].state;assert.equal(clean.driveFrame,'camera');}

@@ -1,0 +1,25 @@
+export const INTAKE_RANGE=.90,STATION_ALIGN_RANGE=.65;
+export function intakeTarget(s,profile){
+  const r=s.robot;if(r.held||r.climb)return null;
+  if(s.action?.source==='floor'){const i=s.action.pieceIndex,g=s.pieces[i];return g?.active?{type:'floor',pieceIndex:i,kind:g.kind,piece:g}:null;}
+  if(s.assist)return s.assist.type==='station'?{type:'station',kind:s.assist.kind,stationZ:s.assist.stationZ}:null;
+  const canFloor=s.selectedPiece==='cargo'?profile.floorCargo:profile.floorHatch;
+  const candidates=canFloor?s.pieces.flatMap((g,i)=>{
+    const dx=g.x-r.x,dz=g.z-r.z,d=Math.hypot(dx,dz),facing=(dx*Math.sin(r.heading)+dz*Math.cos(r.heading))/Math.max(.01,d);
+    return g.active&&g.kind===s.selectedPiece&&d<=INTAKE_RANGE&&facing>.15&&g.y-r.y<.6?[{type:'floor',kind:g.kind,pieceIndex:i,piece:g,distance:d}]:[];
+  }):[];
+  if(candidates.length)return candidates.sort((a,b)=>a.distance-b.distance)[0];
+  const side=s.alliance==='red'?-1:1,stationZ=Math.sign(r.z||1)*2.85,dx=side*7.14-r.x,dz=stationZ-r.z,d=Math.hypot(dx,dz);
+  if(d<=STATION_ALIGN_RANGE&&side*r.x<7.65)return {type:'station',kind:s.selectedPiece,stationZ,distance:d};
+  return null;
+}
+export function mechanismProgress(s,profile){
+  const r=s.robot,a=s.action?.source==='floor'?s.action:s.assist?.type==='station'?s.assist:null;
+  if(a){let progress;
+    if(a.source==='floor')progress=a.stage==='lower'?.35*(1-Math.min(1,Math.abs(r.lift-r.liftTarget)/Math.max(.01,Math.abs((a.fromLift??.48)-r.liftTarget)))):.35+.65*Math.min(1,a.time/a.duration);
+    else progress=a.stage==='transfer'?.35+.65*Math.min(1,a.stageTime/.65):Math.min(.35,a.time*.12);
+    return {visible:true,intaking:true,label:'Intaking…',progress:Math.max(0,progress),value:Math.round(progress*100)+'%'};
+  }
+  const moving=Math.abs((r.liftTarget??r.lift)-r.lift)>.012||Math.abs(r.liftVelocity||0)>.02;
+  return {visible:moving,intaking:false,label:r.liftTarget>r.lift?'Elevator raising…':'Elevator lowering…',progress:Math.max(0,Math.min(1,(r.lift-.10)/(Math.max(1.12,.48+(profile.maxLevel-1)*.71)-.10))),value:r.lift.toFixed(2)+' m'};
+}

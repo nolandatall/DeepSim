@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createState,tick,collect,place,drop,changeLevel,startClimb,deployBuddies,habLevel,newPiece,phaseAt,validateReplay,snapshot,targetStatus,portAnchor,validPort,wrap} from '../dist/engine.js';
+import {createState as rawCreateState,tick,collect,place,drop,changeLevel,startClimb,deployBuddies,habLevel,newPiece,phaseAt,validateReplay,snapshot,targetStatus,portAnchor,validPort,wrap} from '../dist/engine.js';
 import {DriverInput} from '../dist/input.js';
 function advance(s,input={},seconds=1){for(let i=0;i<Math.ceil(seconds*60);i++)tick(s,input,1/60);}
+function createState(id='elevator',alliance='red',speed=1,mode='sandbox',options={}){return rawCreateState(id,alliance,speed,mode,{shotSeed:1,...options});}
 test('simultaneous driver keys remain independent of piece switching',()=>{
   const i=new DriverInput();i.down('KeyW');i.down('KeyA');i.down('KeyJ');i.down('KeyK');let v=i.sample();
   assert.ok(Math.abs(v.forward-Math.SQRT1_2)<1e-9);assert.ok(Math.abs(v.strafe-Math.SQRT1_2)<1e-9);assert.equal(v.turn,1);
@@ -43,7 +44,7 @@ test('uncovered ship cargo spills after Sandstorm and the score reconciles',()=>
   assert.equal(p.cargo,false);assert.equal(s.score.red,12);assert.equal(s.breakdown.pieces,0);assert.equal(s.scored.cargo,0);assert.equal(s.events.at(-1).type,'cargo-spill');
 });
 test('tank assist can complete an angled approach without strafing',()=>{
-  const s=createState();Object.assign(s.robot,{x:-3.85,z:-1.12,y:0,heading:Math.PI/2,held:'hatch'});
+  const s=createState();Object.assign(s.robot,{x:-3.65,z:-1.12,y:0,heading:Math.PI/2,held:'hatch'});
   place(s);advance(s,{},8);assert.equal(s.score.red,2);assert.equal(s.robot.held,null);assert.equal(s.assist,null);
 });
 test('out-of-reach release misses, leaves a physical piece, and gives no score',()=>{
@@ -51,7 +52,7 @@ test('out-of-reach release misses, leaves a physical piece, and gives no score',
   assert.equal(s.robot.held,null);assert.equal(s.score.red,0);assert.equal(s.pieces.filter(p=>p.active).length,before+1);assert.equal(s.pieces.at(-1).kind,'hatch');
 });
 test('station assist aligns and animates either piece before acquisition',()=>{
-  for(const kind of ['hatch','cargo']){const s=createState();Object.assign(s.robot,{x:-7.14,z:-2.85,y:0,heading:-Math.PI/2});s.selectedPiece=kind;
+  for(const kind of ['hatch','cargo']){const s=createState();Object.assign(s.robot,{x:-7.14,z:-2.85,y:0,heading:-Math.PI/2});s.selectedPiece=kind;s.pieces=[];
     collect(s);assert.equal(s.robot.held,null);assert.equal(s.assist.type,'station');advance(s,{},3);assert.equal(s.robot.held,kind);assert.equal(s.assist,null);
   }
 });

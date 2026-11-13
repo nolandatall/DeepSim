@@ -4,7 +4,10 @@ export function oppositeRocketPort(ports,intended){
 }
 export function routeRocketCargo(ports,intended,sample,reserved=[]){
   const other=oppositeRocketPort(ports,intended);
-  return !other||other.cargo||reserved.includes(other.id)||sample<.60?intended:other;
+  if(!other)return intended;
+  if(other.cargo||reserved.includes(other.id))return intended;
+  if(intended.cargo||reserved.includes(intended.id))return other;
+  return sample<.60?intended:other;
 }
 export function nextShotRandom(state){
   let n=(state.shotSeed>>>0)||1;n^=n<<13;n^=n>>>17;n^=n<<5;state.shotSeed=n>>>0;return state.shotSeed/4294967296;

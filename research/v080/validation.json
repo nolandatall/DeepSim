@@ -1,0 +1,33 @@
+{
+  "version": "0.8.0",
+  "tests": {
+    "passed": 64,
+    "failed": 0
+  },
+  "comparison": {
+    "referenceCommit": "63e794b7fdfd6d044178d588d45a4d0cffca2236",
+    "view": "Tank, red alliance, sandbox, Stable follow, approximately one second of forward drive",
+    "oldDrawCalls": 1506,
+    "newDrawCalls": 496,
+    "reductionPercent": 67.1,
+    "newReportedFPS": 60,
+    "renderScalePercent": 115,
+    "hardwareScope": "Local IAB preview; not a guarantee on the user's M2 Air"
+  },
+  "videoReviewed": {
+    "path": "/var/folders/lb/n9l426dn0fq3_16tn5lr63w00000gn/T/TemporaryItems/NSIRD_screencaptureui_gklIVJ/Screen Recording 2026-11-12 at 18.00.56.mov",
+    "durationSeconds": 6.1667,
+    "review": "Sampled frames show Follow-camera travel and the rocket blocking the robot near the cargo ship; source code review identified repeated static draw/shadow work"
+  },
+  "browserChecks": "Verified live floor-cargo pickup beside the station with green targeting and Intaking progress; centered L2 buttons; only two normal camera choices; full-match replay phase ticks and clickable Teleop/Endgame seeking; elevator-mounted Sandstorm camera and visible held cargo; successful three-point cargo retention and an obstructing rocket fading to show robot/scoring. No console warnings/errors. Screenshots in research/v080.",
+  "screenshots": [
+    "pickup-target.png",
+    "intaking.png",
+    "sandstorm-camera-low.png",
+    "sandstorm-camera-high.png",
+    "replay-markers.png",
+    "rocket-fade.png",
+    "cargo-retained.png"
+  ],
+  "name": "DeepSim"
+}

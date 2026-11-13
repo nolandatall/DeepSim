@@ -15,9 +15,9 @@ const server = http.createServer(async (req, res) => {
     res.end(body);
   } catch { res.writeHead(404); res.end('Not found'); }
 });
-server.on('error',error=>{console.error(error.code==='EADDRINUSE'?'Port 4173 is already in use. Close the other DeepSpaceSim server window and try again.':error.message);process.exitCode=1;});
+server.on('error',error=>{console.error(error.code==='EADDRINUSE'?'Port 4173 is already in use. Close the other DeepSim server window and try again.':error.message);process.exitCode=1;});
 server.listen(Number(process.env.PORT || 4173), '127.0.0.1', () => {
   const url='http://localhost:' + server.address().port;
-  console.log('DeepSpaceSim: '+url);
+  console.log('DeepSim: '+url);
   if(process.env.SIM_OPEN_BROWSER==='1'&&process.platform==='darwin')spawn('open',[url],{stdio:'ignore'});
 });
