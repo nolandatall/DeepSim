@@ -1,0 +1,23 @@
+{
+  "release": "0.9.3",
+  "issue": "L2 climb alignment could lift a chassis onto L3 while turning against the center riser",
+  "fix": [
+    "Back away to x=\u00b16.24 before lateral alignment when pressed against a riser",
+    "Check assisted turns against HAB terrain and field collision constraints"
+  ],
+  "automated": {
+    "passed": 103,
+    "failed": 0,
+    "new_cases": [
+      "36 combinations of profile, alliance, lateral position, and forward/reverse orientation",
+      "Canceling alignment while pushing against L3 cannot reach L3"
+    ]
+  },
+  "browser": {
+    "viewport": "1280x720",
+    "scenario": "Tank sandbox, L1 center, toward wall; hold W into L3, select L2 with C, press H",
+    "result": "Robot backs away, aligns to outer lane, and finishes on L2",
+    "console_errors": [],
+    "screenshot": "l2-climb.png"
+  }
+}

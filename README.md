@@ -1,4 +1,4 @@
-# DeepSim 0.9.2
+# DeepSim 0.9.3
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 101 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 103 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -67,3 +67,7 @@ Replay speed can be changed directly in the replay player from 0.25× through 4�
 ## Pause and driver HUD (0.9.2)
 
 Esc opens a pause menu with Resume, Settings, and Leave sandbox / Abort match. Match time, mechanisms, and physics stay paused until Resume; only Leave / Abort opens the exit confirmation. Settings returns to the pause menu. Sandstorm L2 starts crawl at 0.45 m/s until fully down on L1, then recover normal speed. Default turning is 115%, adjustable in Advanced handling. The HUD has larger piece counts, keycaps beside L1/L2/L3, Restart and Pause on the left, larger header controls, and a translucent bottom bar with a thin top edge.
+
+## L2 climb approach (0.9.3)
+
+When pressed against the L3 riser, climb assist first backs away to clear the chassis before aligning to the selected outer L2 lane. Assisted turns obey HAB terrain collision checks, preventing alignment from lifting the robot onto L3. Regression coverage includes both alliances, tank and swerve, native L2 climbers, forward/reverse approaches, and canceling the assist while pushing against L3.

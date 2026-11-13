@@ -186,6 +186,9 @@ export function startClimb(s){
   if(s.buddyArmed&&(zone.target!==3||s.partners.length!==2||s.partners.some(p=>!p.loaded)))return 'Climb unavailable — wait for both partners and select level 3.';
   if(Math.hypot(r.x-zone.x,r.z-zone.z)<.05&&Math.abs(wrap(r.heading-zone.heading))<.04){beginClimb(s,zone);return;}
   s.assist={type:'climb',goal:zone,time:0,stage:'approach',stageTime:0};
+  const side=s.alliance==='red'?-1:1;
+  // Clear the tall riser before turning sideways toward an L2 approach lane.
+  if(side*r.x>6.30)s.assist.clearanceGoal={x:side*6.24,z:r.z,heading:r.heading};
 }
 export function habLevel(s){return platformLevel(s.robot,s.alliance);}
 export function deployBuddies(s){
@@ -212,8 +215,11 @@ function updateAssist(s,dt){
   if(['climb','buddy'].includes(s.assist.type)){
     const a=s.assist;a.time+=dt;
     if(a.time>10){s.assist=null;announce(s,'Climb alignment timed out — approach the highlighted box again.');return;}
-    const done=stepAlignment(s.robot,profileFor(s),a,a.goal,s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1);
-    if(done){s.assist=null;if(a.type==='buddy')togglePartners(s,profileFor(s));else beginClimb(s,a.goal);}return;
+    const r=s.robot,goal=a.clearanceGoal||a.goal;
+    const canRotate=heading=>canTraverse(r,{...r,heading})&&habDriveAllowed(s,{...r,heading})&&(!robotBlocked(r.x,r.z,heading)||robotOverlap(r.x,r.z,heading)<robotOverlap(r.x,r.z,r.heading)-1e-8);
+    const done=stepAlignment(r,profileFor(s),a,goal,s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1,canRotate);
+    if(done&&a.clearanceGoal){delete a.clearanceGoal;delete a.navigationStage;delete a.reverse;}
+    else if(done){s.assist=null;if(a.type==='buddy')togglePartners(s,profileFor(s));else beginClimb(s,a.goal);}return;
   }
   if(s.assist.type==='station'){updateStationAssist(s,dt);return;}
   const a=s.assist,r=s.robot,p=profileFor(s),port=s.ports.find(p=>p.id===a.portId),anchor=portAnchor(port,a.kind);

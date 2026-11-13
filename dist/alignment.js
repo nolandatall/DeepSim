@@ -1,15 +1,16 @@
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function stop(robot){robot.vx=0;robot.vz=0;robot.driveVelocity=0;}
-function rotate(robot,heading,limit,dt){
+function rotate(robot,heading,limit,dt,canRotate){
   const error=wrap(heading-robot.heading);
   robot.omega=clamp(error*5,-limit,limit);
   const step=clamp(robot.omega*dt,-Math.abs(error),Math.abs(error));
-  robot.heading=wrap(robot.heading+step);
+  const next=wrap(robot.heading+step);
+  if(canRotate(next))robot.heading=next;else robot.omega=0;
   return Math.abs(wrap(heading-robot.heading));
 }
 // Translate and turn together. A locked reverse choice prevents direction flips.
-export function stepAlignment(robot,profile,assist,goal,turnScale,dt,move,timeScale=1){
+export function stepAlignment(robot,profile,assist,goal,turnScale,dt,move,timeScale=1,canRotate=()=>true){
   const rate=1/clamp(timeScale,.5,2);
   const dx=goal.x-robot.x,dz=goal.z-robot.z,distance=Math.hypot(dx,dz),turn=profile.turn*turnScale*rate;
   if(!assist.navigationStage){
@@ -21,17 +22,17 @@ export function stepAlignment(robot,profile,assist,goal,turnScale,dt,move,timeSc
   if(assist.navigationStage==='done'){stop(robot);robot.omega=0;return true;}
   if(assist.navigationStage==='face'||distance<.045){
     assist.navigationStage='face';stop(robot);
-    if(rotate(robot,goal.heading,turn,dt)<.035){assist.navigationStage='done';robot.omega=0;return true;}
+    if(rotate(robot,goal.heading,turn,dt,canRotate)<.035){assist.navigationStage='done';robot.omega=0;return true;}
     return false;
   }
   if(profile.drive==='swerve'){
-    const error=rotate(robot,goal.heading,turn,dt);
+    const error=rotate(robot,goal.heading,turn,dt,canRotate);
     // Give orientation time to finish during translation, before reaching the port.
     const speed=Math.min(1.3*rate,distance*4*rate,Math.abs(error)>.10?distance*turn/Math.abs(error)*.7:1.3*rate);
     robot.vx=dx/distance*speed;robot.vz=dz/distance*speed;move(robot.vx,robot.vz,dt);return false;
   }
   const bearing=wrap(Math.atan2(dx,dz)+(assist.reverse?Math.PI:0));
-  const error=rotate(robot,bearing,turn,dt);
+  const error=rotate(robot,bearing,turn,dt,canRotate);
   const speed=Math.min(1.15,distance*3)*rate*Math.max(0,1-error/.40)*(assist.reverse?-1:1);
   robot.vx=Math.sin(robot.heading)*speed;robot.vz=Math.cos(robot.heading)*speed;robot.driveVelocity=speed;
   move(robot.vx,robot.vz,dt);return false;
