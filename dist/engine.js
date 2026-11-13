@@ -1,13 +1,17 @@
 import {updateLift,updateDrive} from './handling.js';
 import {stepAlignment} from './alignment.js';
+import {terrainHeight,supportHeight,platformLevel,feetFor,advanceClimb} from './hab.js';
+import {makePartners,togglePartners,updatePartners,buddyBonus} from './buddy.js';
+export {terrainHeight} from './hab.js';
 export const FIELD={length:16.46,width:8.23};
 export const CARGO_RADIUS=.1651;
 export const PROFILES=[
   {id:'elevator',name:'Elevator Generalist',drive:'tank',maxLevel:3,climbLevel:3,speed:3.3,turn:2.3,liftSpeed:.85,floorCargo:true,color:'#19d8c0',description:'Six-wheel tank drive, elevator, and combined hatch/cargo intake. Reaches all three rocket levels.'},
   {id:'hatch',name:'Hatch Runner',drive:'tank',maxLevel:1,climbLevel:2,speed:4,turn:2.7,liftSpeed:1,color:'#ffbd3e',hatchOnly:true,description:'A quick tank-drive hatch specialist with a low manipulator and a level-two HAB lift.'},
-  {id:'swerve',name:'Compact Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:3.7,turn:2.5,liftSpeed:1,floorCargo:true,color:'#ac83ff',description:'Field-oriented swerve: translate in any direction while independently rotating. Low scoring and a HAB jack.'},
+  {id:'swerve',name:'Compact Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:3.7,turn:2.5,liftSpeed:1,floorCargo:true,color:'#ac83ff',description:'Camera-relative swerve: translate in any direction while independently rotating. Low scoring and a HAB jack.'},
   {id:'ground-tank',name:'Ground Generalist',drive:'tank',maxLevel:2,climbLevel:2,speed:3.2,turn:2.4,liftSpeed:.7,floorCargo:true,floorHatch:true,color:'#ff8162',description:'Tank-drive ground collector. A folding wrist and low rollers retrieve both flat hatch panels and cargo from the carpet.'},
-  {id:'ground-swerve',name:'Ground Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:3.5,turn:2.6,liftSpeed:.9,floorCargo:true,floorHatch:true,color:'#65bfff',description:'Swerve drive with a floor-reaching panel scoop and cargo rollers. Low scoring with flexible ground acquisition.'}
+  {id:'ground-swerve',name:'Ground Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:3.5,turn:2.6,liftSpeed:.9,floorCargo:true,floorHatch:true,color:'#65bfff',description:'Swerve drive with a floor-reaching panel scoop and cargo rollers. Low scoring with flexible ground acquisition.'},
+  {id:'buddy-lifter',name:'Buddy Lifter',drive:'tank',maxLevel:3,climbLevel:3,speed:3.0,turn:2.4,liftSpeed:.8,floorCargo:true,buddyCapacity:2,color:'#ffb64d',description:'Elevator scorer with two folding partner platforms. Inspired by 2019 cooperative climbers. B loads two practice allies; H lifts the group.'}
 ];
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -33,11 +37,12 @@ export function createState(profileId='elevator',alliance='red',speedScale=1,mod
   const profile=PROFILES.find(p=>p.id===profileId)||PROFILES[0],side=alliance==='red'?-1:1;
   const startingLevel=options.startingLevel===2?2:1;
   const preload=options.preload==='cargo'&&!profile.hatchOnly?'cargo':options.preload==='none'?null:'hatch';
-  return {version:3,profileId:profile.id,alliance,speedScale,turnScale:clamp(Number(options.turnScale)||1.35,.75,2),acceleration:clamp(Number(options.acceleration)||4.8,2.4,8.64),mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
-    robot:{x:side*(startingLevel===2?7.25:6.32),z:-1.12,y:startingLevel===2?.23:.08,heading:-side*Math.PI/2,vx:0,vz:0,driveVelocity:0,level:1,lift:.48,liftTarget:.48,liftVelocity:0,held:mode==='match'?preload:null,omega:0,climb:null},
+  return {version:4,profileId:profile.id,alliance,speedScale,turnScale:clamp(Number(options.turnScale)||1.35,.75,2),acceleration:clamp(Number(options.acceleration)||9.6,4.8,14.4),mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
+    robot:{x:side*(startingLevel===2?7.25:6.32),z:profile.buddyCapacity&&startingLevel===1?0:-1.12,y:startingLevel===2?.23:.08,heading:-side*Math.PI/2,vx:0,vz:0,driveVelocity:0,level:1,lift:.48,liftTarget:.48,liftVelocity:0,held:mode==='match'?preload:null,omega:0,climb:null},
     ports:makePorts(),pieces:[...[-2.65,0,2.65].flatMap(z=>[-1,1].map(side=>newPiece('cargo',side*5.28,z))),...(mode==='sandbox'?[-1,1].flatMap(side=>[-1.85,1.85].map(z=>newPiece('hatch',side*4.7,z))):[])],
-    score:{red:mode==='match'?12:0,blue:mode==='match'?12:0},scored:{hatch:0,cargo:0},breakdown:{pieces:0,sandstorm:0,hab:0},
-    selectedPiece:profile.hatchOnly?'hatch':options.preload==='cargo'?'cargo':'hatch',events:[],notice:'',noticeId:0,assist:null,action:null,flights:[],startingLevel,sandstormAwarded:false,climbTarget:profile.climbLevel,driveFrame:'field',transitionDone:false};
+    score:{red:mode==='match'?12:0,blue:mode==='match'?12:0},scored:{hatch:0,cargo:0},breakdown:{pieces:0,sandstorm:0,hab:0,buddy:0},
+    selectedPiece:profile.hatchOnly?'hatch':options.preload==='cargo'?'cargo':'hatch',events:[],notice:'',noticeId:0,assist:null,action:null,flights:[],startingLevel,sandstormAwarded:false,exitedHab:mode!=='match',climbTarget:profile.climbLevel,driveFrame:['robot','field'].includes(options.driveFrame)?options.driveFrame:'camera',transitionDone:false,
+    partners:profile.buddyCapacity&&mode==='match'?makePartners(alliance,true):[],buddyArmed:false,buddyRaised:false,buddyDeployment:0};
 }
 function announce(s,text){s.notice=text;s.noticeId++;}
 function event(s,type,details={}){s.events.push({time:s.elapsed,type,...details});if(s.events.length>250)s.events.shift();}
@@ -51,13 +56,6 @@ export function phaseAt(s){
   return 'finished';
 }
 export const frozen=s=>s.phase==='field-reset'||s.mode==='finished';
-export function terrainHeight(x,z){
-  const ax=Math.abs(x),az=Math.abs(z);
-  if(az>1.625||ax<5.80)return 0;
-  if(ax<6.09)return (ax-5.80)/.29*.08;
-  if(ax<7.0)return .08;
-  return az<.61?.56:.23;
-}
 export function blocked(x,z,radius=.43){
   if(Math.abs(x)>FIELD.length/2-radius||Math.abs(z)>FIELD.width/2-radius)return true;
   if(Math.abs(x)<2.68+radius&&Math.abs(z)<.71+radius)return true;
@@ -67,10 +65,10 @@ export function blocked(x,z,radius=.43){
 function moveRobot(s,vx,vz,dt){
   const r=s.robot;
   const nx=r.x+vx*dt,nz=r.z+vz*dt;
-  if(profileFor(s).drive==='tank'&&(blocked(nx,nz)||terrainHeight(nx,nz)>r.y+.105)){r.vx=0;r.vz=0;r.driveVelocity=0;return;}
-  if(!blocked(nx,r.z)&&terrainHeight(nx,r.z)<=r.y+.105)r.x=nx;else r.vx=0;
-  if(!blocked(r.x,nz)&&terrainHeight(r.x,nz)<=r.y+.105)r.z=nz;else r.vz=0;
-  r.y=approach(r.y,terrainHeight(r.x,r.z),dt*1.8);
+  if(profileFor(s).drive==='tank'&&(blocked(nx,nz)||supportHeight(nx,nz,r.heading)>r.y+.105)){r.vx=0;r.vz=0;r.driveVelocity=0;return;}
+  if(!blocked(nx,r.z)&&supportHeight(nx,r.z,r.heading)<=r.y+.105)r.x=nx;else r.vx=0;
+  if(!blocked(r.x,nz)&&supportHeight(r.x,nz,r.heading)<=r.y+.105)r.z=nz;else r.vz=0;
+  const support=supportHeight(r.x,r.z,r.heading);r.y=Math.max(support,approach(r.y,support,dt*1.8));
 }
 function addPiece(s,p){const index=s.pieces.findIndex(p=>!p.active);if(index>=0)s.pieces[index]=p;else if(s.pieces.length<120)s.pieces.push(p);}
 function eligible(s,p,kind){
@@ -135,22 +133,19 @@ export function startClimb(s){
   const r=s.robot,p=profileFor(s),side=s.alliance==='red'?-1:1,target=clamp(s.climbTarget,2,p.climbLevel);
   if(frozen(s)||s.phase==='sandstorm'||s.action||s.assist)return 'Climb is unavailable right now.';
   if(r.climb)return 'Climb already in progress.';
-  if(side*r.x<5.65||side*r.x>6.85)return 'Approach the front of your HAB before climbing.';
-  if(target===3&&Math.abs(r.z)>.23)return 'Level 3: line up with the center of your HAB.';
-  if(target===2&&Math.abs(Math.abs(r.z)-1.12)>.16)return 'Level 2: line up with either outer HAB platform.';
+  if(side*r.x<5.85||side*r.x>6.35)return 'Stop at the front of your HAB (before the tall step) to climb.';
+  const width=.43*Math.abs(Math.sin(r.heading))+ .49*Math.abs(Math.cos(r.heading));
+  if(target===3&&Math.abs(r.z)>.61-width-.015)return 'Level 3: line up with the center of your HAB.';
+  if(target===2&&Math.abs(Math.abs(r.z)-1.12)>.51-width-.015)return 'Level 2: center on either outer HAB platform.';
   const heading=side*Math.PI/2;
-  if(Math.abs(wrap(r.heading-heading))>.55)return 'Face your alliance wall before climbing.';
-  r.climb={time:0,duration:6.2,fromX:r.x,fromY:r.y,targetX:side*7.48,targetY:target===3?.56:.23,target,stage:'lift'};
+  if(Math.abs(wrap(r.heading-heading))>.20)return 'Face your alliance wall before climbing.';
+  const buddy=!!s.buddyArmed;
+  if(buddy&&(target!==3||s.partners.length!==2||s.partners.some(p=>!p.loaded)))return 'Wait for both partners to board, and select HAB level 3.';
+  r.climb={time:0,duration:8,stageTime:0,fromX:r.x,fromY:r.y,fromHeading:r.heading,heading,targetX:side*7.51,targetY:target===3?.56:.23,target,stage:'prepare',feet:feetFor(r),buddy};
   r.vx=0;r.vz=0;r.driveVelocity=0;r.omega=0;event(s,'climb-start',{level:target});return `Level ${target} climb: lift, traverse, retract.`;
 }
-export function habLevel(s){
-  const r=s.robot,side=s.alliance==='red'?-1:1;
-  if(r.climb||side*r.x<6.12||Math.abs(r.z)>1.38)return 0;
-  if(side*r.x>7.15&&Math.abs(r.z)<.23&&r.y>.5)return 3;
-  if(side*r.x>7.15&&Math.abs(Math.abs(r.z)-1.12)<.18&&r.y>.20)return 2;
-  if(side*r.x<6.78&&r.y>=.045)return 1;
-  return 0;
-}
+export function habLevel(s){return platformLevel(s.robot,s.alliance);}
+export function deployBuddies(s){return togglePartners(s,profileFor(s));}
 function scorePiece(s,p,kind){
   const points=kind==='hatch'?2:3;
   p[kind]=true;p.cooldown=s.mode==='sandbox'?.85:0;s.score[s.alliance]+=points;s.scored[kind]++;s.breakdown.pieces+=points;
@@ -211,8 +206,8 @@ function updatePieces(s,dt){
       resolveBallStructure(g);
       if(g.y<r.y+.44&&g.y>r.y-.1){
         const dx=g.x-r.x,dz=g.z-r.z,lx=dx*cos-dz*sin,lz=dx*sin+dz*cos;
-        const cx=clamp(lx,-.40,.40),cz=clamp(lz,-.46,.46);let nx=lx-cx,nz=lz-cz,d=Math.hypot(nx,nz);
-        if(d<radius){if(d<.001){if(.40-Math.abs(lx)<.46-Math.abs(lz)){nx=Math.sign(lx||1);nz=0;}else{nx=0;nz=Math.sign(lz||1);}d=0;}else{nx/=d;nz/=d;}
+        const cx=clamp(lx,-.43,.43),cz=clamp(lz,-.49,.49);let nx=lx-cx,nz=lz-cz,d=Math.hypot(nx,nz);
+        if(d<radius){if(d<.001){if(.43-Math.abs(lx)<.49-Math.abs(lz)){nx=Math.sign(lx||1);nz=0;}else{nx=0;nz=Math.sign(lz||1);}d=0;}else{nx/=d;nz/=d;}
           const wx=nx*cos+nz*sin,wz=-nx*sin+nz*cos;
           g.x+=wx*(radius-d+.002);g.z+=wz*(radius-d+.002);
           const rvx=r.vx+r.omega*dz,rvz=r.vz-r.omega*dx,closing=(rvx-g.vx)*wx+(rvz-g.vz)*wz;
@@ -229,12 +224,9 @@ function updatePieces(s,dt){
   }
 }
 function updateClimb(s,dt){
-  const r=s.robot,c=r.climb;c.time+=dt;const t=c.time/c.duration;
-  c.stage=t<.3?'lift':t<.73?'traverse':'retract';
-  if(t<.3)r.y=c.fromY+(c.targetY+.07-c.fromY)*clamp(t/.3,0,1);
-  else if(t<.73){r.y=c.targetY+.07;r.x=c.fromX+(c.targetX-c.fromX)*clamp((t-.3)/.43,0,1);}
-  else r.y=c.targetY+.07*(1-clamp((t-.73)/.27,0,1));
-  if(t>=1){r.x=c.targetX;r.y=c.targetY;event(s,'climb-complete',{level:c.target});announce(s,`HAB level ${c.target} reached. Stay supported until the match ends.`);r.climb=null;}
+  const r=s.robot,c=r.climb;updateLift(r,profileFor(s),Math.max(.76-r.y,.48),dt);
+  if(c.stage==='prepare'&&r.lift+r.y>=.73){c.stage='lift';c.stageTime=0;}
+  if(advanceClimb(r,c,dt)){if(c.buddy)s.buddyRaised=true;event(s,'climb-complete',{level:c.target,buddy:c.buddy});announce(s,`HAB level ${c.target} reached${c.buddy?' with both partners supported':''}.`);r.climb=null;}
 }
 function beginReset(s){
   s.transitionDone=true;s.robot.vx=0;s.robot.vz=0;s.robot.omega=0;s.robot.driveVelocity=0;s.robot.liftVelocity=0;
@@ -243,7 +235,7 @@ function beginReset(s){
   announce(s,'Field reset · 3 seconds · robots stopped');
 }
 function finish(s){
-  const level=habLevel(s),points=[0,3,6,12][level];s.breakdown.hab=points;s.score[s.alliance]+=points;s.mode='finished';s.phase='finished';s.robot.vx=0;s.robot.vz=0;
+  const level=habLevel(s),points=s.exitedHab?[0,3,6,12][level]:0,buddy=buddyBonus(s);s.breakdown.hab=points;s.breakdown.buddy=buddy;s.score[s.alliance]+=points+buddy;s.mode='finished';s.phase='finished';s.robot.vx=0;s.robot.vz=0;
   s.robot.driveVelocity=0;s.robot.liftVelocity=0;event(s,'match-end',{habLevel:level,habPoints:points});announce(s,`Match complete · HAB +${points}`);
 }
 export function tick(s,input={},dt=1/60){
@@ -256,11 +248,14 @@ export function tick(s,input={},dt=1/60){
   const r=s.robot,p=profileFor(s);
   for(const port of s.ports)port.cooldown=Math.max(0,port.cooldown-dt);
   const manual=Math.abs(input.forward||0)+Math.abs(input.strafe||0)+Math.abs(input.turn||0)>.01;
+  if(manual&&s.buddyArmed&&!s.robot.climb&&!s.buddyRaised){s.buddyArmed=false;for(const partner of s.partners){partner.loaded=false;partner.stage='exit';}announce(s,'Partners unloading for manual driving.');}
   if(manual&&s.assist){const transferring=s.assist.type!=='station'&&s.assist.stage==='transfer'&&s.assist.stageTime>.25;s.assist=null;if(transferring)drop(s);announce(s,transferring?'Transfer interrupted — piece dropped.':'Manual control — auto-align cancelled.');}
   if(r.climb)updateClimb(s,dt);
   else if(s.assist)updateAssist(s,dt);
+  else if(s.buddyRaised){r.vx=0;r.vz=0;r.driveVelocity=0;r.omega=0;}
   else{
-    updateDrive(r,p,input,s.speedScale,s.turnScale||1.35,s.acceleration||4.8,s.driveFrame,dt);
+    const oldHeading=r.heading;updateDrive(r,p,input,s.speedScale,s.turnScale||1.35,s.acceleration||9.6,s.driveFrame,dt);
+    if(supportHeight(r.x,r.z,r.heading)>r.y+.105){r.heading=oldHeading;r.omega=0;}
     moveRobot(s,r.vx,r.vz,dt);
     const desiredLift=s.action?.source==='floor'?(s.action.kind==='hatch'?.12:.19):.48+(r.level-1)*.71;updateLift(r,p,desiredLift,dt);
   }
@@ -269,7 +264,8 @@ export function tick(s,input={},dt=1/60){
       if(!piece||piece.active&&Math.hypot(piece.x-r.x,piece.z-r.z)<1.3){r.held=a.kind;if(piece)piece.active=false;event(s,'collect',{piece:a.kind,source:a.source});announce(s,`${a.kind==='hatch'?'Hatch panel':'Cargo'} collected`);}else announce(s,'Piece moved out of the intake.');s.action=null;
     }
   }
-  if(s.mode==='match'&&s.phase==='sandstorm'&&!s.sandstormAwarded&&Math.abs(r.x)<5.35){const points=s.startingLevel===2?6:3;s.sandstormAwarded=true;s.breakdown.sandstorm=points;s.score[s.alliance]+=points;event(s,'hab-exit',{points});}
+  if(s.mode==='match'&&s.phase==='sandstorm'&&!s.sandstormAwarded&&Math.abs(r.x)<5.35){const points=s.startingLevel===2?6:3;s.sandstormAwarded=true;s.breakdown.sandstorm+=points;s.score[s.alliance]+=points;event(s,'hab-exit',{points});}
+  if(Math.abs(r.x)<5.31)s.exitedHab=true;updatePartners(s,p,dt);
   updateFlights(s,dt);updatePieces(s,dt);
 }
 export const snapshot=s=>JSON.parse(JSON.stringify(s));
@@ -283,12 +279,13 @@ export function validateReplay(data){
     if(!r||!['x','z','heading'].every(k=>Number.isFinite(r[k]))||Math.abs(r.x)>10||Math.abs(r.z)>6||![1,2,3].includes(r.level)||![null,'hatch','cargo'].includes(r.held))throw Error('Invalid replay robot.');
     if(!Array.isArray(s.ports)||s.ports.length!==40||!Array.isArray(s.pieces)||s.pieces.length>500||!s.pieces.every(g=>Number.isFinite(g.x)&&Number.isFinite(g.z)&&Math.abs(g.x)<20&&Math.abs(g.z)<10))throw Error('Invalid replay field.');
     const clean=createState(s.profileId,s.alliance,clamp(Number(s.speedScale)||1,.7,1.25));
-    clean.turnScale=clamp(Number(s.turnScale)||1.35,.75,2);clean.acceleration=clamp(Number(s.acceleration)||4.8,2.4,8.64);
+    clean.turnScale=clamp(Number(s.turnScale)||1.35,.75,2);clean.acceleration=clamp(Number(s.acceleration)||9.6,2.4,14.4);clean.driveFrame=['camera','robot','field'].includes(s.driveFrame)?s.driveFrame:'field';clean.buddyArmed=!!s.buddyArmed;clean.buddyRaised=!!s.buddyRaised;clean.buddyDeployment=clamp(Number(s.buddyDeployment)||0,0,1);
     Object.assign(clean.robot,{x:r.x,z:r.z,heading:r.heading,level:r.level,held:r.held,y:clamp(Number(r.y)||0,0,1),lift:clamp(Number(r.lift)||.48,.10,2.5),liftTarget:clamp(Number(r.liftTarget)||Number(r.lift)||.48,.10,2.5),liftVelocity:clamp(Number(r.liftVelocity)||0,-2,2)});
     for(let i=0;i<40;i++){clean.ports[i].hatch=!!s.ports[i].hatch;clean.ports[i].cargo=!!s.ports[i].cargo;}
     clean.pieces=s.pieces.map(g=>({...newPiece(g.kind==='hatch'?'hatch':'cargo',g.x,g.z),y:clamp(Number(g.y)||CARGO_RADIUS,.005,4),spin:Number(g.spin)||0,active:!!g.active}));
-    if(r.climb&&['time','duration','fromX','fromY','targetX','targetY','target'].every(k=>Number.isFinite(r.climb[k]))&&r.climb.duration>0&&r.climb.duration<20&&[2,3].includes(r.climb.target)&&['lift','traverse','retract'].includes(r.climb.stage))clean.robot.climb={time:clamp(r.climb.time,0,20),duration:r.climb.duration,fromX:clamp(r.climb.fromX,-9,9),fromY:clamp(r.climb.fromY,0,1),targetX:clamp(r.climb.targetX,-9,9),targetY:clamp(r.climb.targetY,0,1),target:r.climb.target,stage:r.climb.stage};
+    if(r.climb&&['time','duration','fromX','fromY','targetX','targetY','target'].every(k=>Number.isFinite(r.climb[k]))&&r.climb.duration>0&&r.climb.duration<20&&[2,3].includes(r.climb.target)&&['prepare','lift','traverse','land','retract'].includes(r.climb.stage))clean.robot.climb={time:clamp(r.climb.time,0,20),duration:r.climb.duration,fromX:clamp(r.climb.fromX,-9,9),fromY:clamp(r.climb.fromY,0,1),targetX:clamp(r.climb.targetX,-9,9),targetY:clamp(r.climb.targetY,0,1),target:r.climb.target,stage:r.climb.stage,stageTime:clamp(Number(r.climb.stageTime)||0,0,20),heading:clamp(Number(r.climb.heading)||r.heading,-10,10),fromHeading:clamp(Number(r.climb.fromHeading)||r.heading,-10,10),buddy:!!r.climb.buddy,feet:Array.isArray(r.climb.feet)&&r.climb.feet.length===4?r.climb.feet.map(f=>({x:clamp(Number(f.x)||0,-.4,.4),z:clamp(Number(f.z)||0,-.4,.4),y:clamp(Number(f.y)||0,0,1.2)})):feetFor(clean.robot)};
     if(Array.isArray(s.flights)&&s.flights.length<=20)clean.flights=s.flights.filter(f=>['x','y','z','vx','vy','vz','time','duration'].every(k=>Number.isFinite(f[k]))&&clean.ports.some(p=>p.id===f.portId)).map(f=>({kind:'cargo',x:clamp(f.x,-10,10),y:clamp(f.y,0,5),z:clamp(f.z,-6,6),vx:clamp(f.vx,-20,20),vy:clamp(f.vy,-20,20),vz:clamp(f.vz,-20,20),time:clamp(f.time,0,10),duration:clamp(f.duration,.01,10),portId:f.portId}));
+    if(profileFor(clean).buddyCapacity&&Array.isArray(s.partners)&&s.partners.length<=2)clean.partners=s.partners.filter(p=>['x','y','z','heading'].every(k=>Number.isFinite(p[k]))).map((p,i)=>({id:`partner-${i}`,x:clamp(p.x,-9,9),z:clamp(p.z,-5,5),y:clamp(p.y,0,1),heading:wrap(p.heading),loaded:!!p.loaded,exited:!!p.exited,stage:'idle'}));
     const a=s.assist;
     if(a&&['hatch','cargo'].includes(a.kind)&&Number.isFinite(a.stageTime)&&Number.isFinite(a.time)){
       if(a.type==='station'&&[-2.85,2.85].includes(a.stationZ))clean.assist={type:'station',kind:a.kind,stationZ:a.stationZ,time:clamp(a.time,0,20),stage:a.stage==='transfer'?'transfer':'approach',stageTime:clamp(a.stageTime,0,1)};

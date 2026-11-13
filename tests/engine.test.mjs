@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createState,tick,collect,place,drop,changeLevel,startClimb,habLevel,newPiece,phaseAt,validateReplay,snapshot,targetStatus,portAnchor,validPort,wrap} from '../dist/engine.js';
+import {createState,tick,collect,place,drop,changeLevel,startClimb,deployBuddies,habLevel,newPiece,phaseAt,validateReplay,snapshot,targetStatus,portAnchor,validPort,wrap} from '../dist/engine.js';
 import {DriverInput} from '../dist/input.js';
 function advance(s,input={},seconds=1){for(let i=0;i<Math.ceil(seconds*60);i++)tick(s,input,1/60);}
 test('simultaneous driver keys remain independent of piece switching',()=>{
@@ -69,8 +69,8 @@ test('empty elevators move gradually to selected levels and back down',()=>{
 });
 test('tank and swerve accelerate and brake rather than snapping to speed',()=>{
   for(const id of ['elevator','swerve']){
-    const s=createState(id);Object.assign(s.robot,{x:-4.5,z:1.3,y:0});tick(s,{forward:1});const start=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(start>0&&start<.12);
-    advance(s,{forward:1},.25);const mid=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(mid>start&&mid<1.5);
+    const s=createState(id);Object.assign(s.robot,{x:-4.5,z:1.3,y:0});tick(s,{forward:1});const start=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(start>0&&start<.17);
+    advance(s,{forward:1},.25);const mid=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(mid>start&&mid<2.7);
     advance(s,{forward:1},.5);const fast=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(fast>mid&&fast<=3.71);
     tick(s,{});const braking=Math.hypot(s.robot.vx,s.robot.vz);assert.ok(braking>0&&braking<fast);advance(s,{},1);assert.ok(Math.hypot(s.robot.vx,s.robot.vz)<.001);
   }
@@ -92,8 +92,8 @@ test('robot bumpers push cargo and momentum decays on the carpet',()=>{
   const speed=Math.abs(g.vx);advance(s,{},1);assert.ok(Math.abs(g.vx)<speed);
 });
 test('higher HAB decks require the supported climb sequence',()=>{
-  const s=createState();Object.assign(s.robot,{x:-6.4,z:0,y:.08,heading:-Math.PI/2,driveVelocity:1.5,vx:-1.5,omega:.5});s.climbTarget=3;
-  startClimb(s);assert.ok(s.robot.climb);assert.equal(s.robot.driveVelocity,0);assert.equal(s.robot.omega,0);advance(s,{},2);assert.equal(s.robot.climb.stage,'traverse');assert.equal(habLevel(s),0);advance(s,{},5);assert.equal(habLevel(s),3);assert.equal(s.robot.x,-7.48);
+  const s=createState();Object.assign(s.robot,{x:-6.25,z:0,y:.08,heading:-Math.PI/2,driveVelocity:1.5,vx:-1.5,omega:.5});s.climbTarget=3;
+  startClimb(s);assert.ok(s.robot.climb);assert.equal(s.robot.driveVelocity,0);assert.equal(s.robot.omega,0);advance(s,{},2);assert.equal(s.robot.climb.stage,'traverse');assert.equal(habLevel(s),0);advance(s,{},7);assert.equal(habLevel(s),3);assert.equal(s.robot.x,-7.51);
   s.mode='match';s.elapsed=152.99;tick(s);assert.equal(s.breakdown.hab,12);assert.equal(s.mode,'finished');
 });
 test('reach restrictions and replay validation remain enforced',()=>{
@@ -145,4 +145,50 @@ test('both alliances can back into hatch and cargo poses at ships and rockets',(
     for(let i=0;i<600&&(s.assist||s.flights.length);i++){const before=s.robot.heading;tick(s);angle+=Math.abs(wrap(s.robot.heading-before));}
     assert.equal(s.score[alliance],kind==='hatch'?2:3,`${alliance}/${id}/${kind}/${structure}`);assert.ok(angle<.02);
   }
+});
+
+test('camera-relative swerve follows the view at every robot orientation',()=>{
+  for(const camera of [0,.7,Math.PI,-2])for(const heading of [0,1,2,-2]){
+    const s=createState('swerve');Object.assign(s.robot,{x:4.2,z:0,y:0,heading});
+    advance(s,{forward:1,referenceHeading:camera},.2);
+    assert.ok(Math.abs(Math.atan2(s.robot.vx,s.robot.vz)-camera)<1e-8);
+  }
+  const s=createState('swerve');Object.assign(s.robot,{x:4,z:0,y:0});advance(s,{forward:1,strafe:1,turn:1,referenceHeading:0},.2);
+  assert.ok(s.robot.vx>0&&s.robot.vz>0&&s.robot.omega>0);assert.ok(Math.hypot(s.robot.vx,s.robot.vz)<=s.acceleration*.201);
+});
+
+test('HAB body and all four feet stay above their support surface throughout climbs',async()=>{
+  const {supportHeight,terrainHeight}=await import('../dist/hab.js');
+  for(const alliance of ['red','blue'])for(const level of [2,3]){
+    const s=createState('elevator',alliance),side=alliance==='red'?-1:1;
+    Object.assign(s.robot,{x:side*6.25,z:level===3?0:1.12,y:.08,heading:side*Math.PI/2});s.climbTarget=level;startClimb(s);assert.ok(s.robot.climb);
+    for(let i=0;i<720&&s.robot.climb;i++){
+      tick(s);const r=s.robot;assert.ok(r.y>=supportHeight(r.x,r.z,r.heading)-.001);
+      for(const f of r.climb?.feet||[]){const x=r.x+f.x*Math.cos(r.heading)+f.z*Math.sin(r.heading),z=r.z-f.x*Math.sin(r.heading)+f.z*Math.cos(r.heading);assert.ok(f.y-.014>=terrainHeight(x,z)-.001);}
+    }
+    assert.equal(s.robot.climb,null);assert.equal(habLevel(s),level);
+  }
+});
+
+test('two practice allies board, rise, replay, and receive supported HAB points',()=>{
+  for(const alliance of ['red','blue']){
+    const s=createState('buddy-lifter',alliance),side=alliance==='red'?-1:1;
+    Object.assign(s.robot,{x:side*6.25,z:0,y:.08,heading:side*Math.PI/2});
+    assert.match(deployBuddies(s),/deploying/);advance(s,{},4);assert.equal(s.partners.filter(p=>p.loaded).length,2);
+    startClimb(s);assert.equal(s.robot.climb.buddy,true);advance(s,{},10);assert.equal(habLevel(s),3);assert.equal(s.buddyRaised,true);
+    assert.ok(s.partners.every(p=>p.y>=.60));
+    const clean=validateReplay({format:'deepspacesim-replay-v2',frames:[{time:s.elapsed,state:snapshot(s)}]}).frames[0].state;
+    assert.equal(clean.partners.length,2);assert.equal(clean.buddyRaised,true);assert.equal(clean.driveFrame,'camera');
+    s.mode='match';s.elapsed=152.99;tick(s);assert.equal(s.breakdown.hab,12);assert.equal(s.breakdown.buddy,24);
+  }
+});
+
+test('practice allies exit during Sandstorm and stop during field reset',()=>{
+  const s=createState('buddy-lifter','red',1,'match');advance(s,{},4);assert.ok(s.partners.every(p=>p.exited));assert.equal(s.breakdown.sandstorm,6);
+  s.elapsed=14.99;tick(s);const pose=snapshot(s.partners);advance(s,{},2);assert.deepEqual(s.partners,pose);
+});
+
+test('swerve alignment translates directly while rotating toward the port',()=>{
+  const s=createState('swerve');Object.assign(s.robot,{x:-3.9,z:-.37,y:0,heading:0,held:'hatch'});place(s);
+  const x=s.robot.x,h=s.robot.heading;advance(s,{},.1);assert.ok(s.robot.x>x);assert.ok(s.robot.heading>h);advance(s,{},3);assert.equal(s.score.red,2);
 });

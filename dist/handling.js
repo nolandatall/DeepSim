@@ -15,14 +15,15 @@ export function updateDrive(robot,profile,input,speedScale,turnScale,acceleratio
   robot.heading=Math.atan2(Math.sin(robot.heading+robot.omega*dt),Math.cos(robot.heading+robot.omega*dt));
   let forward=clamp(input.forward||0,-1,1),left=profile.drive==='swerve'?clamp(input.strafe||0,-1,1):0;
   const length=Math.max(1,Math.hypot(forward,left));forward/=length;left/=length;
-  const speed=profile.speed*speedScale,braking=Math.abs(forward)+Math.abs(left)<.001?1.6:1;
+  const speed=profile.speed*speedScale,braking=Math.abs(forward)+Math.abs(left)<.001?2.7:1;
   if(profile.drive==='tank'){
     const current=Number.isFinite(robot.driveVelocity)?robot.driveVelocity:robot.vx*Math.sin(robot.heading)+robot.vz*Math.cos(robot.heading);
     robot.driveVelocity=approach(current,forward*speed,acceleration*braking*dt);
     robot.vx=Math.sin(robot.heading)*robot.driveVelocity;robot.vz=Math.cos(robot.heading)*robot.driveVelocity;
   }else{
-    const tx=driveFrame==='field'?-left*speed:(Math.sin(robot.heading)*forward+Math.cos(robot.heading)*left)*speed;
-    const tz=driveFrame==='field'?-forward*speed:(Math.cos(robot.heading)*forward-Math.sin(robot.heading)*left)*speed;
+    const reference=driveFrame==='robot'?robot.heading:driveFrame==='camera'&&Number.isFinite(input.referenceHeading)?input.referenceHeading:Math.PI;
+    const tx=(Math.sin(reference)*forward+Math.cos(reference)*left)*speed;
+    const tz=(Math.cos(reference)*forward-Math.sin(reference)*left)*speed;
     const dx=tx-robot.vx,dz=tz-robot.vz,distance=Math.hypot(dx,dz),step=Math.min(distance,acceleration*braking*dt);
     if(distance>0){robot.vx+=dx/distance*step;robot.vz+=dz/distance*step;}
   }
