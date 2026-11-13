@@ -6,6 +6,7 @@ import {depotCargo,DEPOTS} from './depots.js';
 import {routeRocketCargo,nextShotRandom,rocketRest,rocketExit} from './rocket-routing.js';
 import {updateLift,updateDrive} from './handling.js';
 import {stepAlignment} from './alignment.js';
+import {rankingPoints} from './match-results.js';
 import {terrainHeight,supportHeight,platformLevel,feetFor,advanceClimb,canTraverse,groundPose,habDriveAllowed,crossedHabLine} from './hab.js';
 import {applyShipPresets} from './ship-presets.js';
 import {resolveStart} from './starts.js';
@@ -47,7 +48,7 @@ export function createState(profileId='elevator',alliance='red',speedScale=1,mod
   const start=resolveStart(profile,alliance,options),startingLevel=start.level;
   const preload=options.preload==='cargo'&&!profile.hatchOnly?'cargo':options.preload==='none'?null:'hatch';
   const ports=makePorts(),score=applyShipPresets(ports,mode,options.shipPresets);
-  return {version:11,alignTimeScale:clamp(Number(options.alignTimeScale)||1,.5,2),shotSeed:(Number(options.shotSeed)>>>0)||((Math.random()*4294967295)>>>0)||1,profileId:profile.id,alliance,speedScale,turnScale:clamp(Number(options.turnScale)||1,.75,2),acceleration:clamp(Number(options.acceleration)||12,6,18),mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
+  return {version:12,matchType:mode==='sandbox'?'practice':options.matchType==='playoff'?'playoff':'qualification',habPoints:{red:0,blue:0},rankingPoints:null,alignTimeScale:clamp(Number(options.alignTimeScale)||1,.5,2),shotSeed:(Number(options.shotSeed)>>>0)||((Math.random()*4294967295)>>>0)||1,profileId:profile.id,alliance,speedScale,turnScale:clamp(Number(options.turnScale)||1,.75,2),acceleration:clamp(Number(options.acceleration)||12,6,18),mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
     robot:{x:start.x,z:start.z,y:startingLevel===2?.23:.08,heading:start.heading,pitch:0,roll:0,vy:0,vx:0,vz:0,driveVelocity:0,level:1,lift:.48,liftTarget:.48,liftVelocity:0,held:mode==='match'?preload:null,omega:0,climb:null},
     ports,pieces:[...depotCargo(),...(mode==='sandbox'?[-1,1].flatMap(side=>[-1.85,1.85].map(z=>newPiece('hatch',side*4.7,z))):[])],
     score,scored:{hatch:0,cargo:0},breakdown:{preset:score[alliance],pieces:0,sandstorm:0,hab:0,buddy:0},
@@ -280,9 +281,10 @@ function beginReset(s){
   announce(s,'Field reset · 3 seconds · robots stopped');
 }
 function finish(s){
-  const level=habLevel(s),points=s.exitedHab?[0,3,6,12][level]:0,buddy=buddyBonus(s);s.breakdown.hab=points;s.breakdown.buddy=buddy;s.score[s.alliance]+=points+buddy;s.mode='finished';s.phase='finished';s.robot.vx=0;s.robot.vz=0;
-  s.robot.driveVelocity=0;s.robot.liftVelocity=0;event(s,'match-end',{habLevel:level,habPoints:points});announce(s,`Match complete · HAB +${points}`);
+  const level=habLevel(s),points=s.exitedHab?[0,3,6,12][level]:0,buddy=buddyBonus(s);s.breakdown.hab=points;s.breakdown.buddy=buddy;s.habPoints??={red:0,blue:0};s.habPoints[s.alliance]=points+buddy;s.score[s.alliance]+=points+buddy;s.mode='finished';s.phase='finished';s.robot.vx=0;s.robot.vz=0;
+  s.robot.driveVelocity=0;s.robot.liftVelocity=0;s.rankingPoints=rankingPoints(s);event(s,'match-end',{habLevel:level,habPoints:points});announce(s,`Match complete · HAB +${points}`);
 }
+export function finishPractice(s){if(s.mode==='sandbox'){s.matchType='practice';finish(s);}}
 export function tick(s,input={},dt=1/60){
   if(s.mode==='finished')return;
   dt=clamp(dt,0,1/30);s.elapsed+=dt;s.phase=phaseAt(s);s.matchTime=s.mode==='match'?Math.min(150,s.elapsed-Math.min(3,Math.max(0,s.elapsed-15))):s.elapsed;
@@ -342,7 +344,7 @@ export function validateReplay(data){
       else if(clean.ports.some(p=>p.id===a.portId))clean.assist={kind:a.kind,portId:a.portId,time:clamp(a.time,0,20),stage:a.stage==='transfer'?'transfer':'approach',stageTime:clamp(a.stageTime,0,1)};
     }
     clean.score={red:clamp(Number(s.score?.red)||0,0,99999),blue:clamp(Number(s.score?.blue)||0,0,99999)};clean.scored={hatch:clamp(Number(s.scored?.hatch)||0,0,9999),cargo:clamp(Number(s.scored?.cargo)||0,0,9999)};
-    clean.mode=['match','finished','sandbox'].includes(s.mode)?s.mode:'sandbox';clean.matchTime=clamp(Number(s.matchTime)||0,0,150);clean.elapsed=frame.time;clean.phase=s.phase||'sandbox';clean.breakdown=s.breakdown&&Object.values(s.breakdown).every(Number.isFinite)?s.breakdown:clean.breakdown;
+    clean.mode=['match','finished','sandbox'].includes(s.mode)?s.mode:'sandbox';clean.matchType=['qualification','playoff','practice'].includes(s.matchType)?s.matchType:clean.mode==='sandbox'?'practice':'qualification';clean.habPoints={red:clamp(Number(s.habPoints?.red)||0,0,100),blue:clamp(Number(s.habPoints?.blue)||0,0,100)};clean.rankingPoints=clean.mode==='finished'?rankingPoints(clean):null;clean.matchTime=clamp(Number(s.matchTime)||0,0,150);clean.elapsed=frame.time;clean.phase=s.phase||'sandbox';clean.breakdown=s.breakdown&&Object.values(s.breakdown).every(Number.isFinite)?s.breakdown:clean.breakdown;
     return {time:frame.time,state:clean};
   });return {format:'deepspacesim-replay-v2',frames};
 }

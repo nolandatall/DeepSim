@@ -1,7 +1,7 @@
 {
   "name": "DeepSim",
-  "version": "0.9.0",
-  "stage": "Settings menu, remappable inputs, gamepad/touch driving and adjustable alignment time",
+  "version": "0.9.1",
+  "stage": "Compact HUD, match summary, qualification RP and in-player replay speed",
   "implemented": [
     "Main menu with Singleplayer, Multiplayer availability panel, and Replays",
     "Separate six-archetype robot hangar",
@@ -112,7 +112,12 @@
     "Rendering-only FPS caps, FPS counter, resolution, shadows, camera FOV/default, fullscreen and match cue volume",
     "Remappable keyboard actions with conflict swaps and unbinding; live HUD keycaps",
     "Gamepad axes, deadzone, turn sensitivity, inversion and remappable buttons; optional multi-touch controls",
-    "Replay auto-save preference and playback speeds"
+    "Replay auto-save preference and playback speeds",
+    "Compact driver card with L1/L2/L3 labels and Climb L2/L3 selector; larger text",
+    "Bottom Climb H, Camera Tab, and Restart backtick controls; replay/save reserved for endscreen",
+    "Endscreen breakdown of hatch/cargo counts, preset cargo, Sandstorm, climb and partner points",
+    "Table 5-1 qualification-style practice RP: win/tie, 15+ HAB docking and one full rocket; no playoff RP",
+    "Replay speed selection directly in the player; sandbox finish action opens its summary"
   ],
   "limitations": [
     "One controlled robot; Buddy Lifter has two scripted practice partners; no AI opponents",
@@ -134,7 +139,7 @@
     "Older recordings retain their original robot paths while the displayed field uses the updated geometry"
   ],
   "validation": {
-    "automated": "94 tests pass including settings normalization/storage recovery, conflict-swapping bindings, controller samples and alignment-time behavior.",
+    "automated": "98 tests pass including RP thresholds, complete-rocket checks, point/count summaries, replay preservation, and backtick defaults.",
     "browser": "Reviewed the supplied official animation at 0:39-0:44 for depot structure and staging and 1:20-1:25 for unsecured cargo release. Verified corrected carpet/L-rail depot, the separate end/side cargo-ship layout, slow spill at intermediate/settled frames, and green/red hatch plus green cargo scoring guides in the Sandstorm robot camera. No console warnings/errors observed. Screenshots in research/v081.",
     "performance": "Matched local Tank/Stable follow driving view: previous v0.7.0 1506 draw calls versus optimized 496 (67.1% fewer). Optimized preview reported 60 FPS at 115% render scale. This is a local observation, not an M2 Air frame-rate guarantee."
   },

@@ -1,4 +1,4 @@
-# DeepSim 0.9.0
+# DeepSim 0.9.1
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 94 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 98 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -55,3 +55,11 @@ Replay playback interpolates robot and moving-piece poses between saved snapshot
 Open Settings from the main menu or header. General controls FPS cap, FPS display, render resolution, shadows, fullscreen, default camera, camera FOV and match-cue volume. Input provides remappable keyboard actions, reset/unbind/conflict swapping, browser Gamepad axes/button maps, deadzone/sensitivity/inversion, and optional touch controls. Replay provides automatic saving and playback speed. Save applies and stores preferences in this browser; Cancel discards the draft. There is no account or online chat in DeepSim.
 
 Drive speed and Auto-align time are in Advanced handling during setup. Higher auto-align percentages slow alignment movement and turning; reach and scoring accuracy are unchanged. Auto-align time can also be adjusted through Controls during play. The actual duration depends on approach distance and orientation.
+
+## HUD and results
+
+The compact driver panel shows L1/L2/L3 and Climb L2/L3. Climb H, camera Tab, Drop Q and restart backtick are in the bottom controls; keys remain remappable. Replay and Save replay are on the endscreen, which lists piece counts and points, secured preset cargo, Sandstorm, robot climb and supported partners. End sandbox opens the same summary for unlimited sessions.
+
+Qualification-style practice RP follow manual Table 5-1: win 2 or tie 1; at least 15 HAB-climb points 1; one rocket with all six scored hatches and six cargo 1. A Playoff match type awards no RP. Singleplayer practice compares against the displayed opponent score; it does not model a complete opposing alliance.
+
+Replay speed can be changed directly in the replay player from 0.25× through 4× without opening Settings. Settings still specifies the default speed.

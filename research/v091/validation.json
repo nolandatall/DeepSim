@@ -1,0 +1,28 @@
+{
+  "version": "0.9.1",
+  "automated": {
+    "passed": 98,
+    "failed": 0
+  },
+  "manualReference": "2019 Game Manual Table 5-1 (local supplied PDF page 42). Qualification RP: win 2, tie 1, HAB climb total at least 15 gives 1, one rocket with six scored hatches and six cargo gives 1; no playoff RP.",
+  "browser": [
+    "Driver card shows L1/L2/L3 and Climb L3/C with larger text. No Drop or Align & climb row.",
+    "Camera selector removed; Climb H, Camera Tab, Restart backtick shown along the bottom.",
+    "No replay or save controls during active play.",
+    "Completed a full qualification-style singleplayer match: 1 hatch (2), 1 secured preset cargo (3), L1 Sandstorm exit (3), L3 climb (12) = 20 points.",
+    "Endscreen showed all contribution counts, 20 total points and 2/4 practice RP.",
+    "Watch replay and Save replay present on endscreen.",
+    "Changed replay speed to 4\u00d7 and observed time advance; selected 0.5\u00d7 directly in player.",
+    "Pressed backtick in sandbox after selecting L3 height; restart reset scoring height to L1.",
+    "End sandbox opened Session complete and explicitly showed no RP.",
+    "No browser warnings or errors observed."
+  ],
+  "limitations": [
+    "Singleplayer practice RP compare with the displayed opponent score; this simulator does not yet play a complete opposing alliance."
+  ],
+  "screenshots": [
+    "compact-hud.png",
+    "match-results.png",
+    "replay-speed.png"
+  ]
+}
