@@ -1,4 +1,4 @@
-# DeepSim 0.9.12
+# DeepSim 0.9.13
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 146 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 150 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -126,3 +126,9 @@ Live rendering now interpolates pooled robot, elevator, cargo, and partner poses
 Loose cargo use two instanced draws with the same textured spheres and outlines. Shared immutable field materials and batched hatch geometry reduce repeated draw submissions. The game no longer rebuilds a nested JSON visual signature every animation callback, or refreshes hidden setup/results panels during driving.
 
 The local 1280×720 driving comparison with a 120-FPS cap used 459 draw calls before and 260 after. Both runs were display-paced at about 60 FPS; this is a draw-work reduction, not a measured 120-FPS claim for Arc. CPU frame timings varied and did not demonstrate a reliable CPU-time reduction. See `research/v0912/validation.json` for timings and conditions.
+
+
+## Hatch transfer and stable camera correction (0.9.13)
+The live-render pose pool now removes absent fields when reusing an object. A loading-station assist previously left `type: station` and `stationZ` behind when the same buffer was reused by a scoring assist, routing the transfer visual through the loading-station animation. Expired pickup/release metadata is cleared as well. Tests cover station pickup followed by hatch scoring for every archetype, both alliances, and supported heights.
+
+Stable follow has a 10% shorter horizontal offset and a matching reduction in camera height. Its alliance-facing behavior, midfield hysteresis, smooth turn, and independence from robot heading remain intact.

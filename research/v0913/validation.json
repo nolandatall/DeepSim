@@ -1,0 +1,11 @@
+{
+  "version":"0.9.13",
+  "reportedRecording":"Screen Recording 2026-11-13 at 02.57.42.mov",
+  "review":"Reviewed 12 frames across the 9.35-second recording; user identified hatch/auto-align behavior as the concern.",
+  "reproducedRegression":"Station-specific type/stationZ and navigation fields persisted in reused live-render assist objects after switching to scoring. Regression test fails on v0.9.12 and passes with exact-shape copying.",
+  "fix":"Clear absent fields before assigning pooled render records; keep interpolation and authoritative scoring state separate.",
+  "camera":"Stable follow horizontal and vertical offsets reduced 10%; alliance facing, heading independence and midfield transition preserved.",
+  "tests":{"passed":150,"failed":0},
+  "integrationCoverage":"Station hatch pickup followed by rocket hatch transfer for all eight archetypes, both alliances, L1 and each archetype's maximum supported height.",
+  "browser":{"url":"http://localhost:4174/","checks":["Tank station hatch pickup", "Drive to rocket and align/score", "Hatch attached, held piece cleared, hatch count 1, score 2", "Follow and closer stable-follow camera views"],"consoleErrors":[],"screenshots":["hatch-scored.png","stable-follow.png"]}
+}

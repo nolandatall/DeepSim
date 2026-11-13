@@ -15,7 +15,7 @@ test('Stable follow crosses midfield with a smooth constant-distance orbit and n
  const s=createState(),camera=createStableFollowCamera();Object.assign(s.robot,{x:-1,z:0,y:0});let previous=camera.pose(s);
  for(const x of [-.1,.1,-.2,.2]){s.robot.x=x;assert.equal(camera.pose(s).facing,'red');}
  s.robot.x=.31;previous=camera.pose(s);assert.equal(previous.facing,'blue');assert.ok(previous.turning);assert.ok(previous.position.x>s.robot.x,'first frame must not snap to the opposite end');
- for(let i=0;i<90;i++){const next=camera.pose(s);assert.ok(Math.abs(Math.hypot(next.position.x-s.robot.x,next.position.z-s.robot.z)-Math.hypot(4.5,2.1))<1e-10);assert.ok(Math.hypot(next.position.x-previous.position.x,next.position.z-previous.position.z)<2.1);previous=next;}
+ for(let i=0;i<90;i++){const next=camera.pose(s);assert.ok(Math.abs(Math.hypot(next.position.x-s.robot.x,next.position.z-s.robot.z)-Math.hypot(4.05,1.89))<1e-10);assert.ok(Math.hypot(next.position.x-previous.position.x,next.position.z-previous.position.z)<2.1);previous=next;}
  assert.equal(previous.turning,false);assert.ok(previous.target.x>previous.position.x);
  for(const x of [.1,-.1,.2,-.2]){s.robot.x=x;assert.equal(camera.pose(s).facing,'blue');}
  s.robot.x=-.31;assert.equal(camera.pose(s).facing,'red');

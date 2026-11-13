@@ -26,12 +26,12 @@ export function createStableFollowCamera(){
   const r=s.robot;
   if(!side)side=Math.sign(r.x)||(s.alliance==='red'?-1:1);
   else if(r.x>.30)side=1;else if(r.x<-.30)side=-1;
-  const targetYaw=Math.atan2(-side*4.5,2.1),radius=Math.hypot(4.5,2.1);
+  const targetYaw=Math.atan2(-side*4.05,1.89),radius=Math.hypot(4.05,1.89);
   if(yaw===null)yaw=targetYaw;
   else{const error=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw));yaw+=error*(1-Math.exp(-Math.max(0,Math.min(.1,dt))*12));}
   const error=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw)),turning=Math.abs(error)>.001;
   if(!turning)yaw=targetYaw;
   const x=Math.sin(yaw)*radius,z=Math.cos(yaw)*radius;
-  return {position:{x:r.x+x,y:r.y+4.5,z:r.z+z},target:{x:r.x-x/9,y:r.y+.25,z:r.z},facing:side<0?'red':'blue',turning};
+  return {position:{x:r.x+x,y:r.y+4.05,z:r.z+z},target:{x:r.x-x/9,y:r.y+.25,z:r.z},facing:side<0?'red':'blue',turning};
  }};
 }
