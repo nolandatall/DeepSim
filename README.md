@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 150 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 153 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -132,3 +132,9 @@ The local 1280×720 driving comparison with a 120-FPS cap used 459 draw calls be
 The live-render pose pool now removes absent fields when reusing an object. A loading-station assist previously left `type: station` and `stationZ` behind when the same buffer was reused by a scoring assist, routing the transfer visual through the loading-station animation. Expired pickup/release metadata is cleared as well. Tests cover station pickup followed by hatch scoring for every archetype, both alliances, and supported heights.
 
 Stable follow has a 10% shorter horizontal offset and a matching reduction in camera height. Its alliance-facing behavior, midfield hysteresis, smooth turn, and independence from robot heading remain intact.
+
+
+## Manual-inspired field models (included in 0.9.13)
+Rockets now use a curved alliance/black nose, swept guardrail wings joined to the body, gray flat skins with rivet detail, black hook-tape strips, and circular-bulge hatch openings with the manual's neck extensions. The three round cargo ports and all existing scoring anchors/heights are preserved. The cosmetic model follows the supplied manual figures while retaining the simulator's established field placement.
+
+Hatch panels keep their 19-inch outside diameter, 6-inch center hole and 3/16-inch thickness, with clear polycarbonate, a white perimeter tape ring, yellow/charcoal graphics and opposing 2019 marks. Shared textures, geometry and batched printed faces are used for ground, feeder, held, scored and robot-thumbnail panels.

@@ -43,7 +43,7 @@ export function createIllustratedMaterials(){
     let edges=edgeCache.get(mesh.geometry);
     if(!edges){edges=new THREE.EdgesGeometry(mesh.geometry,mesh.geometry.type==='TorusGeometry'?55:30);edgeCache.set(mesh.geometry,edges);}
     const lines=new THREE.LineSegments(edges,edgeMaterial);lines.userData.ink=true;mesh.add(lines);
-    if(['SphereGeometry','CylinderGeometry','ConeGeometry','TorusGeometry'].includes(mesh.geometry.type)){
+    if(['SphereGeometry','CylinderGeometry','ConeGeometry','TorusGeometry','LatheGeometry'].includes(mesh.geometry.type)){
       const silhouette=new THREE.Mesh(mesh.geometry,silhouetteMaterial);silhouette.userData.ink=true;silhouette.frustumCulled=mesh.frustumCulled;mesh.add(silhouette);
     }
   }

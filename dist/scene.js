@@ -1,3 +1,4 @@
+import {createHatchFactory} from './hatch-model.js';
 import {createCargoInstances} from './cargo-instances.js';
 import {STATION_X,STATION_Z} from './loading-stations.js';
 import {fieldMarkings} from './field-markings.js';
@@ -40,11 +41,7 @@ export function createScene(container,initial){
   ctx.beginPath();ctx.moveTo(0,256);ctx.lineTo(1024,256);ctx.stroke();ctx.fillStyle='#ffe9b7';ctx.textAlign='center';ctx.font='bold 43px sans-serif';ctx.fillText('CARGO',512,224);ctx.font='20px sans-serif';ctx.fillText('13 IN / 2019',512,255);
   const cargoTexture=new THREE.CanvasTexture(c);cargoTexture.colorSpace=THREE.SRGBColorSpace;cargoTexture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   const cargoMat=mat('#ffffff',{map:cargoTexture,roughness:.93,metalness:0});const ballGeometry=new THREE.SphereGeometry(CARGO_RADIUS,32,24);
-  const panelShape=new THREE.Shape();panelShape.absarc(0,0,.2413,0,Math.PI*2,false);const hole=new THREE.Path();hole.absarc(0,0,.0762,0,Math.PI*2,true);panelShape.holes.push(hole);
-  const panelGeometry=new THREE.ExtrudeGeometry(panelShape,{depth:.00476,bevelEnabled:false,curveSegments:48});
-  const panelMat=mat('#eadfa9',{transparent:true,opacity:.73,roughness:.3,metalness:0,side:THREE.DoubleSide});
-  const tapeGeometry=new THREE.RingGeometry(.2159,.2413,64),tapeMat=mat('#faf8e7',{side:THREE.DoubleSide});
-  function hatch(){const g=new THREE.Group();const panel=new THREE.Mesh(panelGeometry,panelMat);panel.castShadow=true;g.add(panel);for(const z of [-.001,.0058]){const tape=new THREE.Mesh(tapeGeometry,tapeMat);tape.position.z=z;g.add(tape);}const inner=new THREE.Mesh(new THREE.TorusGeometry(.0762,.0025,6,48),tapeMat);inner.position.z=.002;g.add(inner);ink.outlineTree(g);batchStaticGeometry(g);return g;}
+  const hatch=createHatchFactory({mat});
   function cargo(){const o=new THREE.Mesh(ballGeometry,cargoMat);o.castShadow=true;o.receiveShadow=true;ink.outline(o);return o;}
   box(80,.08,80,mat('#121e37'),0,-.25,0);box(FIELD.length,.12,FIELD.width,mat('#606978'),0,-.06,0);
   const lines=[];for(let x=-8;x<=8;x+=.5)lines.push(new THREE.Vector3(x,.004,-4.115),new THREE.Vector3(x,.004,4.115));for(let z=-4;z<=4;z+=.5)lines.push(new THREE.Vector3(-8.23,.004,z),new THREE.Vector3(8.23,.004,z));scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines),new THREE.LineBasicMaterial({color:'#9199a9',transparent:true,opacity:.12})));
@@ -122,7 +119,7 @@ export function createScene(container,initial){
   const robotShadow=new THREE.Mesh(new THREE.PlaneGeometry(1.35,1.45),new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,opacity:.65}));robotShadow.rotation.x=-Math.PI/2;scene.add(robotShadow);
   const firstPersonPiece=new THREE.Group(),firstPanel=hatch(),firstCargo=cargo();firstPersonPiece.add(firstPanel,firstCargo);camera.add(firstPersonPiece);scene.add(camera);firstCargo.position.set(0,-.48,-.56);firstPanel.position.set(0,-.61,-.64);firstPersonPiece.traverse(o=>{if(o.userData.ink&&o.isMesh)o.visible=false;if(o.material){const original=o.material;o.material=o.isMesh&&!o.userData.ink?new THREE.MeshBasicMaterial({color:original.color,map:original.map,transparent:original.transparent,opacity:original.opacity,side:original.side}):original.clone();o.material.depthTest=false;o.material.depthWrite=false;o.renderOrder=100;}o.castShadow=false;});
   const pickupGlow=new THREE.Mesh(new THREE.SphereGeometry(CARGO_RADIUS*1.04,18,12),new THREE.MeshBasicMaterial({color:'#39ff14',transparent:true,opacity:.85,depthWrite:false}));scene.add(pickupGlow);
-  const panelGlow=new THREE.Mesh(panelGeometry,new THREE.MeshBasicMaterial({color:'#39ff14',transparent:true,opacity:.85,side:THREE.DoubleSide,depthWrite:false}));scene.add(panelGlow);
+  const panelGlow=new THREE.Mesh(hatch.geometry,new THREE.MeshBasicMaterial({color:'#39ff14',transparent:true,opacity:.85,side:THREE.DoubleSide,depthWrite:false}));scene.add(panelGlow);
   let lastResolution='auto';
   let renderFps=60,pixelRatio=Math.min(devicePixelRatio,1.15),qualityTime=0,frameCount=0;
   const kit={mat,metal,dark,red,blue,box,cylinder,hatch,cargo,ink};
@@ -234,7 +231,7 @@ export function createScene(container,initial){
     const ti=createIllustratedMaterials();ti.resize(360,260);const tm=ti.material,ts=new THREE.Scene();ts.add(new THREE.HemisphereLight('#ffffff','#52627e',1.5));const light=new THREE.DirectionalLight('#ffffff',2.1);light.position.set(-2,5,4);ts.add(light);
     const tbox=(w,h,d,m,x=0,y=0,z=0,parent=ts)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o);return o;};
     const tcyl=(rt,rb,h,m,x,y,z,parent=ts,sides=24)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,sides),m);o.position.set(x,y,z);parent.add(o);return o;};
-    const th=()=>{const g=new THREE.Group();g.add(new THREE.Mesh(panelGeometry,tm('#e6dcad',{transparent:true,opacity:.8,side:THREE.DoubleSide})));const t=new THREE.Mesh(tapeGeometry,tm('#fff9e3',{side:THREE.DoubleSide}));t.position.z=.006;g.add(t);ti.outlineTree(g);return g;};
+    const th=()=>hatch();
     const tk={mat:tm,metal:tm('#aab3c3'),dark:tm('#202835'),red:tm('#ed1c24'),blue:tm('#0057dc'),box:tbox,cylinder:tcyl,hatch:th,cargo:()=>{const b=new THREE.Mesh(ballGeometry,tm('#ffffff',{map:cargoTexture}));ti.outline(b);return b;},ink:ti};
     const images={};
     for(const p of profiles){const model=createRobotModel(p,'red',tk);ts.add(model.group);const rr={x:0,z:0,y:0,heading:-.30,lift:p.maxLevel>1?.8:.48,held:p.hatchOnly?'hatch':'cargo',climb:null};poseRobot(model,rr,p,{selected:false,deployment:p.buddyCapacity?1:0});
