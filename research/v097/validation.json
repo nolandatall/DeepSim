@@ -1,0 +1,21 @@
+{
+  "release": "0.9.7",
+  "fix": "Clamp invalid drag preview using the complete rotated chassis, while validating the original pointer position. Cancel active drag on blur/hidden page.",
+  "automated": {
+    "passed": 123,
+    "failed": 0,
+    "edge_cases": 448
+  },
+  "browser": {
+    "viewport": "1280x720",
+    "robot": "L3 Swerve",
+    "checks": [
+      "Off-HAB inset drop preserves exact previous polygon points and restores HAB L1 label",
+      "Valid inset drag moves to center and updates L1 center preset",
+      "Unsupported L2 drop restores the new legal center position",
+      "Off-map full-field drag preserves the same legal center position"
+    ],
+    "console_errors": [],
+    "screenshot": "drag-bounds.png"
+  }
+}

@@ -17,6 +17,16 @@ export function snapStartDrop(profile,alliance,pose){
   }
   return nearest;
 }
+// Clamp the preview footprint, not the pointer used to validate a drop. A cursor
+// outside the map must never turn into a valid start just because it was clamped.
+export function startDragPreview(profile,alliance,pose){
+  const candidate=snapStartDrop(profile,alliance,pose);if(candidate)return {pose:candidate,valid:true};
+  const side=alliance==='red'?-1:1,fallback=defaultStart(profile,alliance),heading=Number.isFinite(pose.heading)?pose.heading:fallback.heading;
+  const ex=.43*Math.abs(Math.cos(heading))+.49*Math.abs(Math.sin(heading)),ez=.43*Math.abs(Math.sin(heading))+.49*Math.abs(Math.cos(heading)),margin=.025;
+  const x=Number.isFinite(pose.x)?side*pose.x:side*fallback.x,z=Number.isFinite(pose.z)?pose.z:fallback.z;
+  const boundedX=Math.max(5.8+ex+margin,Math.min(8.23-ex-margin,x)),boundedZ=Math.max(-1.625+ez+margin,Math.min(1.625-ez-margin,z));
+  return {pose:{x:side*boundedX,z:boundedZ,heading,level:boundedX>=7?2:1},valid:false};
+}
 export function createStartPicker(root,onPick){
   let profile,alliance,selection,lastKey='',backgroundKey='',drag=null;
   const presets=[['l1-left','L1 · left',1,-1],['l1-center','L1 · center',1,0],['l1-right','L1 · right',1,1],['l2-left','L2 · left',2,-1],['l2-right','L2 · right',2,1]];
@@ -42,9 +52,9 @@ export function createStartPicker(root,onPick){
     if(!drag||event.pointerId!==drag.id)return;
     const point=mapPoint(event,drag.svg);if(!point)return;
     const pose={x:point.x-drag.dx,z:point.z-drag.dz,heading:selection.heading};
-    const candidate=snapStartDrop(profile,alliance,pose);
-    drag.pose=candidate||{...pose,level:Math.abs(pose.x)>=7?2:1};drag.valid=!!candidate;
-    help.textContent=candidate?`Release to start on HAB L${candidate.level}.`:'Invalid start. Drop in a highlighted L1 or supported L2 area.';
+    const preview=startDragPreview(profile,alliance,pose);
+    drag.pose=preview.pose;drag.valid=preview.valid;
+    help.textContent=preview.valid?`Release to start on HAB L${preview.pose.level}.`:'Invalid start. Drop in a highlighted L1 or supported L2 area.';
     drawRobot();
   }
   function finishDrag(event,cancelled=false){
@@ -68,6 +78,8 @@ export function createStartPicker(root,onPick){
     svg.addEventListener('pointercancel',event=>finishDrag(event,true));
     svg.addEventListener('lostpointercapture',event=>finishDrag(event,true));
   }
+  const cancelDrag=()=>{if(drag)finishDrag({pointerId:drag.id},true);};
+  window.addEventListener('blur',cancelDrag);document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelDrag();});
   heading.addEventListener('change',()=>{const side=alliance==='red'?-1:1,angle=heading.value==='field'?-side*Math.PI/2:heading.value==='wall'?side*Math.PI/2:heading.value==='left'?Math.PI:0;pick({...selection,heading:angle},selection.level);});
   return {render(p,a,pose){
     profile=p;alliance=a;selection=pose;const key=JSON.stringify([p.id,a,pose]);if(key===lastKey)return;lastKey=key;
