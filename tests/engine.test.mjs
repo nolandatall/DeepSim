@@ -39,7 +39,7 @@ test('cargo travels before being retained and scoring is not immediate',()=>{
 });
 test('uncovered ship cargo spills after Sandstorm and the score reconciles',()=>{
   const s=createState('elevator','red',1,'match'),p=s.ports.find(p=>p.id==='red-ship-front--0.37');
-  p.cargo=true;s.score.red+=3;s.breakdown.pieces=3;s.scored.cargo=1;s.elapsed=14.99;tick(s);
+  p.cargo=true;p.presetCargo=false;s.breakdown.preset-=3;s.breakdown.pieces=3;s.scored.cargo=1;s.elapsed=14.99;tick(s);
   assert.equal(p.cargo,false);assert.equal(s.score.red,12);assert.equal(s.breakdown.pieces,0);assert.equal(s.scored.cargo,0);assert.equal(s.events.at(-1).type,'cargo-spill');
 });
 test('tank assist can complete an angled approach without strafing',()=>{
@@ -255,4 +255,39 @@ test('bumper corners use the full oriented footprint at walls and spacecraft',as
   assert.equal(robotBlocked(7.65,0,Math.PI/4),true);assert.equal(robotBlocked(7.5,0,Math.PI/4),false);
   assert.equal(robotBlocked(3.25,0,Math.PI/4),true);assert.equal(robotBlocked(3.4,0,Math.PI/4),false);
   const s=createState('swerve');s.pieces=[];Object.assign(s.robot,{x:7.4,z:2.1,y:0,heading:Math.PI/4});advance(s,{forward:1,referenceHeading:Math.PI/2},.5);assert.ok(s.robot.x<7.6);
+});
+
+test('robots cannot squeeze cargo through any arena wall or corner',async()=>{
+  const {updateGamePieces}=await import('../dist/cargo-physics.js'),R=.1651;
+  for(const [axis,side] of [['x',-1],['x',1],['z',-1],['z',1]]){
+    const s=createState();s.partners=[];const r=s.robot,limit=axis==='x'?8.23:4.115;
+    Object.assign(r,{x:axis==='x'?side*(limit-.70):4.8,z:axis==='z'?side*(limit-.70):2.4,y:0,heading:axis==='x'?side*Math.PI/2:side>0?0:Math.PI});
+    const g=newPiece('cargo',axis==='x'?side*(limit-.22):r.x,axis==='z'?side*(limit-.22):r.z);s.pieces=[g];
+    for(let i=0;i<360;i++){
+      r[axis]+=side*.045;r.vx=axis==='x'?side*2.7:0;r.vz=axis==='z'?side*2.7:0;updateGamePieces(s,1/60);
+      assert.ok(Math.abs(g.x)+R<=8.2210001);assert.ok(Math.abs(g.z)+R<=4.1060001);assert.ok(Number.isFinite(g.vx)&&Math.hypot(g.vx,g.vy,g.vz)<30);
+    }
+  }
+  const s=createState();s.robot.x=0;s.robot.z=3;s.pieces=Array.from({length:12},(_,i)=>{const g=newPiece('cargo',7.9+(i%3)*.05,3.8+Math.floor(i/3)*.025);g.vx=35;g.vz=25;return g;});
+  for(let i=0;i<120;i++){updateGamePieces(s,1/60);assert.ok(s.pieces.every(g=>Math.abs(g.x)+R<=8.2210001&&Math.abs(g.z)+R<=4.1060001));}
+});
+
+test('match ship presets enforce front cargo, allow each side choice and reconcile Sandstorm spills',async()=>{
+  const {shipBays,normalizeShipPresets}=await import('../dist/ship-presets.js');
+  const none=Object.fromEntries(['red','blue'].flatMap(a=>shipBays(a).map(b=>[b.id,'empty']))),normalized=normalizeShipPresets(none,'match');
+  assert.ok(Object.values(normalized).every(v=>v==='cargo'));
+  const s=createState('elevator','red',1,'match',{shipPresets:none});assert.equal(s.score.red,24);assert.equal(s.breakdown.preset,24);s.elapsed=14.99;tick(s);assert.equal(s.score.red,0);assert.equal(s.breakdown.preset,0);assert.equal(s.breakdown.pieces,0);assert.equal(s.scored.cargo,0);
+  const selected={...none,[shipBays('red')[0].id]:'hatch'},custom=createState('elevator','red',1,'match',{shipPresets:selected});assert.equal(custom.score.red,23);assert.equal(custom.ports.find(p=>p.id===shipBays('red')[0].id).hatch,true);assert.ok(custom.ports.filter(p=>p.id.includes('ship-front')).every(p=>p.cargo&&!p.hatch));
+  const sandbox=createState('elevator','red',1,'sandbox',{shipPresets:none});assert.equal(sandbox.score.red,0);assert.ok(sandbox.ports.filter(p=>p.structure==='ship').every(p=>!p.hatch&&!p.cargo));
+});
+
+test('replay retention keeps ten newest saves and metadata captures the full duration',async()=>{
+  const {replayEvictions,replayMetadata,REPLAY_LIMIT}=await import('../dist/replay-store.js');
+  const records=Array.from({length:11},(_,i)=>({id:`replay-${i}`,updatedAt:i,createdAt:i}));assert.equal(REPLAY_LIMIT,10);assert.deepEqual(replayEvictions(records),['replay-0']);records[0].updatedAt=12;assert.deepEqual(replayEvictions(records),['replay-1']);assert.deepEqual(replayEvictions(records.slice(0,10)),[]);
+  const s=createState(),data={format:'deepspacesim-replay-v2',frames:[{time:0,state:snapshot(s)},{time:150,state:snapshot(s)}]},m=replayMetadata(data,'session-a',{mode:'match',robotName:'Tank',createdAt:1},2);assert.equal(m.duration,150);assert.equal(m.createdAt,1);assert.equal(m.title,'Match · Tank');assert.equal(m.frameCount,2);
+});
+
+test('a low held cargo also stops at guardrails and drops inside the field',()=>{
+  const s=createState('elevator');s.pieces=[];Object.assign(s.robot,{x:4.8,z:3.2,y:0,heading:0,held:'cargo',lift:.48});advance(s,{forward:1},1);
+  assert.ok(s.robot.z+.44+.1651<=4.106);drop(s);assert.ok(s.pieces[0].z+.1651<=4.106);advance(s,{},.5);assert.ok(s.pieces[0].z+.1651<=4.106);
 });

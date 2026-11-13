@@ -1,7 +1,7 @@
 {
   "name": "DeepSpaceSim",
-  "version": "0.5.0",
-  "stage": "Handling, field setup, cargo contact, camera and HUD refinements",
+  "version": "0.6.0",
+  "stage": "Cargo containment, configurable ship setup, local replay library, exit confirmation, and readability",
   "implemented": [
     "Main menu with Singleplayer, Multiplayer availability panel, and Replays",
     "Separate six-archetype robot hangar",
@@ -57,7 +57,18 @@
     "Compact manipulator HUD with collapsible HAB panel, condensed camera selector and slightly larger/heavier typography",
     "Large borderless 68% opacity scoring success/miss and climb result feedback; routine stage notices suppressed",
     "Full oriented bumper-footprint collisions against guardrails, cargo ships and rockets",
-    "Idle 3D scenes stop redrawing once camera motion settles; physics and HUD continue updating, and movement, orbit input and state changes invalidate the view"
+    "Idle 3D scenes stop redrawing once camera motion settles; physics and HUD continue updating, and movement, orbit input and state changes invalidate the view",
+    "Arena boundaries are reasserted after robot and ball positional corrections; robots yield instead of forcing cargo through a rail",
+    "Low held cargo respects guardrails and releases from the displayed held position",
+    "Per-bay red/blue cargo-ship presets: hatch/cargo in match side bays, compulsory front cargo, and empty/hatch/cargo sandbox choices",
+    "Starting ship score derives from selected presets; preset spills reconcile separately from newly scored pieces",
+    "IndexedDB replay library stores up to ten recordings with atomic oldest-record eviction",
+    "Completed, exited, restarted, and manually saved sessions persist locally; repeated saves update the same recording",
+    "Replay library supports playback, seeking, download, import, deletion confirmation, and reload persistence",
+    "Esc and home navigation pause the live match and ask before exiting; cancel continues from the same state",
+    "Removed Resume session menu entry and Build your strategy / Take it to the field slogan",
+    "Short profile names: Tank, Hatch, Swerve, Ground Tank, Ground Swerve, Buddy",
+    "Larger/heavier fonts throughout menus, setup, robot selection, HUD, controls and replays; sticky setup start action"
   ],
   "limitations": [
     "One controlled robot; Buddy Lifter has two scripted practice partners; no AI opponents",
@@ -68,11 +79,13 @@
     "HAB support and climb behavior use an explicit simplified state machine",
     "No measured frame-rate guarantee",
     "Handling is qualitatively tuned from sampled footage; source key events and physical robot measurements were not available",
-    "Start picker offers a conservative legal subset using the simulated support contacts and body footprint; L2 availability is a robot preset capability, not a universal game-rule restriction"
+    "Start picker offers a conservative legal subset using the simulated support contacts and body footprint; L2 availability is a robot preset capability, not a universal game-rule restriction",
+    "Saved replays belong to the current browser profile and site origin; browser storage limits/clearing still apply",
+    "Match cargo-ship choices enforce 2019 side-bay hatch/cargo and required front cargo; sandbox allows empty bays"
   ],
   "validation": {
-    "automated": "38 tests pass: existing scoring, controls and replay regressions plus legal start validation, L2 capability restrictions and six-point exits, gravity and ramp pitch, wider climb-assist starts/cancellation, 3D cargo energy/stacking, tall HAB collision and upper cargo-mouth crossing. Includes full oriented bumper-corner collision checks and buddy alignment from the default legal start.",
-    "browser": "Verified direct map placement and disabled L2 selection on Hatch Runner, L2 selection and six-point Sandstorm exit, six distinct rendered robot layouts, fixed/stable camera selection, compact HUD, successful assisted HAB3 from an offset approach, and borderless result feedback at 22px with 0.68 opacity and transparent background. No browser errors/warnings observed. Saved screenshots in research/handling-reference/.",
+    "automated": "42 tests pass, including sustained robot pressure against every wall, crowded high-speed corner contacts, low-held-cargo containment, match/sandbox preset eligibility and score reconciliation, replay retention and metadata, plus all existing movement/scoring/climb regressions.",
+    "browser": "Verified per-bay preset editing, custom sandbox state through downloaded replay, Esc opening/cancelling/confirming a paused match, duplicate saves updating one record, playback and seeking after reload, download, and 11 locally generated test sessions retaining exactly 10 recordings across reload. Larger typography reviewed at 1440x950. No browser warnings/errors observed.",
     "performance": "Not benchmarked."
   }
 }

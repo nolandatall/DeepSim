@@ -111,7 +111,7 @@ export function createScene(container,initial){
   const resize=new ResizeObserver(()=>{renderer.setSize(container.clientWidth,container.clientHeight,false);ink.resize(container.clientWidth,container.clientHeight);camera.aspect=container.clientWidth/container.clientHeight;camera.updateProjectionMatrix();});resize.observe(container);
   const fitPoints=[];for(const x of [-8.45,8.45])for(const z of [-4.4,4.4])fitPoints.push(new THREE.Vector3(x,.1,z));for(const x of [-2.44,2.44])for(const z of [-3.55,3.55])fitPoints.push(new THREE.Vector3(x,3.17,z));
   function overviewPosition(screen,fixedAlliance=null){
-    const reserve=screen==='game'&&container.clientWidth>=700&&!document.body.classList.contains('replaying')?Math.min(250,container.clientWidth*.25)/container.clientWidth:0;
+    const reserve=screen==='game'&&container.clientWidth>=700&&!document.body.classList.contains('replaying')?Math.min(300,container.clientWidth*.28)/container.clientWidth:0;
     const targetX=screen==='menu'?-2:8.45*reserve/(.95-reserve);
     const fixed=!!fixedAlliance,yaw=fixed?(fixedAlliance==='red'?-1:1)*(Math.PI/2-.22):screen==='menu'?-.18:orbitYaw,elevation=fixed?.68:screen==='menu'?.88:orbitElevation,targetPoint=fixed?new THREE.Vector3(Math.cos(yaw)*targetX,.4,-Math.sin(yaw)*targetX):new THREE.Vector3(targetX,.4,0),dir=new THREE.Vector3(Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation));
     let low=8,high=42;camera.fov=50;camera.updateProjectionMatrix();
@@ -153,7 +153,7 @@ export function createScene(container,initial){
     const zone=climbZone(s);climbMarker.position.set(zone.x,.087,zone.z);climbMarker.visible=screen==='game'&&!replayView&&zone.near&&!r.climb&&!s.buddyRaised&&!['sandstorm','field-reset','finished'].includes(s.phase);
     climbSigns.forEach((sign,i)=>{sign.visible=climbMarker.visible&&zone.target===i+2;sign.position.set(zone.x-(s.alliance==='red'?-1:1)*.35,.21,zone.z+(zone.z>0?-.74:.74));});
     const force=!replayView&&s.phase==='sandstorm'&&screen==='game'&&s.mode==='match';
-    const effective=force?'robot':screen==='menu'||screen==='setup'||screen==='robots'?'overview':cameraMode;
+    const effective=force?'robot':screen==='menu'||screen==='setup'||screen==='robots'||screen==='replays'?'overview':cameraMode;
     currentCamera=effective;currentScreen=screen;robot.visible=effective!=='robot';target.visible&&=effective!=='robot';cargoTarget.visible&&=effective!=='robot';
     let desiredPos,desiredTarget;
     if(effective==='robot'){

@@ -32,11 +32,18 @@ function boxContact(g,b,dt,e=.42,transform=null,surface=null){
   const n=transform?transform.normal(dx,dy,dz):{x:dx,y:dy,z:dz};
   return contact(g,n.x,n.y,n.z,depth,e,dt,surface||undefined);
 }
+const X_LIMIT=8.23-R-.009,Z_LIMIT=4.115-R-.009;
+function arenaWalls(g,dt){
+  for(const axis of ['x','z']){const extent=axis==='x'?X_LIMIT:Z_LIMIT;if(Math.abs(g[axis])>extent){const n=-Math.sign(g[axis]),depth=Math.abs(g[axis])-extent;contact(g,axis==='x'?n:0,0,axis==='z'?n:0,depth,.42,dt);g[axis]=clamp(g[axis],-extent,extent);}}
+}
 function robotContact(g,r,dt){
   const sin=Math.sin(r.heading),cos=Math.cos(r.heading),dx=g.x-r.x,dz=g.z-r.z;
   const surface={vx:r.vx+(r.omega||0)*dz,vy:0,vz:r.vz-(r.omega||0)*dx};
   const transform={point:q=>({x:(q.x-r.x)*cos-(q.z-r.z)*sin,y:q.y-r.y,z:(q.x-r.x)*sin+(q.z-r.z)*cos}),normal:(x,y,z)=>({x:x*cos+z*sin,y,z:-x*sin+z*cos})};
   const j=boxContact(g,{lo:-.43,hi:.43,z0:-.49,z1:.49,bottom:.025,top:.175},dt,.26,transform,surface);
+  // A trapped ball takes priority over a robot trying to compress it through a rail.
+  const overflowX=g.x-clamp(g.x,-X_LIMIT,X_LIMIT),overflowZ=g.z-clamp(g.z,-Z_LIMIT,Z_LIMIT);
+  if(overflowX||overflowZ){r.x-=overflowX;r.z-=overflowZ;if(overflowX&&r.vx*overflowX>0)r.vx=0;if(overflowZ&&r.vz*overflowZ>0)r.vz=0;r.driveVelocity=r.vx*Math.sin(r.heading)+r.vz*Math.cos(r.heading);arenaWalls(g,dt);}
   if(j){const massRatio=.27/55;r.vx-=j*dx/Math.max(.01,Math.hypot(dx,dz))*massRatio;r.vz-=j*dz/Math.max(.01,Math.hypot(dx,dz))*massRatio;}
 }
 function environment(g,dt){
@@ -54,7 +61,7 @@ function environment(g,dt){
   for(const x of [-2.44,2.44])for(const z of [-3.55,3.55]){
     const dx=g.x-x,dz=g.z-z,d=Math.hypot(dx,dz);if(d<.51+R&&g.y<2.35)contact(g,dx/(d||1),0,dz/(d||1),.51+R-d,.42,dt);
   }
-  for(const axis of ['x','z']){const extent=(axis==='x'?8.23:4.115)-R;if(Math.abs(g[axis])>extent){const n=-Math.sign(g[axis]),depth=Math.abs(g[axis])-extent;contact(g,axis==='x'?n:0,0,axis==='z'?n:0,depth,.52,dt);}}
+  arenaWalls(g,dt);
 }
 function ballPairs(balls,dt){
   for(let i=0;i<balls.length;i++)for(let j=i+1;j<balls.length;j++){
@@ -72,6 +79,9 @@ export function updateGamePieces(s,dt){
     for(let iteration=0;iteration<2;iteration++){
       for(const g of balls){environment(g,step);robotContact(g,s.robot,step);for(const partner of s.partners||[])robotContact(g,{...partner,vx:0,vz:0,omega:0},step);}
       ballPairs(balls,step);
+      // Positional correction by robots or other cargo must never be the last
+      // operation: reassert the static enclosure after every contact pass.
+      for(const g of balls){environment(g,step);arenaWalls(g,step);}
     }
     for(const g of balls){
       if(g.grounded){const speed=Math.hypot(g.vx,g.vz),next=Math.max(0,speed-.38*step),factor=speed?next/speed:0;g.vx*=factor;g.vz*=factor;g.wx=(g.wx||0)*factor;g.wz=(g.wz||0)*factor;}

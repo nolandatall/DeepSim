@@ -1,6 +1,7 @@
 import {updateLift,updateDrive} from './handling.js';
 import {stepAlignment} from './alignment.js';
 import {terrainHeight,supportHeight,platformLevel,feetFor,advanceClimb,canTraverse,groundPose} from './hab.js';
+import {applyShipPresets} from './ship-presets.js';
 import {resolveStart} from './starts.js';
 import {updateGamePieces} from './cargo-physics.js';
 import {makePartners,togglePartners,updatePartners,buddyBonus} from './buddy.js';
@@ -8,12 +9,12 @@ export {terrainHeight} from './hab.js';
 export const FIELD={length:16.46,width:8.23};
 export const CARGO_RADIUS=.1651;
 export const PROFILES=[
-  {id:'elevator',hab2Drop:true,model:'telescoping',name:'Elevator Generalist',drive:'tank',maxLevel:3,climbLevel:3,speed:3.3,turn:2.3,liftSpeed:.85,floorCargo:true,color:'#19d8c0',description:'Six-wheel tank drive, elevator, and combined hatch/cargo intake. Reaches all three rocket levels.'},
-  {id:'hatch',model:'fourbar',name:'Hatch Runner',drive:'tank',maxLevel:1,climbLevel:2,speed:4,turn:2.7,liftSpeed:1,color:'#ffbd3e',hatchOnly:true,description:'A quick tank-drive hatch specialist with a low manipulator and a level-two HAB lift.'},
-  {id:'swerve',hab2Drop:true,model:'compact',name:'Compact Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:3.7,turn:2.5,liftSpeed:1,floorCargo:true,color:'#ac83ff',description:'Camera-relative swerve: translate in any direction while independently rotating. Low scoring and a HAB jack.'},
-  {id:'ground-tank',model:'angled',name:'Ground Generalist',drive:'tank',maxLevel:2,climbLevel:2,speed:3.2,turn:2.4,liftSpeed:.7,floorCargo:true,floorHatch:true,color:'#ff8162',description:'Tank-drive ground collector. A folding wrist and low rollers retrieve both flat hatch panels and cargo from the carpet.'},
+  {id:'elevator',hab2Drop:true,model:'telescoping',name:'Tank',drive:'tank',maxLevel:3,climbLevel:3,speed:3.3,turn:2.3,liftSpeed:.85,floorCargo:true,color:'#19d8c0',description:'Six-wheel tank drive, elevator, and combined hatch/cargo intake. Reaches all three rocket levels.'},
+  {id:'hatch',model:'fourbar',name:'Hatch',drive:'tank',maxLevel:1,climbLevel:2,speed:4,turn:2.7,liftSpeed:1,color:'#ffbd3e',hatchOnly:true,description:'A quick tank-drive hatch specialist with a low manipulator and a level-two HAB lift.'},
+  {id:'swerve',hab2Drop:true,model:'compact',name:'Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:3.7,turn:2.5,liftSpeed:1,floorCargo:true,color:'#ac83ff',description:'Camera-relative swerve: translate in any direction while independently rotating. Low scoring and a HAB jack.'},
+  {id:'ground-tank',model:'angled',name:'Ground Tank',drive:'tank',maxLevel:2,climbLevel:2,speed:3.2,turn:2.4,liftSpeed:.7,floorCargo:true,floorHatch:true,color:'#ff8162',description:'Tank-drive ground collector. A folding wrist and low rollers retrieve both flat hatch panels and cargo from the carpet.'},
   {id:'ground-swerve',model:'scoop',name:'Ground Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:3.5,turn:2.6,liftSpeed:.9,floorCargo:true,floorHatch:true,color:'#65bfff',description:'Swerve drive with a floor-reaching panel scoop and cargo rollers. Low scoring with flexible ground acquisition.'},
-  {id:'buddy-lifter',name:'Buddy Lifter',drive:'tank',maxLevel:3,climbLevel:3,speed:3.0,turn:2.4,liftSpeed:.8,floorCargo:true,buddyCapacity:2,color:'#ffb64d',description:'Elevator scorer with two folding partner platforms. Inspired by 2019 cooperative climbers. B loads two practice allies; H lifts the group.'}
+  {id:'buddy-lifter',name:'Buddy',drive:'tank',maxLevel:3,climbLevel:3,speed:3.0,turn:2.4,liftSpeed:.8,floorCargo:true,buddyCapacity:2,color:'#ffb64d',description:'Elevator scorer with two folding partner platforms. Inspired by 2019 cooperative climbers. B loads two practice allies; H lifts the group.'}
 ];
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -39,10 +40,11 @@ export function createState(profileId='elevator',alliance='red',speedScale=1,mod
   const profile=PROFILES.find(p=>p.id===profileId)||PROFILES[0],side=alliance==='red'?-1:1;
   const start=resolveStart(profile,alliance,options),startingLevel=start.level;
   const preload=options.preload==='cargo'&&!profile.hatchOnly?'cargo':options.preload==='none'?null:'hatch';
-  return {version:5,profileId:profile.id,alliance,speedScale,turnScale:clamp(Number(options.turnScale)||1,.75,2),acceleration:clamp(Number(options.acceleration)||12,6,18),mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
+  const ports=makePorts(),score=applyShipPresets(ports,mode,options.shipPresets);
+  return {version:6,profileId:profile.id,alliance,speedScale,turnScale:clamp(Number(options.turnScale)||1,.75,2),acceleration:clamp(Number(options.acceleration)||12,6,18),mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
     robot:{x:start.x,z:start.z,y:startingLevel===2?.23:.08,heading:start.heading,pitch:0,roll:0,vy:0,vx:0,vz:0,driveVelocity:0,level:1,lift:.48,liftTarget:.48,liftVelocity:0,held:mode==='match'?preload:null,omega:0,climb:null},
-    ports:makePorts(),pieces:[...[-2.65,0,2.65].flatMap(z=>[-1,1].map(side=>newPiece('cargo',side*5.28,z))),...(mode==='sandbox'?[-1,1].flatMap(side=>[-1.85,1.85].map(z=>newPiece('hatch',side*4.7,z))):[])],
-    score:{red:mode==='match'?12:0,blue:mode==='match'?12:0},scored:{hatch:0,cargo:0},breakdown:{pieces:0,sandstorm:0,hab:0,buddy:0},
+    ports,pieces:[...[-2.65,0,2.65].flatMap(z=>[-1,1].map(side=>newPiece('cargo',side*5.28,z))),...(mode==='sandbox'?[-1,1].flatMap(side=>[-1.85,1.85].map(z=>newPiece('hatch',side*4.7,z))):[])],
+    score,scored:{hatch:0,cargo:0},breakdown:{preset:score[alliance],pieces:0,sandstorm:0,hab:0,buddy:0},
     selectedPiece:profile.hatchOnly?'hatch':options.preload==='cargo'?'cargo':'hatch',events:[],notice:'',noticeId:0,assist:null,action:null,flights:[],startingLevel,sandstormAwarded:false,exitedHab:mode!=='match',climbTarget:profile.climbLevel,driveFrame:['robot','field'].includes(options.driveFrame)?options.driveFrame:'camera',transitionDone:false,
     partners:profile.buddyCapacity&&mode==='match'?makePartners(alliance,true):[],buddyArmed:false,buddyRaised:false,buddyDeployment:0};
 }
@@ -71,9 +73,14 @@ export function robotBlocked(x,z,heading){
   for(const rx of [-2.44,2.44])for(const rz of [-3.55,3.55]){const dx=rx-x,dz=rz-z,lx=dx*cos-dz*sin,lz=dx*sin+dz*cos;if(Math.hypot(lx-clamp(lx,-.43,.43),lz-clamp(lz,-.49,.49))<.51)return true;}
   return false;
 }
+function heldCargoBlocked(r,x,z,heading){
+  if(r.held!=='cargo')return false;
+  const cx=x+Math.sin(heading)*.44,cz=z+Math.cos(heading)*.44,bottom=r.y+r.lift+.025-CARGO_RADIUS;
+  return Math.abs(cx)+CARGO_RADIUS>8.221&&bottom<1.05||Math.abs(cz)+CARGO_RADIUS>4.106&&bottom<.56;
+}
 function moveRobot(s,vx,vz,dt){
   const r=s.robot,nx=r.x+vx*dt,nz=r.z+vz*dt;
-  const canMove=(x,z)=>!robotBlocked(x,z,r.heading)&&canTraverse(r,{x,z,heading:r.heading});
+  const canMove=(x,z)=>!robotBlocked(x,z,r.heading)&&!heldCargoBlocked(r,x,z,r.heading)&&canTraverse(r,{x,z,heading:r.heading});
   if(profileFor(s).drive==='tank'&&!canMove(nx,nz)){r.vx=0;r.vz=0;r.driveVelocity=0;groundPose(r,dt);return;}
   if(canMove(nx,r.z))r.x=nx;else r.vx=0;
   if(canMove(r.x,nz))r.z=nz;else r.vz=0;
@@ -133,7 +140,8 @@ export function collect(s){
 export function drop(s){
   if(frozen(s)||s.robot.climb)return;
   s.assist=null;s.action=null;const r=s.robot;if(!r.held)return;
-  const p=newPiece(r.held,r.x+Math.sin(r.heading)*.72,r.z+Math.cos(r.heading)*.72,r.y+r.lift);
+  const reach=r.held==='cargo'?.44:.72;
+  const p=newPiece(r.held,r.x+Math.sin(r.heading)*reach,r.z+Math.cos(r.heading)*reach,r.y+r.lift);
   p.vx=r.vx+Math.sin(r.heading)*.65;p.vz=r.vz+Math.cos(r.heading)*.65;
   addPiece(s,p);event(s,'drop',{piece:r.held});r.held=null;
 }
@@ -224,7 +232,7 @@ function updateClimb(s,dt){
 function beginReset(s){
   s.transitionDone=true;s.robot.vx=0;s.robot.vz=0;s.robot.omega=0;s.robot.driveVelocity=0;s.robot.liftVelocity=0;
   // At Sandstorm's end uncovered cargo-ship bays tip and release their cargo.
-  for(const p of s.ports)if(p.structure==='ship'&&p.cargo&&!p.hatch){p.cargo=false;s.score[p.alliance]-=3;if(p.alliance===s.alliance){s.breakdown.pieces-=3;s.scored.cargo=Math.max(0,s.scored.cargo-1);}const a=portAnchor(p,'cargo');addPiece(s,newPiece('cargo',a.x+a.nx*.45,a.z+a.nz*.45,.75));event(s,'cargo-spill',{portId:p.id,points:-3});}
+  for(const p of s.ports)if(p.structure==='ship'&&p.cargo&&!p.hatch){p.cargo=false;s.score[p.alliance]-=3;if(p.alliance===s.alliance){if(p.presetCargo)s.breakdown.preset-=3;else {s.breakdown.pieces-=3;s.scored.cargo=Math.max(0,s.scored.cargo-1);}}p.presetCargo=false;const a=portAnchor(p,'cargo');addPiece(s,newPiece('cargo',a.x+a.nx*.45,a.z+a.nz*.45,.75));event(s,'cargo-spill',{portId:p.id,points:-3});}
   announce(s,'Field reset · 3 seconds · robots stopped');
 }
 function finish(s){
@@ -248,7 +256,7 @@ export function tick(s,input={},dt=1/60){
   else if(s.buddyRaised){r.vx=0;r.vz=0;r.driveVelocity=0;r.omega=0;}
   else{
     const oldHeading=r.heading;updateDrive(r,p,input,s.speedScale,s.turnScale||1,s.acceleration||12,s.driveFrame,dt);
-    if(robotBlocked(r.x,r.z,r.heading)||!canTraverse({x:r.x,z:r.z,heading:oldHeading},r)){r.heading=oldHeading;r.omega=0;}
+    if(robotBlocked(r.x,r.z,r.heading)||heldCargoBlocked(r,r.x,r.z,r.heading)||!canTraverse({x:r.x,z:r.z,heading:oldHeading},r)){r.heading=oldHeading;r.omega=0;}
     moveRobot(s,r.vx,r.vz,dt);
     const desiredLift=s.action?.source==='floor'?(s.action.kind==='hatch'?.12:.19):.48+(r.level-1)*.71;updateLift(r,p,desiredLift,dt);
   }
@@ -286,7 +294,7 @@ export function validateReplay(data){
       else if(clean.ports.some(p=>p.id===a.portId))clean.assist={kind:a.kind,portId:a.portId,time:clamp(a.time,0,20),stage:a.stage==='transfer'?'transfer':'approach',stageTime:clamp(a.stageTime,0,1)};
     }
     clean.score={red:clamp(Number(s.score?.red)||0,0,99999),blue:clamp(Number(s.score?.blue)||0,0,99999)};clean.scored={hatch:clamp(Number(s.scored?.hatch)||0,0,9999),cargo:clamp(Number(s.scored?.cargo)||0,0,9999)};
-    clean.elapsed=frame.time;clean.phase=s.phase||'sandbox';clean.breakdown=s.breakdown&&Object.values(s.breakdown).every(Number.isFinite)?s.breakdown:clean.breakdown;
+    clean.mode=['match','finished','sandbox'].includes(s.mode)?s.mode:'sandbox';clean.matchTime=clamp(Number(s.matchTime)||0,0,150);clean.elapsed=frame.time;clean.phase=s.phase||'sandbox';clean.breakdown=s.breakdown&&Object.values(s.breakdown).every(Number.isFinite)?s.breakdown:clean.breakdown;
     return {time:frame.time,state:clean};
   });return {format:'deepspacesim-replay-v2',frames};
 }
