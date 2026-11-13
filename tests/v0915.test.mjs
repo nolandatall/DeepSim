@@ -42,7 +42,7 @@ test('font choices normalize, persist through existing settings, and use only th
  for(const f of FONT_OPTIONS){const prefs=normalizeSettings({font:f.id,fpsCap:120});assert.equal(prefs.font,f.id);const stored=loadSettings({getItem:()=>JSON.stringify(prefs)});assert.equal(stored.font,f.id);assert.equal(stored.fpsCap,120);
   const values={},root={style:{setProperty:(k,v)=>values[k]=v},dataset:{}};applyFont(f.id,root);assert.equal(values['--ui-font'],f.family);assert.equal(root.dataset.font,f.id);
  }
- assert.equal(normalizeSettings({font:'injected-family'}).font,'current');assert.equal(normalizeSettings().font,'current');
+ assert.equal(normalizeSettings({font:'injected-family'}).font,'orbitron');assert.equal(normalizeSettings().font,'orbitron');
 });
 
 test('a cluster squeezed against a rocket neither enters the robot nor pushes it into a structure',()=>{

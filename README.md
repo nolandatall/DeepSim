@@ -1,4 +1,4 @@
-# DeepSim 0.9.15
+# DeepSim 0.9.16
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -152,3 +152,7 @@ Loose cargo now collides with the human player station, including recovery from 
 Match mode, robot name and drivetrain text are larger and bolder. Settings → General → Appearance offers live previews of Original, DM Sans, Manrope, Space Grotesk and Orbitron. Cancel restores the saved font; Save persists the choice in the existing browser settings. Variable fonts are self-hosted with their SIL Open Font Licenses in `dist/fonts/`.
 
 Validation: 167 automated tests, plus browser font previews, cancellation, save/reload, full-match HUD layout, and actual rendered station/rocket pressure fixtures. See `research/v0915/validation.txt`.
+
+## Default typeface (0.9.16)
+
+Orbitron is now the default interface font, including initial CSS rendering, new browser settings, old settings without a font selection, invalid font fallback, and Restore defaults. Explicitly saved font selections still apply.

@@ -1,7 +1,7 @@
-import {normalizeFont} from './font-options.js';
+import {DEFAULT_FONT,normalizeFont} from './font-options.js';
 export const ACTIONS={KeyW:'Drive forward',KeyS:'Drive backward',KeyA:'Strafe left',KeyD:'Strafe right',KeyJ:'Turn left',KeyL:'Turn right',KeyE:'Intake',Space:'Align & score',KeyK:'Switch piece',KeyQ:'Drop piece',Digit1:'Low scoring height',Digit2:'Mid scoring height',Digit3:'High scoring height',KeyC:'Cycle climb mode',KeyH:'Climb',KeyB:'Load buddies',Tab:'Change camera',Backquote:'Restart session'};
 export const DEFAULT_KEYS=Object.fromEntries(Object.keys(ACTIONS).map(k=>[k,k]));
-export const DEFAULT_SETTINGS={font:'current',fpsCap:0,showFps:false,resolution:'auto',shadows:true,fov:72,defaultCamera:'follow',volume:0,controller:true,deadzone:.15,turnSensitivity:1,invertTurn:false,axisX:0,axisY:1,axisTurn:2,touch:false,autoSave:true,replaySpeed:1,keys:DEFAULT_KEYS,buttons:{KeyE:0,KeyQ:1,KeyK:2,Space:3,KeyC:4,KeyH:5,KeyB:6,Tab:8,Digit3:12,Digit1:13,Digit2:15}};
+export const DEFAULT_SETTINGS={font:DEFAULT_FONT,fpsCap:0,showFps:false,resolution:'auto',shadows:true,fov:72,defaultCamera:'follow',volume:0,controller:true,deadzone:.15,turnSensitivity:1,invertTurn:false,axisX:0,axisY:1,axisTurn:2,touch:false,autoSave:true,replaySpeed:1,keys:DEFAULT_KEYS,buttons:{KeyE:0,KeyQ:1,KeyK:2,Space:3,KeyC:4,KeyH:5,KeyB:6,Tab:8,Digit3:12,Digit1:13,Digit2:15}};
 const number=(v,lo,hi,fallback)=>Number.isFinite(Number(v))?Math.max(lo,Math.min(hi,Number(v))):fallback;
 export const keyName=code=>!code?'Unbound':code==='Backquote'?'`':code==='Space'?'Space':code.startsWith('Key')?code.slice(3):code.startsWith('Digit')?code.slice(5):code.replace('Arrow','');
 export function normalizeSettings(value={}){
