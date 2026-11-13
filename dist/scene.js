@@ -4,7 +4,7 @@ import {createRocket} from './rocket-model.js';
 import {shipCargoRest} from './ship-layout.js';
 import {sandstormScoringGuide,GUIDE_OPACITY} from './scoring-guide.js';
 import {intakeTarget} from './intake-target.js';
-import {effectiveCamera,firstPersonPose,rocketOccludes} from './camera-policy.js';
+import {effectiveCamera,firstPersonPose,rocketOccludes,createStableFollowCamera} from './camera-policy.js';
 import {batchStaticGeometry} from './static-batch.js';
 import {DEPOTS,depotRails} from './depots.js';
 import {rocketRest} from './rocket-routing.js';
@@ -134,6 +134,7 @@ export function createScene(container,initial){
   }
   let pieceVisuals=[],flightVisuals=[];
   transferPiece=new THREE.Group();const transferPanel=hatch(),transferCargo=cargo();transferPiece.add(transferPanel,transferCargo);scene.add(transferPiece);
+  const stableCamera=createStableFollowCamera();
   let revision=0,smoothFov=50,lastMode='',smoothPosition=new THREE.Vector3(),smoothTarget=new THREE.Vector3();
   const resize=new ResizeObserver(()=>{renderer.setSize(container.clientWidth,container.clientHeight,false);ink.resize(container.clientWidth,container.clientHeight);camera.aspect=container.clientWidth/container.clientHeight;camera.updateProjectionMatrix();});resize.observe(container);
   const fitPoints=[];for(const x of [-8.45,8.45])for(const z of [-4.4,4.4])fitPoints.push(new THREE.Vector3(x,.1,z));for(const x of [-2.44,2.44])for(const z of [-3.55,3.55])fitPoints.push(new THREE.Vector3(x,3.17,z));
@@ -207,7 +208,7 @@ export function createScene(container,initial){
     if(effective==='robot'){
       camera.fov=86;const pose=firstPersonPose(r);desiredPos=new THREE.Vector3(pose.position.x,pose.position.y,pose.position.z);desiredTarget=new THREE.Vector3(pose.target.x,pose.target.y,pose.target.z);
     }else if(effective==='stable'){
-      camera.fov=65;const side=s.alliance==='red'?-1:1;desiredPos=new THREE.Vector3(r.x+side*4.5,r.y+4.5,r.z+2.1);desiredTarget=new THREE.Vector3(r.x-side*.5,r.y+.25,r.z);
+      camera.fov=65;if(lastMode!=='stablegame')stableCamera.reset();const pose=stableCamera.pose(s,dt);if(pose.turning)revision++;desiredPos=new THREE.Vector3(pose.position.x,pose.position.y,pose.position.z);desiredTarget=new THREE.Vector3(pose.target.x,pose.target.y,pose.target.z);
 
     }else if(effective==='follow'){
       camera.fov=72;desiredPos=new THREE.Vector3(r.x-Math.sin(r.heading)*3.6,r.y+2.7,r.z-Math.cos(r.heading)*3.6);desiredTarget=new THREE.Vector3(r.x+Math.sin(r.heading)*.8,r.y+.45,r.z+Math.cos(r.heading)*.8);
@@ -236,5 +237,5 @@ export function createScene(container,initial){
       const half=p.buddyCapacity?1.23:1.05,cam=new THREE.OrthographicCamera(-half*360/260,half*360/260,half,-half,.1,20);cam.position.set(2.5,2.2,3.5);cam.lookAt(0,.72,0);tr.render(ts,cam);images[p.id]=tr.domElement.toDataURL('image/png');ts.remove(model.group);
     }tr.dispose();tr.forceContextLoss();return images;
   }
-  return {render,thumbnails,performance:()=>({fps:Math.round(renderFps),scale:Math.round(pixelRatio*100),calls:renderer.info.render.calls,batching}),revision:()=>revision,driveHeading(){const dir=new THREE.Vector3();camera.getWorldDirection(dir);return Math.atan2(dir.x,dir.z);},resetOverview(){revision++;}};
+  return {render,thumbnails,performance:()=>({fps:Math.round(renderFps),scale:Math.round(pixelRatio*100),calls:renderer.info.render.calls,batching}),revision:()=>revision,driveHeading(){const dir=new THREE.Vector3();camera.getWorldDirection(dir);return Math.atan2(dir.x,dir.z);},resetOverview(){revision++;stableCamera.reset();}};
 }

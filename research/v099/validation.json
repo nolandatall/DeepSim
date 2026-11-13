@@ -1,0 +1,38 @@
+{
+  "release": "0.9.9",
+  "changes": [
+    "Stable follow faces the wall of the occupied field half with smooth constant-distance orbit and 0.3 m midpoint hysteresis",
+    "Separate torsional friction damps vertical-axis cargo spin; existing rolling resistance remains active"
+  ],
+  "automated": {
+    "passed": 129,
+    "failed": 0,
+    "new_checks": [
+      "Correct facing for both alliances in both halves, independent of robot rotation",
+      "Smooth midfield orbit maintains camera radius and avoids boundary chatter",
+      "Stationary cargo with vertical spin reaches exact zero and stops changing visual angle",
+      "Mixed rolling and vertical spin settles completely"
+    ]
+  },
+  "browser": {
+    "viewport": "1280x720",
+    "checks": [
+      "Red-half Stable follow faces red wall",
+      "Camera remains field-aligned while robot turns",
+      "Blue-half Stable follow faces blue wall"
+    ],
+    "console_errors": [],
+    "screenshots": [
+      "stable-red.png",
+      "stable-blue.png"
+    ]
+  },
+  "recording_review": {
+    "file": "Screen Recording 2026-11-13 at 01.52.16.mov",
+    "duration_seconds": 14.7716667,
+    "frames_reviewed_seconds": [
+      0.5,
+      6
+    ]
+  }
+}

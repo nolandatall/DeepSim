@@ -103,7 +103,10 @@ export function updateGamePieces(s,dt){
       for(const g of balls){environment(g,step);arenaWalls(g,step);}
     }
     for(const g of balls){
-      if(g.grounded){const speed=Math.hypot(g.vx,g.vz),next=Math.max(0,speed-.70*step),factor=speed?next/speed:0;g.vx*=factor;g.vz*=factor;g.wx=(g.wx||0)*factor;g.wz=(g.wz||0)*factor;}
+      if(g.grounded){const speed=Math.hypot(g.vx,g.vz),next=Math.max(0,speed-.70*step),factor=speed?next/speed:0;g.vx*=factor;g.vz*=factor;g.wx=(g.wx||0)*factor;g.wz=(g.wz||0)*factor;
+        // Contact slip does not resist twist around the floor normal. Rubber
+        // deformation supplies this separate torsional friction on carpet.
+        g.wy=(g.wy||0)*Math.exp(-step*3.5);if(Math.abs(g.wy)<.02)g.wy=0;}
       g.rx=(g.rx||0)+(g.wx||0)*step;g.ry=(g.ry||0)+(g.wy||0)*step;g.rz=(g.rz||0)+(g.wz||0)*step;g.spin=Math.hypot(g.rx,g.rz);
     }
   }

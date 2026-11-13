@@ -15,3 +15,23 @@ export function rocketOccludes(camera,subject,center){
   const y=camera.y+(subject.y-camera.y)*t;
   return t>.015&&y>-.05&&y<3.25&&Math.hypot(camera.x+dx*t-center.x,camera.z+dz*t-center.z)<.78;
 }
+
+// Fixed relative to the field half, independent of the robot's heading.
+// Keep the previous facing near midfield so tiny position changes cannot flicker it.
+export function createStableFollowCamera(){
+ let side=0,yaw=null,alliance=null;
+ const reset=()=>{side=0;yaw=null;alliance=null;};
+ return {reset,pose(s,dt=1/60){
+  if(alliance!==s.alliance){reset();alliance=s.alliance;}
+  const r=s.robot;
+  if(!side)side=Math.sign(r.x)||(s.alliance==='red'?-1:1);
+  else if(r.x>.30)side=1;else if(r.x<-.30)side=-1;
+  const targetYaw=Math.atan2(-side*4.5,2.1),radius=Math.hypot(4.5,2.1);
+  if(yaw===null)yaw=targetYaw;
+  else{const error=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw));yaw+=error*(1-Math.exp(-Math.max(0,Math.min(.1,dt))*12));}
+  const error=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw)),turning=Math.abs(error)>.001;
+  if(!turning)yaw=targetYaw;
+  const x=Math.sin(yaw)*radius,z=Math.cos(yaw)*radius;
+  return {position:{x:r.x+x,y:r.y+4.5,z:r.z+z},target:{x:r.x-x/9,y:r.y+.25,z:r.z},facing:side<0?'red':'blue',turning};
+ }};
+}
