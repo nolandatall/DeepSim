@@ -1,3 +1,4 @@
+import {rocketWingContact} from './rocket-wings.js';
 import {HAB_RAMP_TRIANGLES} from './hab-ramps.js';
 import {advanceShipSpill} from './ship-spill.js';
 import {depotRails} from './depots.js';
@@ -65,7 +66,15 @@ function environment(g,dt){
   // Cargo cannot pass through the solid lower spacecraft/rocket structures.
   boxContact(g,{lo:-2.68,hi:2.68,z0:-.71,z1:.71,top:1.22},dt);
   for(const x of [-2.44,2.44])for(const z of [-3.55,3.55]){
-    const dx=g.x-x,dz=g.z-z,d=Math.hypot(dx,dz);if(d<.51+R&&g.y<2.35)contact(g,dx/(d||1),0,dz/(d||1),.51+R-d,.42,dt);
+    const dx=g.x-x,dz=g.z-z,d=Math.hypot(dx,dz);
+    if(d<.51+R&&g.y<2.35){
+      contact(g,dx/(d||1),0,dz/(d||1),.51+R-d,.42,dt);
+      // A radial correction behind the rocket can point through the guardrail.
+      // Resolve sideways around the body as well, then let the wing contact
+      // guide the ball back onto the field instead of clamping it in the gap.
+      if(Math.abs(g.z)>Z_LIMIT){arenaWalls(g,dt);const lateral=Math.sqrt(Math.max(0,(.51+R+.00001)**2-(g.z-z)**2)),depth=lateral-Math.abs(g.x-x);if(depth>0)contact(g,Math.sign(g.x-x||-g.vx||-Math.sign(x)),0,0,depth,.34,dt);}
+    }
+    const wing=rocketWingContact(g,x,z,R);if(wing)contact(g,wing.nx,wing.ny,wing.nz,wing.depth,.34,dt);
   }
   arenaWalls(g,dt);
 }

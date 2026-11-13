@@ -19,14 +19,19 @@ export function rocketOccludes(camera,subject,center){
 // Fixed relative to the field half, independent of the robot's heading.
 // Keep the previous facing near midfield so tiny position changes cannot flicker it.
 export function createStableFollowCamera(){
- let side=0,yaw=null,alliance=null;
- const reset=()=>{side=0;yaw=null;alliance=null;};
+ let side=0,shipSide=1,yaw=null,alliance=null;
+ const reset=()=>{side=0;shipSide=1;yaw=null;alliance=null;};
  return {reset,pose(s,dt=1/60){
   if(alliance!==s.alliance){reset();alliance=s.alliance;}
   const r=s.robot;
   if(!side)side=Math.sign(r.x)||(s.alliance==='red'?-1:1);
   else if(r.x>.30)side=1;else if(r.x<-.30)side=-1;
-  const targetYaw=Math.atan2(-side*4.05,1.89),radius=Math.hypot(4.05,1.89);
+  // Keep the existing view on the visible side. Only orbit toward the far
+  // cargo-ship face when the robot approaches that scoring lane. Separate
+  // enter/leave bounds keep the view from chattering around the lane edge.
+  if(Math.abs(r.x)<3.8&&r.z<-.95&&r.z> -2.3)shipSide=-1;
+  else if(Math.abs(r.x)>4.25||r.z>-.35||r.z< -2.8)shipSide=1;
+  const targetYaw=Math.atan2(-side*4.05,shipSide*1.89),radius=Math.hypot(4.05,1.89);
   if(yaw===null)yaw=targetYaw;
   else{const error=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw));yaw+=error*(1-Math.exp(-Math.max(0,Math.min(.1,dt))*12));}
   const error=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw)),turning=Math.abs(error)>.001;

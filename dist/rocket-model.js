@@ -1,3 +1,4 @@
+import {wingBend,wingOutline,ROCKET_WING} from './rocket-wings.js';
 import * as THREE from './vendor/three.module.js';
 // Flat scoring faces retain the engine's existing anchors. Cosmetic shell,
 // nosecone and guardrail-mounted wings follow 2019 Manual Figures 4-12–4-15.
@@ -12,7 +13,7 @@ function badge(text,color,width,height){
 export function createRocket(side,z,kit){
  const {scene,box,mat,metal,dark,red,blue}=kit,group=new THREE.Group(),cx=side*2.44,inboard=-Math.sign(z),alliance=side<0?red:blue,skin=mat('#d0d4d6'),black=mat('#12191e'),seam=mat('#79838b'),boltPoints=[];
  group.name='rocket';scene.add(group);
- const bendWing=geometry=>{const a=geometry.attributes.position;for(let i=0;i<a.count;i++){const t=Math.max(0,Math.min(1,1-(Math.abs(a.getX(i))-.45)/.73));a.setZ(i,a.getZ(i)+.51*t);}a.needsUpdate=true;geometry.computeVertexNormals();return geometry;};
+ const bendWing=geometry=>{const a=geometry.attributes.position;for(let i=0;i<a.count;i++){a.setZ(i,a.getZ(i)+wingBend(a.getX(i)));}a.needsUpdate=true;geometry.computeVertexNormals();return geometry;};
  const base=new THREE.Mesh(new THREE.CylinderGeometry(.57,.63,.08,24),dark);base.position.set(cx,.04,z);group.add(base);
  function face(x,zz,nx,nz,width,front){
   const g=new THREE.Group();g.name=front?'rocket-front-face':'rocket-hatch-face';g.position.set(x,0,zz);const angle=Math.atan2(nx,nz);g.rotation.y=angle;group.add(g);
@@ -45,8 +46,8 @@ export function createRocket(side,z,kit){
  for(const [points,start,length,material] of [[profile,Math.PI/2,Math.PI,black],[profile.slice(13),-Math.PI/2,Math.PI,black],[profile.slice(0,14),-Math.PI/2,Math.PI,alliance]]){const m=new THREE.Mesh(new THREE.LatheGeometry(points,24,start,length),material);m.name='rocket-curved-nose';m.castShadow=true;nose.add(m);}
  const first=badge('FIRST','#ffffff',.23,.115);if(first){first.position.set(cx,2.56,z+inboard*.51);first.rotation.y=inboard>0?0:Math.PI;group.add(first);}
  for(const sign of [-1,1]){
-  const outer=new THREE.Shape();outer.moveTo(sign*.45,.10);outer.lineTo(sign*1.18,.10);outer.bezierCurveTo(sign*.91,.40,sign*.65,1.09,sign*.48,1.91);outer.lineTo(sign*.40,1.91);outer.closePath();
-  const wing=new THREE.Mesh(bendWing(new THREE.ExtrudeGeometry(outer,{depth:.014,bevelEnabled:false,curveSegments:16})),black);wing.name='rocket-wing';wing.position.set(cx,0,z-inboard*.555);wing.rotation.y=inboard>0?0:Math.PI;group.add(wing);
+  const outer=new THREE.Shape(),outline=wingOutline();outer.moveTo(sign*outline[0].u,outline[0].y);for(const q of outline.slice(1))outer.lineTo(sign*q.u,q.y);outer.closePath();
+  const wing=new THREE.Mesh(bendWing(new THREE.ExtrudeGeometry(outer,{depth:ROCKET_WING.thickness,bevelEnabled:false,curveSegments:16})),black);wing.name='rocket-wing';wing.position.set(cx,0,z-inboard*ROCKET_WING.back);wing.rotation.y=inboard>0?0:Math.PI;group.add(wing);
   const inner=new THREE.Shape();inner.moveTo(sign*.49,.145);inner.lineTo(sign*1.08,.145);inner.bezierCurveTo(sign*.86,.44,sign*.65,1.12,sign*.49,1.72);inner.closePath();const colored=new THREE.Mesh(bendWing(new THREE.ShapeGeometry(inner,16)),alliance);colored.position.set(cx,0,z-inboard*.535);colored.rotation.y=inboard>0?0:Math.PI;colored.name='rocket-wing-insert';group.add(colored);
   const patch=new THREE.Shape();patch.moveTo(sign*.49,.15);patch.lineTo(sign*.87,.15);patch.lineTo(sign*.49,.80);patch.closePath();const white=new THREE.Mesh(bendWing(new THREE.ShapeGeometry(patch)),skin);white.position.set(cx,0,z-inboard*.530);white.rotation.y=inboard>0?0:Math.PI;group.add(white);
   const year=badge('2019',side<0?'#d51c27':'#1354c7',.23,.09);if(year){year.position.set(cx+sign*.66,.25,z-inboard*.16);year.rotation.y=Math.atan2(sign*.7,inboard);group.add(year);}

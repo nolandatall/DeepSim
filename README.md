@@ -1,4 +1,4 @@
-# DeepSim 0.9.13
+# DeepSim 0.9.14
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 153 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 160 passing tests. Browser checks and reference notes are in `research/v081/validation.json` and the `research/v082` / `research/v083` validation notes; screenshots are in those folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -138,3 +138,9 @@ Stable follow has a 10% shorter horizontal offset and a matching reduction in ca
 Rockets now use a curved alliance/black nose, swept guardrail wings joined to the body, gray flat skins with rivet detail, black hook-tape strips, and circular-bulge hatch openings with the manual's neck extensions. The three round cargo ports and all existing scoring anchors/heights are preserved. The cosmetic model follows the supplied manual figures while retaining the simulator's established field placement.
 
 Hatch panels keep their 19-inch outside diameter, 6-inch center hole and 3/16-inch thickness, with clear polycarbonate, a white perimeter tape ring, yellow/charcoal graphics and opposing 2019 marks. Shared textures, geometry and batched printed faces are used for ground, feeder, held, scored and robot-thumbnail panels.
+
+
+## Cargo-ship camera and wing contacts (0.9.14)
+Stable follow keeps the established visible-side view. Near the obscured cargo-ship scoring lane it smoothly orbits to that face, at the same distance and height, and returns when leaving the lane. Separate enter/leave bounds prevent camera chatter and robot rotation still has no effect on camera orientation.
+
+The rendered rocket wings and cargo physics now share the wing silhouette and sweep definitions. Finite wing contacts reject cargo passing through the panels and guide rear-pocket overlaps toward the field. The rocket-body/guardrail corner also resolves sideways so a ball directly behind the body cannot remain pinned inside it. Coverage includes all four rockets, both wings, rolling/fast/airborne cargo, pressure from a robot, and recovery from existing overlaps.

@@ -1,0 +1,6 @@
+DeepSim 0.9.14 validation
+
+160 automated tests passed, 0 failed.
+Camera: existing visible-side offset preserved; obscured cargo-ship face gets a smooth side adjustment near its scoring lane, with hysteresis on approach/exit. Tested both alliances and robot-heading independence.
+Cargo: both wings on all four rockets tested at rolling and high speed, airborne contacts, sustained robot pressure, and recovery from rear overlaps. Mesh-distance checks use the rendered wing geometry independently of the collision helper. Rear body/guardrail corner recovery tested.
+Browser: localhost:4174 Tank sandbox; drove to previously obscured cargo-ship face and changed to stable follow. All three red side hatch locations visible with robot alongside. Screenshot: stable-scoring-side.png.
