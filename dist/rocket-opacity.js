@@ -12,7 +12,13 @@ export function prepareRocketOpacity(rocket){
 }
 export function applyRocketOpacity(rocket,opacity){
  const faded=opacity<.99;
- for(const item of rocket.materials){item.material.opacity=item.opacity*opacity;item.material.transparent=faded||item.transparent;item.material.depthWrite=faded?false:item.depthWrite;}
+ for(const item of rocket.materials){
+  const material=item.material,transparent=faded||item.transparent;
+  // Three.js compiles OPAQUE into the shader. A render-list switch alone
+  // keeps forcing alpha to 1 after the rocket has already been drawn.
+  if(material.transparent!==transparent){material.transparent=transparent;material.needsUpdate=true;}
+  material.opacity=item.opacity*opacity;material.depthWrite=faded?false:item.depthWrite;
+ }
  for(const line of rocket.inks)line.visible=opacity>.95;
 }
 // During obstruction fading the shell cannot write depth. Render attached

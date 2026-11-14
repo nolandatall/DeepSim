@@ -28,3 +28,13 @@ test('rocket fading restores original shell and hatch material states without sh
  }
  assert.ok(other.materials.some(i=>!i.material.transparent));assert.ok(rocket.materials.some(i=>i.transparent&&!i.depthWrite));
 });
+
+test('opaque-to-faded rocket materials refresh their shader once per mode transition',()=>{
+ const {rocket}=fixture(-1,-3.55),solid=rocket.materials.find(i=>!i.transparent),glass=rocket.materials.find(i=>i.transparent);let version=solid.material.version;const glassVersion=glass.material.version;
+ applyRocketOpacity(rocket,1);assert.equal(solid.material.version,version);
+ applyRocketOpacity(rocket,.8);assert.equal(solid.material.version,++version);assert.equal(solid.material.transparent,true);
+ for(const opacity of [.6,.4,.22,.5,.9,.98])applyRocketOpacity(rocket,opacity);
+ assert.equal(solid.material.version,version,'opacity animation must not refresh shaders every frame');
+ applyRocketOpacity(rocket,1);assert.equal(solid.material.version,++version);assert.equal(solid.material.transparent,false);
+ applyRocketOpacity(rocket,.22);assert.equal(solid.material.version,++version);assert.equal(glass.material.version,glassVersion,'already transparent hatch layers keep their shader');
+});

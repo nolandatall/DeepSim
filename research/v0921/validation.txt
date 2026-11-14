@@ -1,0 +1,25 @@
+DeepSim 0.9.21 — 2026-11-13
+
+Regression in 0.9.20: Three.js compiles OPAQUE for initially opaque materials.
+Changing transparent without material.needsUpdate moved the object to the
+transparent render list but retained forced fragment alpha 1. The fade only
+changed certain already-transparent elements and depth behavior.
+
+Fix: refresh material only when its transparent mode changes. Existing fade
+opacity, timing, clearance delay, depth restoration and attached hatch ordering
+remain. No every-frame shader refresh and no change to scoring or camera poses.
+
+Browser fixture uses actual createRocket/createHatchFactory and production
+prepare/apply opacity functions after batching. Initial opaque draw is mandatory
+to reproduce this defect. Legacy module retained in research as evidence.
+before-fade.png: 0.9.20 after activating fade, striped background blocked.
+fixed-fade.png: 0.9.21 after activating fade, stripes visible through shell/nose.
+Also checked production advanceCameraFade transition, full solid restoration,
+lower hatch graphics and a second fade from a side view.
+
+Automated: 195 passed, zero failed. New test checks one shader version refresh
+per solid/faded transition, none during opacity animation, and no refresh for
+already-transparent hatch materials. Existing all-four-rocket tests pass.
+
+Temporary __qa0921.html, __qa0921-before.html and __rocket-opacity-before.js
+were removed from dist before packaging. No supplied screenshots are deployed.

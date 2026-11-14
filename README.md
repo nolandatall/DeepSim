@@ -1,4 +1,4 @@
-# DeepSim 0.9.20
+# DeepSim 0.9.21
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 194 passing tests. Latest browser checks and screenshots are in `research/v0920/`; earlier release evidence remains in the versioned research folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 195 passing tests. Latest browser checks and screenshots are in `research/v0921/`; earlier release evidence remains in the versioned research folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -190,3 +190,9 @@ Validation: 192 tests passed. Browser fixtures checked both camera modes after s
 Solid rocket skins now use the opaque render pass until obstruction fading is active. Previously, forcing every rocket material into the transparent pass allowed the shell to overwrite graphics on the bottom two attached hatches from elevated views. Attached hatch layers render after a faded shell, with depth testing retained. Returning from fading restores the original transparency and depth-write settings. Scoring and model geometry are unchanged.
 
 Validation: 194 tests passed. The before/after browser fixture reproduced the missing strips on both lower panels and verified intact graphics from front, left and right views, including fading. Tests cover all four rockets, six attached panels each, repeated fade/restore and separate material ownership. See `research/v0920/validation.txt`.
+
+## Rocket fade shader refresh (0.9.21)
+
+The opaque/transparent mode switch now refreshes the material shader when the mode changes. Without that refresh, a rocket drawn opaque in 0.9.20 retained the shader's forced alpha of 1 during fading, leaving solid-looking skins and a changing interior. Existing transition timing, target opacity and hatch layer ordering are retained. Opacity animation does not refresh the shader on every frame.
+
+Validation: 195 tests passed. Browser comparison first drew both versions opaque, then activated fading: 0.9.20 blocked the striped background while 0.9.21 revealed it through the shell and nose. Repeated fade/restore and side views preserve the lower hatch graphics. See `research/v0921/validation.txt`.
