@@ -1,0 +1,21 @@
+DeepSim 0.9.20 — 2026-11-13
+
+Cause: every material under each rocket was forced transparent for obstruction
+fading, including solid skins. Camera-dependent transparent sorting drew lower
+hatch graphics before skin/ramp surfaces, and the later surfaces overwrote strips
+of the graphic because the printed transparent layers do not write depth.
+
+Fix: preserve original material transparency for the normal opaque pass; opt into
+transparency only during fading, restore original state afterward. Attached hatch
+groups render after a faded shell, retaining depth tests and normal occlusion.
+No scoring, collision, dimensions or texture content changes.
+
+Browser: source-authored fixture uses the actual rocket/hatch factory, batching
+and production opacity helpers. Before checkbox reproduces both lower hatch
+strips; fixed front/left/right all render intact. Faded view retains lower art.
+before.png and fixed-front.png save the comparison. Temporary QA HTML removed
+from dist before packaging; research/preview.html retained as source evidence.
+
+Automated: 194 passing tests, 0 failures. Tests cover all four rockets, six attached
+panels on each, opaque depth state, repeated fade restoration, no shared-material
+leakage and depth-tested hatch groups. git diff --check passed.

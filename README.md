@@ -1,4 +1,4 @@
-# DeepSim 0.9.19
+# DeepSim 0.9.20
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 192 passing tests. Latest browser checks and screenshots are in `research/v0919/`; earlier release evidence remains in the versioned research folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 194 passing tests. Latest browser checks and screenshots are in `research/v0920/`; earlier release evidence remains in the versioned research folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -184,3 +184,9 @@ An additional cargo attempt into a full rocket level performs the normal alignme
 Loose cargo contacts the cargo ship's narrow roof, lower walls, trays, finite net partitions, framing, tapered end fairings and shaped center enclosure instead of a full-height rectangular box. Descending cargo can enter a valid vacant bay through its upper opening using the existing scoring path; exterior cargo rolls or falls off. The physical roof still supports a ball placed on it. Cargo-ship scoring heights remain unchanged.
 
 Validation: 192 tests passed. Browser fixtures checked both camera modes after scoring and turning, redesigned elevator and hatch robots, full-rocket rejection with unchanged score, and high drops into an open bay, beside the ship and onto its tapered end. See `research/v0919/validation.txt`.
+
+## Lower rocket hatch rendering (0.9.20)
+
+Solid rocket skins now use the opaque render pass until obstruction fading is active. Previously, forcing every rocket material into the transparent pass allowed the shell to overwrite graphics on the bottom two attached hatches from elevated views. Attached hatch layers render after a faded shell, with depth testing retained. Returning from fading restores the original transparency and depth-write settings. Scoring and model geometry are unchanged.
+
+Validation: 194 tests passed. The before/after browser fixture reproduced the missing strips on both lower panels and verified intact graphics from front, left and right views, including fading. Tests cover all four rockets, six attached panels each, repeated fade/restore and separate material ownership. See `research/v0920/validation.txt`.

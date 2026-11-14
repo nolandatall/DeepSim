@@ -4,6 +4,7 @@ import {STATION_X,STATION_Z} from './loading-stations.js';
 import {fieldMarkings} from './field-markings.js';
 import {HAB_RAMP_TRIANGLES} from './hab-ramps.js';
 import {createRocket} from './rocket-model.js';
+import {prepareRocketOpacity,applyRocketOpacity,attachRocketHatch} from './rocket-opacity.js';
 import {shipCargoRest} from './ship-layout.js';
 import {sandstormScoringGuide,GUIDE_OPACITY} from './scoring-guide.js';
 import {intakeTarget} from './intake-target.js';
@@ -89,7 +90,7 @@ export function createScene(container,initial){
     const a=portAnchor(p),group=new THREE.Group();group.position.set(a.x,a.y,a.z);group.lookAt(group.position.clone().add(new THREE.Vector3(a.nx,0,a.nz)));scene.add(group);
 
     if(p.structure==='rocket')rocketGroups.find(g=>Math.sign(g.x)===Math.sign(p.x)&&Math.sign(g.z)===Math.sign(p.z)).group.add(group);
-    const panel=hatch();panel.position.z=.025;group.add(panel);
+    const panel=hatch();panel.position.z=.025;if(p.structure==='rocket')attachRocketHatch(group,panel);else group.add(panel);
     const ball=cargo(),ca=portAnchor(p,'cargo');const rest=p.structure==='rocket'?rocketRest(p):shipCargoRest(p);ball.position.set(rest.x,rest.y,rest.z);scene.add(ball);
     const retained=new THREE.Group();retained.position.set(p.x+p.nx*.05,p.structure==='ship'?.765:a.y+.26,p.z+p.nz*.05);retained.lookAt(retained.position.clone().add(new THREE.Vector3(p.nx,0,p.nz)));
     const led=new THREE.Mesh(new THREE.CircleGeometry(.045,20),new THREE.MeshBasicMaterial({color:'#ffb42b',side:THREE.DoubleSide}));retained.add(led);const rim=new THREE.Mesh(new THREE.TorusGeometry(.049,.009,5,24),dark);retained.add(rim);scene.add(retained);
@@ -111,7 +112,7 @@ export function createScene(container,initial){
   ink.outlineTree(scene);
   const dynamic=[...stations.flatMap(st=>[st.panel,st.ball,st.hatchIndicator,st.cargoIndicator]),...ports.flatMap(p=>[p.group,p.ball,p.retained]),target,guideBacking,cargoTarget,climbMarker,...climbSigns];
   const batching=batchStaticGeometry(scene,[...dynamic,...rocketGroups.map(g=>g.group)]);
-  for(const g of rocketGroups){batchStaticGeometry(g.group,dynamic);g.materials=[];g.inks=[];const copies=new Map();g.group.traverse(o=>{if(o.userData.ink){g.inks.push(o);return;}if(o.material){const original=o.material;if(!copies.has(original)){const material=original.clone();material.transparent=true;copies.set(original,material);g.materials.push({material,opacity:material.opacity,depthWrite:material.depthWrite});}o.material=copies.get(original);}});}
+  for(const g of rocketGroups){batchStaticGeometry(g.group,dynamic);prepareRocketOpacity(g);}
   // The field is static. Render its shadow map once; moving robots use a blob
   // contact shadow, avoiding a second full-scene draw on every drive frame.
   for(const object of dynamic)object.traverse(o=>{o.castShadow=false;});renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
@@ -224,7 +225,7 @@ export function createScene(container,initial){
     lastMode=identity;camera.position.copy(smoothPosition);camera.lookAt(smoothTarget);camera.updateProjectionMatrix();
     const subjects=[{x:r.x,y:r.y+.3,z:r.z},{x:r.x+Math.sin(r.heading)*.5,y:r.y+r.lift,z:r.z+Math.cos(r.heading)*.5}];
     if(status.port&&status.ready){const a=portAnchor(status.port,r.held||s.selectedPiece);subjects.push(a);}
-    for(const g of rocketGroups){const fade=screen==='game'&&effective!=='robot'&&!rocketScoringFaceVisible(rocketView,camera.position,r,g)&&subjects.some(subject=>rocketOccludes(camera.position,subject,g));const opacity=advanceCameraFade(g,fade,dt);if(opacity.moving)revision++;for(const item of g.materials){item.material.opacity=item.opacity*opacity.opacity;item.material.depthWrite=opacity.opacity<.99?false:item.depthWrite;}for(const line of g.inks)line.visible=opacity.opacity>.95;}
+    for(const g of rocketGroups){const fade=screen==='game'&&effective!=='robot'&&!rocketScoringFaceVisible(rocketView,camera.position,r,g)&&subjects.some(subject=>rocketOccludes(camera.position,subject,g));const opacity=advanceCameraFade(g,fade,dt);if(opacity.moving)revision++;applyRocketOpacity(g,opacity.opacity);}
     // Adapt the pixel budget after sustained slow render frames, without
     // changing game speed, collision steps, or control response.
     renderFps+=(1/Math.max(.001,dt)-renderFps)*.08;qualityTime+=dt;frameCount++;
