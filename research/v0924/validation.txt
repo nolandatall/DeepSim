@@ -1,0 +1,23 @@
+DeepSim 0.9.24 — 2026-11-15
+
+Cause: the arrow was updated in updateUI, which is throttled to about 10 Hz.
+That also combined the current physics robot pose with the last rendered camera.
+
+Fix: update the arrow and distance after the field render, using its interpolated
+pose and newly rendered horizontal camera direction. Lightweight nearest-bay or
+assist lookup avoids targetStatus approach collision checks on each frame.
+Cached element references and unchanged-value checks prevent extra DOM writes.
+General HUD update frequency, physics and cameras are unchanged.
+
+Browser: actual production main/renderer with source-authored two-second turn
+fixture and a DOM transform-change counter. Result: 121 arrow changes over 121
+display callbacks (about 60 Hz). This verifies synchronization, not a claim of
+120-FPS rendering on the user's Mac. Screenshot frame-synced-arrow.png.
+
+Automated: 208 tests pass, zero fail. New tests exercise 60 consecutive camera
+and interpolated-pose changes, ensure unchanged frames do not rewrite DOM,
+hide/clear when target disappears, and compare anchors with normal scoring
+HUD selection for both alliances, pieces, heights, assists and frozen phases.
+
+Temporary dist/__qa0924.html and dist/__qa0924-main.js removed before packaging;
+research/fixture-tail.js retained as the source-authored verification fixture.

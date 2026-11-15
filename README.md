@@ -1,4 +1,4 @@
-# DeepSim 0.9.23
+# DeepSim 0.9.24
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 206 passing tests. Latest browser checks and screenshots are in `research/v0923/`; earlier release evidence remains in the versioned research folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 208 passing tests. Latest browser checks and screenshots are in `research/v0924/`; earlier release evidence remains in the versioned research folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -214,3 +214,9 @@ Auto-align uses the existing mechanism bar with an Aligning label and green fill
 A small arrow beside bay distance points toward the same target relative to the current camera's horizontal direction. It updates as the robot or camera moves, and hides when there is no current target/direction.
 
 Validation: 206 tests passed. Browser fixtures checked the partially filled alignment bar and arrow, a successful L2 release with only the Cargo retained outcome, and a genuine miss with one Not scored outcome. Source-authored fixture controls are excluded from deployment. See `research/v0923/validation.txt`.
+
+## Frame-synchronized bay direction (0.9.24)
+
+The bay arrow and distance update immediately after each rendered field frame, using that frame's interpolated robot pose and actual camera heading. They no longer wait for the general HUD's 0.1-second refresh or mix a raw physics pose with a smoothed camera. A small indicator caches its elements and skips unchanged DOM writes; the rest of the HUD retains its existing update rate. Target selection uses the same nearest bay or current scoring assist without recomputing approach collision checks.
+
+Validation: 208 tests passed. In a two-second browser turn fixture, the arrow changed on all 121 observed display frames. Tests cover per-frame pose/camera changes, stable DOM values, hidden targets, both alliances/pieces/levels and scoring-assist anchors. See `research/v0924/validation.txt`.

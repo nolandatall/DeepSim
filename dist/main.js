@@ -11,7 +11,7 @@ import {playCue} from './sound.js';
 import {createReplaySampler,replayIndexAt} from './replay-playback.js';
 import {DRIVER_CAMERAS} from './camera-policy.js';
 import {intakeTarget,mechanismProgress} from './intake-target.js';
-import {targetBearing} from './target-bearing.js';
+import {createTargetIndicator} from './target-bearing.js';
 import {replayPhaseMarkers} from './replay-timeline.js';
 import {PROFILES,createState,tick,collect,place,drop,changeLevel,cycleClimbMode,finishPractice,startClimb,deployBuddies,targetStatus,profileFor,snapshot,validateReplay,habLevel,frozen,portLabel} from './engine.js';
 import {normalizeShipPresets} from './ship-presets.js';
@@ -26,6 +26,7 @@ const $=id=>document.getElementById(id),input=new DriverInput(),handlingPresets=
 const settings=createSettings({onSave:applySettings,onOpen:()=>input.clear(),onClose:()=>{input.clear();(pauseActive?$('pause-resume'):$('viewport')).focus();}});
 let padPrevious=new Set(),lastHintKeys=null;
 const liveView=createLiveView(),pacer=createFramePacer(),visualChanged=createVisualChangeTracker();
+const targetIndicator=createTargetIndicator($('target-bearing'),$('target-distance'));
 let screen='menu',selectedProfile=rememberedSetup.profileId,selectedAlliance=rememberedSetup.alliance,selectedMode=rememberedSetup.mode,cameraMode='follow',sessionMode='sandbox';
 let state=createState(),preview=createState(),hasSession=false,pauseActive=false,scene,lastNoticeId=0;
 let replaySampler=null,replayVisual=null,replaySpeed=1;
@@ -233,10 +234,8 @@ function updateUI(){
   $('held-label').textContent=r.held==='hatch'?'Hatch panel held':r.held==='cargo'?'Cargo held':s.action?.type==='shoot'?'Preparing shot…':s.action||s.assist?.type==='station'?'Intaking…':'Empty intake';$('piece-label').textContent=(s.selectedPiece==='hatch'?'Hatch panel':'Cargo')+' selected · K to switch';
   document.querySelectorAll('[data-piece]').forEach(b=>{const active=b.dataset.piece===s.selectedPiece;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||stopped||p.hatchOnly&&b.dataset.piece==='cargo';});
   document.querySelectorAll('[data-level]').forEach(b=>{const active=Number(b.dataset.level)===r.level;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||stopped||Number(b.dataset.level)>p.maxLevel;});
-  $('target-hint').textContent=r.climb?'Climbing…':s.action?.type==='shoot'?'Raising intake to shoot…':['climb','buddy'].includes(s.assist?.type)?'Aligning to HAB…':s.assist?'Aligning…':!r.held?pickup?'E · intake '+(pickup.type==='floor'?'floor ':'station ')+pickup.kind:'E · intake a game piece':status.ready?(r.held==='cargo'&&status.port?.structure==='ship'?'Space · shoot cargo':'Space · align & score'):status.reason==='occupied'?'Bay full · choose another':r.level>1?'Rocket targets only · move closer':'Move closer to a scoring bay';$('target-hint').title=status.message;$('target-distance').textContent=status.distance===undefined?'':status.distance.toFixed(1)+' M';
+  $('target-hint').textContent=r.climb?'Climbing…':s.action?.type==='shoot'?'Raising intake to shoot…':['climb','buddy'].includes(s.assist?.type)?'Aligning to HAB…':s.assist?'Aligning…':!r.held?pickup?'E · intake '+(pickup.type==='floor'?'floor ':'station ')+pickup.kind:'E · intake a game piece':status.ready?(r.held==='cargo'&&status.port?.structure==='ship'?'Space · shoot cargo':'Space · align & score'):status.reason==='occupied'?'Bay full · choose another':r.level>1?'Rocket targets only · move closer':'Move closer to a scoring bay';$('target-hint').title=status.message;
   $('target-name').textContent=(status.highlight||status.reason==='occupied')&&status.port?portLabel(status.port,r.held||s.selectedPiece):s.assist?.type==='station'?'Loading station · fixed intake height':r.level>1?`ROCKET L${r.level} ONLY`:'';
-  const bearing=targetBearing(r,status.anchor,scene?.driveHeading()),arrow=$('target-bearing');arrow.hidden=bearing===null;
-  if(bearing!==null)arrow.querySelector('svg').style.transform=`rotate(${bearing}deg)`;
   const mechanism=mechanismProgress(s,p),progressPanel=$('lift-status').closest('.lift-progress');
   progressPanel.hidden=!mechanism.visible;progressPanel.classList.toggle('moving',mechanism.visible);progressPanel.classList.toggle('intaking',mechanism.intaking);progressPanel.classList.toggle('aligning',!!mechanism.aligning);$('lift-status').textContent=mechanism.label;$('lift-height').value=mechanism.value;$('lift-fill').style.width=mechanism.progress*100+'%';
   $('collect-button').disabled=!!replay||!!r.held||!!s.action||!!s.assist||!!r.climb||stopped;$('place-button').disabled=status.reason==='occupied'||!!replay||!r.held||!!s.action||!!r.climb||stopped;
@@ -300,5 +299,5 @@ function frame(now){
   const smoothing=screen==='game'&&!replay&&!pauseActive&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('multiplayer-dialog').open&&!$('exit-dialog').open&&!document.hidden;
   const visual=smoothing?liveView.sample(state,accumulator*60):visibleState();
   if(visualChanged(visual,screen,cameraMode,scene?.revision(),innerWidth,innerHeight))settleUntil=now+550;
-  const cap=settings.get().fpsCap;if(!document.hidden&&now<settleUntil&&pacer.due(now,cap)){scene?.render(visual,{cameraMode,screen,dt:Math.min(.1,(now-lastRenderAt)/1000||delta),replayView:!!replay,settings:settings.get(),refreshHz:pacer.refreshHz()});lastRenderAt=now;}uiElapsed+=delta;if(uiElapsed>.1){updateUI();uiElapsed=0;}requestAnimationFrame(frame);
+  const cap=settings.get().fpsCap;if(!document.hidden&&now<settleUntil&&pacer.due(now,cap)){scene?.render(visual,{cameraMode,screen,dt:Math.min(.1,(now-lastRenderAt)/1000||delta),replayView:!!replay,settings:settings.get(),refreshHz:pacer.refreshHz()});targetIndicator.update(visual,scene?.driveHeading());lastRenderAt=now;}uiElapsed+=delta;if(uiElapsed>.1){updateUI();uiElapsed=0;}requestAnimationFrame(frame);
 }requestAnimationFrame(frame);
