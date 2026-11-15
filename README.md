@@ -1,4 +1,4 @@
-# DeepSim 0.9.22
+# DeepSim 0.9.23
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 200 passing tests. Latest browser checks and screenshots are in `research/v0922/`; earlier release evidence remains in the versioned research folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 206 passing tests. Latest browser checks and screenshots are in `research/v0923/`; earlier release evidence remains in the versioned research folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -204,3 +204,13 @@ Setup choices save automatically in this browser: committed robot, alliance, mod
 Reload still opens the main menu; Singleplayer restores the saved setup. This does not resume an in-progress match. Saved starts are validated against the current robot's capabilities and legal footprint, with a safe default for invalid/unsupported starts. Bad or unavailable browser storage cannot prevent play. Choices stay on this browser and site origin; clearing site data clears them.
 
 Validation: 200 tests passed. Browser reload checks restored Tank on blue L2-right facing the wall, cargo preload, Playoff and blind manual vision, mixed ship presets, then L3 Swerve on L1-right with custom handling and distinct sandbox empty bays. Switching back to match retained its earlier cargo layout. See `research/v0922/validation.txt`.
+
+## Alignment progress and resolved cargo feedback (0.9.23)
+
+A raised cargo release is no longer immediately labeled a miss. It stays unresolved while airborne or rolling on a structure; retention reports Cargo scored, while return to carpet or coming to rest outside a scoring flight reports Not scored once. An unresolved physical ship-shot handoff uses the same policy. Hatch and full-rocket rejection feedback remain unchanged.
+
+Auto-align uses the existing mechanism bar with an Aligning label and green fill. Progress follows translation and heading error, elevator positioning and piece transfer. HAB/buddy approach alignment uses the same bar, including the clearance maneuver. Station and floor intake retain their intake progress. Waiting while blocked cannot complete navigation progress; cancellation removes the alignment indicator. Replay validation preserves the displayed progress.
+
+A small arrow beside bay distance points toward the same target relative to the current camera's horizontal direction. It updates as the robot or camera moves, and hides when there is no current target/direction.
+
+Validation: 206 tests passed. Browser fixtures checked the partially filled alignment bar and arrow, a successful L2 release with only the Cargo retained outcome, and a genuine miss with one Not scored outcome. Source-authored fixture controls are excluded from deployment. See `research/v0923/validation.txt`.

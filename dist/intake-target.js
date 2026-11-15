@@ -27,6 +27,13 @@ export function mechanismProgress(s,profile){
     else progress=a.stage==='transfer'?.35+.65*Math.min(1,a.stageTime/.65):Math.min(.35,a.time*.12);
     return {visible:true,intaking:true,label:'Intaking…',progress:Math.max(0,progress),value:Math.round(progress*100)+'%'};
   }
+  if(s.assist){
+    const assist=s.assist,nav=Math.max(0,Math.min(1,assist.navigationProgress||0));let progress;
+    if(['climb','buddy'].includes(assist.type))progress=.99*(assist.clearanceGoal?.25*nav:assist.clearanceComplete?.25+.75*nav:nav);
+    else{const lift=assist.liftDistance>.025?1-Math.min(1,Math.abs((r.liftTarget??r.lift)-r.lift)/assist.liftDistance):1;
+      progress=assist.stage==='transfer'?.8+.2*Math.min(1,assist.stageTime/(assist.kind==='hatch'?.62:.28)):.8*Math.min(nav,lift);}
+    return {visible:true,intaking:false,aligning:true,label:'Aligning…',progress:Math.max(0,Math.min(1,progress)),value:Math.round(progress*100)+'%'};
+  }
   const moving=Math.abs((r.liftTarget??r.lift)-r.lift)>.012||Math.abs(r.liftVelocity||0)>.02;
   return {visible:moving,intaking:false,label:r.liftTarget>r.lift?'Elevator raising…':'Elevator lowering…',progress:Math.max(0,Math.min(1,(r.lift-.10)/(Math.max(1.12,.48+(profile.maxLevel-1)*.71)-.10))),value:r.lift.toFixed(2)+' m'};
 }

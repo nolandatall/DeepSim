@@ -152,8 +152,8 @@ export function place(s){
     else s.action={type:'shoot',kind:'cargo',source:'ship-shot',portId:status.port.id,time:0,duration:.12,stage:'raise'};
     return 'Cargo shot — aim with the robot.';
   }
-  if(!status.ready){if(s.robot.held){drop(s);event(s,'miss',{reason:status.message});return 'Placement missed — the piece fell to the field.';}return status.message;}
-  s.assist={portId:status.port.id,kind:s.robot.held,stage:'approach',time:0,stageTime:0};
+  if(!status.ready){if(s.robot.held){const kind=s.robot.held,g=drop(s);if(kind==='cargo'&&g){g.pendingScore=true;return 'Cargo released.';}event(s,'miss',{reason:status.message});return 'Placement missed — the piece fell to the field.';}return status.message;}
+  s.assist={portId:status.port.id,kind:s.robot.held,stage:'approach',time:0,stageTime:0,liftDistance:Math.abs(status.anchor.y-s.robot.y-s.robot.lift)};
   return 'Auto-align engaged. Drive to cancel.';
 }
 function fireShipCargo(s,portId){s.flights.push(launchShipCargo(s.robot,portId));s.robot.held=null;s.action=null;event(s,'cargo-shot',{portId,physics:true});}
@@ -174,7 +174,7 @@ export function drop(s){
   const reach=r.held==='cargo'?.44:.72;
   const p=newPiece(r.held,r.x+Math.sin(r.heading)*reach,r.z+Math.cos(r.heading)*reach,r.y+r.lift);
   p.vx=r.vx+Math.sin(r.heading)*.65;p.vz=r.vz+Math.cos(r.heading)*.65;
-  addPiece(s,p);event(s,'drop',{piece:r.held});r.held=null;
+  addPiece(s,p);event(s,'drop',{piece:r.held});r.held=null;return p;
 }
 export function changeLevel(s,level){if(frozen(s)||s.robot.climb)return;s.assist=null;s.robot.level=clamp(level,1,profileFor(s).maxLevel);s.robot.liftTarget=.48+(s.robot.level-1)*.71;}
 export function cycleClimbMode(s){
@@ -233,7 +233,7 @@ function updateAssist(s,dt){
     const r=s.robot,goal=a.clearanceGoal||a.goal;
     const canRotate=heading=>canTraverse(r,{...r,heading})&&habDriveAllowed(s,{...r,heading})&&(!robotBlocked(r.x,r.z,heading)||robotOverlap(r.x,r.z,heading)<robotOverlap(r.x,r.z,r.heading)-1e-8);
     const done=stepAlignment(r,profileFor(s),a,goal,s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1,canRotate);
-    if(done&&a.clearanceGoal){delete a.clearanceGoal;delete a.navigationStage;delete a.reverse;}
+    if(done&&a.clearanceGoal){delete a.clearanceGoal;delete a.navigationStage;delete a.reverse;a.clearanceComplete=true;a.navigationProgress=0;}
     else if(done){s.assist=null;if(a.type==='buddy')togglePartners(s,profileFor(s));else beginClimb(s,a.goal);}return;
   }
   if(s.assist.type==='station'){updateStationAssist(s,dt);return;}
@@ -294,7 +294,9 @@ function updateFlights(s,dt){
       if(outcome.type==='retained'&&!outcome.port.cargo)scorePiece(s,outcome.port,'cargo');
       else{
         const p=outcome.port,g=outcome.type==='rollout'?newPiece('cargo',p.x+p.nx*.23,p.z+p.nz*.23,.48):newPiece('cargo',f.x,f.z,Math.max(CARGO_RADIUS,f.y));
-        g.vx=p?p.nx*.35:f.vx;g.vz=p?p.nz*.35:f.vz;g.vy=Math.min(0,f.vy);addPiece(s,g);event(s,'cargo-physical-miss',{portId:f.portId});announce(s,'Not scored');
+        g.vx=p?p.nx*.35:f.vx;g.vz=p?p.nz*.35:f.vz;g.vy=Math.min(0,f.vy);addPiece(s,g);
+        if(outcome.type==='loose')g.pendingScore=true;
+        else{event(s,'cargo-physical-miss',{portId:f.portId});announce(s,'Not scored');}
       }
       continue;
     }
@@ -316,7 +318,15 @@ function updateFlights(s,dt){
     }
   }s.flights=s.flights.filter(f=>!f.done&&f.time<f.duration);
 }
-const updatePieces=(s,dt)=>updateGamePieces(s,dt,profileFor(s));
+function updatePieces(s,dt){
+ updateGamePieces(s,dt,profileFor(s));
+ for(const g of s.pieces)if(g.pendingScore){
+  // A raised release can still fall through an upper ship opening. Only a
+  // retained flight or an actual return to carpet resolves that attempt.
+  if(!g.active)delete g.pendingScore;
+  else if(g.y<=CARGO_RADIUS+.015||g.grounded&&Math.hypot(g.vx,g.vy,g.vz)<.025){delete g.pendingScore;event(s,'cargo-physical-miss');announce(s,'Not scored');}
+ }
+}
 function updateClimb(s,dt){
   const r=s.robot,c=r.climb;updateLift(r,profileFor(s),Math.max(.76-r.y,.48),dt);
   if(c.stage==='prepare'&&r.lift+r.y>=.73){c.stage='lift';c.stageTime=0;}
@@ -404,7 +414,7 @@ export function validateReplay(data){
     clean.alignTimeScale=clamp(Number(s.alignTimeScale)||1,.5,2);clean.turnScale=clamp(Number(s.turnScale)||1,.75,2);clean.acceleration=clamp(Number(s.acceleration)||12,2.4,18);clean.driveFrame='camera';clean.buddyArmed=!!s.buddyArmed;clean.buddyRaised=!!s.buddyRaised;clean.buddyDeployment=clamp(Number(s.buddyDeployment)||0,0,1);
     Object.assign(clean.robot,{x:r.x,z:r.z,heading:r.heading,level:r.level,held:r.held,pitch:clamp(Number(r.pitch)||0,-.75,.75),roll:clamp(Number(r.roll)||0,-.7,.7),y:clamp(Number(r.y)||0,0,1),lift:clamp(Number(r.lift)||.48,.10,2.5),liftTarget:clamp(Number(r.liftTarget)||Number(r.lift)||.48,.10,2.5),liftVelocity:clamp(Number(r.liftVelocity)||0,-2,2)});
     for(let i=0;i<40;i++){clean.ports[i].hatch=!!s.ports[i].hatch;clean.ports[i].cargo=!!s.ports[i].cargo;for(const flag of ['presetCargo','cargoScored','nullHatch'])clean.ports[i][flag]=!!s.ports[i][flag];}
-    clean.pieces=s.pieces.map(g=>({...newPiece(g.kind==='hatch'?'hatch':'cargo',g.x,g.z),y:clamp(Number(g.y)||CARGO_RADIUS,.005,4),spin:Number(g.spin)||0,rx:Number(g.rx)||0,ry:Number(g.ry)||0,rz:Number(g.rz)||0,active:!!g.active,staged:!!g.staged&&DEPOTS.some(d=>d.id===g.depotId),depotId:DEPOTS.some(d=>d.id===g.depotId)?g.depotId:undefined,depotSquash:g.depotSquash===.86?.86:1}));
+    clean.pieces=s.pieces.map(g=>({...newPiece(g.kind==='hatch'?'hatch':'cargo',g.x,g.z),y:clamp(Number(g.y)||CARGO_RADIUS,.005,4),spin:Number(g.spin)||0,rx:Number(g.rx)||0,ry:Number(g.ry)||0,rz:Number(g.rz)||0,active:!!g.active,staged:!!g.staged&&DEPOTS.some(d=>d.id===g.depotId),depotId:DEPOTS.some(d=>d.id===g.depotId)?g.depotId:undefined,depotSquash:g.depotSquash===.86?.86:1,...(g.kind==='cargo'&&g.pendingScore===true?{pendingScore:true}:{})}));
     if(r.climb&&['time','duration','fromX','fromY','targetX','targetY','target'].every(k=>Number.isFinite(r.climb[k]))&&r.climb.duration>0&&r.climb.duration<20&&[2,3].includes(r.climb.target)&&['prepare','lift','traverse','land','retract'].includes(r.climb.stage))clean.robot.climb={time:clamp(r.climb.time,0,20),duration:r.climb.duration,fromX:clamp(r.climb.fromX,-9,9),fromY:clamp(r.climb.fromY,0,1),targetX:clamp(r.climb.targetX,-9,9),targetY:clamp(r.climb.targetY,0,1),target:r.climb.target,stage:r.climb.stage,stageTime:clamp(Number(r.climb.stageTime)||0,0,20),heading:clamp(Number(r.climb.heading)||r.heading,-10,10),fromHeading:clamp(Number(r.climb.fromHeading)||r.heading,-10,10),buddy:!!r.climb.buddy,feet:Array.isArray(r.climb.feet)&&r.climb.feet.length===4?r.climb.feet.map(f=>({x:clamp(Number(f.x)||0,-.4,.4),z:clamp(Number(f.z)||0,-.4,.4),y:clamp(Number(f.y)||0,0,1.2)})):feetFor(clean.robot)};
     if(Array.isArray(s.flights)&&s.flights.length<=20)clean.flights=s.flights.filter(f=>['x','y','z','vx','vy','vz','time','duration'].every(k=>Number.isFinite(f[k]))&&clean.ports.some(p=>p.id===f.portId)).map(f=>({kind:'cargo',x:clamp(f.x,-10,10),y:clamp(f.y,0,5),z:clamp(f.z,-6,6),vx:clamp(f.vx,-20,20),vy:clamp(f.vy,-20,20),vz:clamp(f.vz,-20,20),time:clamp(f.time,0,10),duration:clamp(f.duration,.01,10),accurate:f.accurate!==false,portId:f.portId,physics:f.physics==='ship'?'ship':undefined,fromLoose:f.fromLoose===true||undefined,enteredPortId:clean.ports.some(p=>p.id===f.enteredPortId)?f.enteredPortId:undefined}));
     if(profileFor(clean).buddyCapacity&&Array.isArray(s.partners)&&s.partners.length<=2)clean.partners=s.partners.filter(p=>['x','y','z','heading'].every(k=>Number.isFinite(p[k]))).map((p,i)=>({id:`partner-${i}`,x:clamp(p.x,-9,9),z:clamp(p.z,-5,5),y:clamp(p.y,0,1),heading:wrap(p.heading),loaded:!!p.loaded,exited:!!p.exited,stage:'idle'}));
@@ -416,6 +426,7 @@ export function validateReplay(data){
       if(a.type==='station'&&[-2.85,2.85].includes(a.stationZ))clean.assist={type:'station',kind:a.kind,stationZ:a.stationZ,time:clamp(a.time,0,20),stage:a.stage==='transfer'?'transfer':'approach',stageTime:clamp(a.stageTime,0,1)};
       else if(clean.ports.some(p=>p.id===a.portId))clean.assist={kind:a.kind,portId:a.portId,time:clamp(a.time,0,20),stage:a.stage==='transfer'?'transfer':'approach',stageTime:clamp(a.stageTime,0,1)};
     }
+    if(clean.assist&&a){clean.assist.navigationProgress=clamp(Number(a.navigationProgress)||0,0,1);clean.assist.liftDistance=clamp(Number(a.liftDistance)||0,0,3);if(a.clearanceGoal)clean.assist.clearanceGoal={...clean.assist.goal};clean.assist.clearanceComplete=!!a.clearanceComplete;}
     clean.score={red:clamp(Number(s.score?.red)||0,0,99999),blue:clamp(Number(s.score?.blue)||0,0,99999)};clean.scored={hatch:clamp(Number(s.scored?.hatch)||0,0,9999),cargo:clamp(Number(s.scored?.cargo)||0,0,9999)};
     clean.mode=['match','finished','sandbox'].includes(s.mode)?s.mode:'sandbox';clean.matchType=['qualification','playoff','practice'].includes(s.matchType)?s.matchType:clean.mode==='sandbox'?'practice':'qualification';clean.habPoints={red:clamp(Number(s.habPoints?.red)||0,0,100),blue:clamp(Number(s.habPoints?.blue)||0,0,100)};clean.rankingPoints=clean.mode==='finished'?rankingPoints(clean):null;clean.habEvaluationAt=Number.isFinite(s.habEvaluationAt)?clamp(s.habEvaluationAt,153,158):undefined;clean.matchTime=clamp(Number(s.matchTime)||0,0,150);clean.elapsed=frame.time;clean.phase=s.phase||'sandbox';clean.breakdown=s.breakdown&&Object.values(s.breakdown).every(Number.isFinite)?s.breakdown:clean.breakdown;
     return {time:frame.time,state:clean};

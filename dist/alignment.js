@@ -10,7 +10,7 @@ function rotate(robot,heading,limit,dt,canRotate){
   return Math.abs(wrap(heading-robot.heading));
 }
 // Translate and turn together. A locked reverse choice prevents direction flips.
-export function stepAlignment(robot,profile,assist,goal,turnScale,dt,move,timeScale=1,canRotate=()=>true){
+function navigateAlignment(robot,profile,assist,goal,turnScale,dt,move,timeScale=1,canRotate=()=>true){
   const rate=1/clamp(timeScale,.5,2);
   const dx=goal.x-robot.x,dz=goal.z-robot.z,distance=Math.hypot(dx,dz),turn=profile.turn*turnScale*rate;
   if(!assist.navigationStage){
@@ -36,4 +36,12 @@ export function stepAlignment(robot,profile,assist,goal,turnScale,dt,move,timeSc
   const speed=Math.min(1.15,distance*3)*rate*Math.max(0,1-error/.40)*(assist.reverse?-1:1);
   robot.vx=Math.sin(robot.heading)*speed;robot.vz=Math.cos(robot.heading)*speed;robot.driveVelocity=speed;
   move(robot.vx,robot.vz,dt);return false;
+}
+// Use remaining translation/heading error, rather than elapsed time, so a
+// blocked approach cannot fill the driver's bar just by waiting.
+export function stepAlignment(robot,profile,assist,goal,turnScale,dt,move,timeScale=1,canRotate=()=>true){
+ const goalKey=[goal.x,goal.z,goal.heading].join(','),remaining=()=>Math.hypot(goal.x-robot.x,goal.z-robot.z)+.35*Math.abs(wrap(goal.heading-robot.heading));
+ if(assist.navigationGoal!==goalKey){assist.navigationGoal=goalKey;assist.navigationWork=Math.max(.001,remaining());assist.navigationProgress=0;}
+ const done=navigateAlignment(robot,profile,assist,goal,turnScale,dt,move,timeScale,canRotate);
+ assist.navigationProgress=done?1:Math.max(assist.navigationProgress,clamp(1-remaining()/assist.navigationWork,0,.99));return done;
 }

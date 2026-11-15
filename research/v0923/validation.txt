@@ -1,0 +1,26 @@
+DeepSim 0.9.23 — 2026-11-15
+
+Changes: deferred cargo release outcome; movement-based alignment progress;
+camera-relative target bearing arrow next to the existing distance.
+
+Automated: node --test tests/*.test.mjs: 206 passing, zero failures.
+New coverage: L2/L3 successful raised releases on both alliances and side lanes
+never report a miss; genuine carpet/roof misses announce once; pending releases
+survive replay validation; scoring progress is bounded/monotonic across robots
+and alliances, includes elevator/transfer and hides on completion/cancellation;
+blocked navigation cannot complete by waiting; arrow directions for five camera
+headings plus no-target/degenerate cases. Existing settings persistence passes.
+
+Browser: normal production HUD and functions with source-authored fixture controls.
+Fresh preview origin 4175 avoids stale modules from earlier local sessions.
+- Rocket fixture shows Aligning label, green 10% bar and arrow beside 1.0 M.
+  Fixture pauses only at this checkpoint to capture a screenshot.
+- L2 cargo release diagnostic log: Cargo released -> Cargo retained +3;
+  score 3, cargo count 1, no intervening Not scored.
+- Actual miss diagnostic log: Cargo released -> Not scored; score zero.
+- Earlier full alignment fixture completed and hid progress on release.
+Screenshots alignment-and-arrow.png and cargo-success.png.
+
+Temporary dist/__qa0923.html and dist/__qa0923-main.js removed before packaging.
+fixture-tail.js retained in research for reproducibility; it appends test controls
+to a copy of main.js and is not imported by the deployed app.
