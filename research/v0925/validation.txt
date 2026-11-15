@@ -1,0 +1,28 @@
+DeepSim 0.9.25 — 2026-11-15
+
+Reviewed the attached 9.985-second screen recording using exact-time decoded
+frames. User media and extracted crops remain in private temporary storage and
+are not included in the source repository or deployed site.
+
+Cause confirmed: proportional distance digits resized the floating wrapper,
+moving the adjacent arrow sideways. Nearest-bay transitions also changed its
+direction abruptly. General frame update frequency from 0.9.24 is retained.
+
+Fix: reserve a fixed 5.5em distance width with tabular numeric preference. Only
+anchor changes get a short exponential shortest-path correction (rate 28/s).
+Normal pose/camera changes have no added smoothing delay. Display rotation
+unwraps across ±180 and resets cleanly when no target is available.
+
+Browser: actual main/engine/renderer with source-authored two-second diagonal
+drive fixture, measuring the arrow container's X coordinate. Old-width toggle
+reproduced 10.63 px horizontal motion over 13 distance values / 121 frames.
+Fixed-width repeat showed 0.00 px over 13 values / 121 frames.
+Screenshot: diagonal-arrow.png. This measures UI layout stability, not higher
+rendering FPS or a change to swerve physics.
+
+Automated: 210 passed, zero failed. New cases: real diagonal nearest-target
+boundary switch, correct settled bearing at 30/60/120 Hz, immediate ordinary
+motion, continuous angle wrap, hide/show reset. Existing frame/update tests pass.
+
+Temporary dist/__qa0925.html and dist/__qa0925-main.js removed before packaging.
+research/fixture-tail.js retains only source-authored test controls.

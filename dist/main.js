@@ -299,5 +299,9 @@ function frame(now){
   const smoothing=screen==='game'&&!replay&&!pauseActive&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('multiplayer-dialog').open&&!$('exit-dialog').open&&!document.hidden;
   const visual=smoothing?liveView.sample(state,accumulator*60):visibleState();
   if(visualChanged(visual,screen,cameraMode,scene?.revision(),innerWidth,innerHeight))settleUntil=now+550;
-  const cap=settings.get().fpsCap;if(!document.hidden&&now<settleUntil&&pacer.due(now,cap)){scene?.render(visual,{cameraMode,screen,dt:Math.min(.1,(now-lastRenderAt)/1000||delta),replayView:!!replay,settings:settings.get(),refreshHz:pacer.refreshHz()});targetIndicator.update(visual,scene?.driveHeading());lastRenderAt=now;}uiElapsed+=delta;if(uiElapsed>.1){updateUI();uiElapsed=0;}requestAnimationFrame(frame);
+  const cap=settings.get().fpsCap;if(!document.hidden&&now<settleUntil&&pacer.due(now,cap)){
+    const renderDelta=Math.min(.1,(now-lastRenderAt)/1000||delta);
+    scene?.render(visual,{cameraMode,screen,dt:renderDelta,replayView:!!replay,settings:settings.get(),refreshHz:pacer.refreshHz()});
+    targetIndicator.update(visual,scene?.driveHeading(),renderDelta);lastRenderAt=now;
+  }uiElapsed+=delta;if(uiElapsed>.1){updateUI();uiElapsed=0;}requestAnimationFrame(frame);
 }requestAnimationFrame(frame);
