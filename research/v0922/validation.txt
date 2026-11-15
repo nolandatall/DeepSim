@@ -1,0 +1,24 @@
+DeepSim 0.9.22 — 2026-11-15
+
+Automatic localStorage setup record, separate from existing display/input
+settings and IndexedDB replays. Saves on setup/handling changes and match start,
+not on rendering frames. Startup loads/validates before creating the preview.
+
+Browser checks through normal app UI, with no storage or application-state
+injection:
+- Tank, Blue, L2-right, toward wall, cargo preload, Playoff, blind manual;
+  Blue Side A2 cargo, remaining side bays NULL hatch. Reload and open
+  Singleplayer: all choices restored without entering a match first.
+- Commit L3 Swerve: unsupported L2 safely becomes L1. Choose L1-right.
+- Set speed 90%, alignment time 135%, turn 180%, acceleration 13.8 m/s².
+- Sandbox Blue Side A1 empty, other side bays NULL hatch. Reload: robot,
+  mode, L1-right, handling and empty sandbox bay restored.
+- Switch to match: its Side A2 cargo and other NULL hatches retained.
+- Screenshots restored-setup.png and restored-presets.png.
+
+Automated: 200 passed, 0 failed; git diff --check passed. Round trips cover
+every robot, alliance, supported L1/L2 starts, custom dragged coordinates and
+heading, gameplay creation from restored setup, both layouts, independent
+handling and reset, corrupt/unknown records, invalid starts, hatch-only
+preloads, and storage blocked/full. No active-match snapshots are saved by
+this feature. Existing keybind/display settings and replays remain separate.

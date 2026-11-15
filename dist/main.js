@@ -3,6 +3,7 @@ import {createFramePacer} from './frame-pacing.js';
 import {createVisualChangeTracker} from './visual-change.js';
 import {createMatchCountdown} from './match-countdown.js';
 import {createHandlingPresets,handlingDefaults} from './handling-presets.js';
+import {loadSetupPreferences,saveSetupPreferences} from './setup-preferences.js';
 import {resultBreakdown} from './match-results.js';
 import {createSettings} from './settings-ui.js';
 import {canonicalKey,gamepadInput,keyName,DEFAULT_KEYS} from './settings-core.js';
@@ -19,28 +20,36 @@ import {createReplayLibrary} from './replay-library.js';
 import {createStartPicker} from './start-picker.js';
 import {DriverInput} from './input.js';
 import {createScene} from './scene.js';
-const $=id=>document.getElementById(id),input=new DriverInput(),handlingPresets=createHandlingPresets(PROFILES),countdown=createMatchCountdown();
+let rememberedSetup=loadSetupPreferences();
+const $=id=>document.getElementById(id),input=new DriverInput(),handlingPresets=createHandlingPresets(PROFILES,rememberedSetup.handling),countdown=createMatchCountdown();
 const settings=createSettings({onSave:applySettings,onOpen:()=>input.clear(),onClose:()=>{input.clear();(pauseActive?$('pause-resume'):$('viewport')).focus();}});
 let padPrevious=new Set(),lastHintKeys=null;
 const liveView=createLiveView(),pacer=createFramePacer(),visualChanged=createVisualChangeTracker();
-let screen='menu',selectedProfile='elevator',selectedAlliance='red',selectedMode='match',cameraMode='follow',sessionMode='sandbox';
+let screen='menu',selectedProfile=rememberedSetup.profileId,selectedAlliance=rememberedSetup.alliance,selectedMode=rememberedSetup.mode,cameraMode='follow',sessionMode='sandbox';
 let state=createState(),preview=createState(),hasSession=false,pauseActive=false,scene,lastNoticeId=0;
 let replaySampler=null,replayVisual=null,replaySpeed=1;
 let frames=[],lastCaptured=-1,replay=null,replayIndex=0,replayClock=0,replayPlaying=false,replayReturn='menu';
 let hangarReturn='setup',hangarSelection=selectedProfile,toastTimeout;
-let robotPhotos={},startPose=null,startPicker;
-let shipPresets=null,shipSetup,replayLibrary,sessionId='',sessionCreatedAt=0,exitWithoutSave=false;
+let robotPhotos={},startPose=rememberedSetup.startPose,startPicker;
+let shipPresetsByMode=rememberedSetup.shipPresets,shipPresets=shipPresetsByMode[selectedMode],shipSetup,replayLibrary,sessionId='',sessionCreatedAt=0,exitWithoutSave=false;
 const cameras=DRIVER_CAMERAS;
 const formatTime=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 function toast(text,tone='neutral'){$('toast').dataset.tone=tone;$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').hidden=true,4200);}
 function setScreen(value){screen=value;document.body.dataset.screen=value;input.clear();updateUI();}
 function capture(force=false){if(!hasSession||replay)return;if(force||state.elapsed-lastCaptured>=.2){frames.push({time:state.elapsed,state:snapshot(state)});if(frames.length>4500)frames.shift();lastCaptured=state.elapsed;}}
 const visibleState=()=>replay?(replayVisual||replay.frames[replayIndex].state):['menu','setup','robots','replays'].includes(screen)?preview:state;
-function refreshPreview(id=selectedProfile){preview=createState(id,selectedAlliance,Number($('speed').value)/100,'sandbox',options());startPose={x:preview.robot.x,z:preview.robot.z,heading:preview.robot.heading};$('starting-level').value=String(preview.startingLevel);updateUI();}
+function refreshPreview(id=selectedProfile){preview=createState(id,selectedAlliance,Number($('speed').value)/100,'sandbox',options());if(id===selectedProfile&&screen!=='robots'){startPose={x:preview.robot.x,z:preview.robot.z,heading:preview.robot.heading};$('starting-level').value=String(preview.startingLevel);rememberSetup();}updateUI();}
+function rememberSetup(handlingOnly=false){
+ const handling=handlingPresets.snapshot();
+ if(handlingOnly){rememberedSetup=saveSetupPreferences({...rememberedSetup,handling});return;}
+ shipPresetsByMode={...shipPresetsByMode,[selectedMode]:normalizeShipPresets(shipPresets,selectedMode)};
+ rememberedSetup=saveSetupPreferences({profileId:selectedProfile,alliance:selectedAlliance,mode:selectedMode,startingLevel:Number($('starting-level').value),startPose,preload:$('preload').value,matchType:$('match-type').value,sandstormView:$('sandstorm-view').value,shipPresets:shipPresetsByMode,handling});
+}
 function openSetup(){replay=null;refreshPreview();setScreen('setup');}
 function openMenu(){replay=null;countdown.start('sandbox');setScreen('menu');}
 function options(){shipPresets=normalizeShipPresets(shipPresets,selectedMode);return {matchType:$('match-type').value,alignTimeScale:Number($('align-time').value)/100,shipPresets,startPose,preload:$('preload').value,startingLevel:Number($('starting-level').value),sandstormView:$('sandstorm-view').value,turnScale:Number($('turn-speed').value)/100,acceleration:Number($('acceleration').value)/100*12};}
 function startSession(){
+  rememberSetup();
   countdown.start(selectedMode);if(!countdown.active)playCue('phase',settings.get().volume);
   state=createState(selectedProfile,selectedAlliance,Number($('speed').value)/100,selectedMode,options());sessionMode=selectedMode;
   sessionId=crypto.randomUUID();sessionCreatedAt=Date.now();
@@ -67,13 +76,14 @@ function updateHangar(){
 }
 startPicker=createStartPicker($('start-picker'),pose=>{startPose={x:pose.x,z:pose.z,heading:pose.heading};$('starting-level').value=String(pose.level);refreshPreview();});
 $('starting-level').addEventListener('change',()=>{startPose=null;refreshPreview();});
+for(const id of ['preload','match-type','sandstorm-view'])$(id).addEventListener('change',()=>refreshPreview());
 $('change-robot').addEventListener('click',openHangar);
 $('hangar-back').addEventListener('click',()=>{loadHandling(selectedProfile);refreshPreview();setScreen(hangarReturn);});
-$('use-robot').addEventListener('click',()=>{selectedProfile=hangarSelection;loadHandling(selectedProfile);if(profileFor(preview).hatchOnly&&$('preload').value==='cargo')$('preload').value='hatch';refreshPreview();setScreen(hangarReturn);});
+$('use-robot').addEventListener('click',()=>{selectedProfile=hangarSelection;loadHandling(selectedProfile);if(PROFILES.find(p=>p.id===selectedProfile).hatchOnly&&$('preload').value==='cargo')$('preload').value='hatch';setScreen(hangarReturn);refreshPreview();});
 $('brand').addEventListener('click',e=>{e.preventDefault();if(replay)exitReplay();else if(screen==='game'&&hasSession)openPause();else openMenu();});
 $('singleplayer-button').addEventListener('click',openSetup);$('setup-back').addEventListener('click',openMenu);
 $('start-session').addEventListener('click',startSession);
-document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{selectedMode=b.dataset.mode;refreshPreview();}));
+document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{shipPresetsByMode={...shipPresetsByMode,[selectedMode]:normalizeShipPresets(shipPresets,selectedMode)};selectedMode=b.dataset.mode;shipPresets=shipPresetsByMode[selectedMode];refreshPreview();}));
 document.querySelectorAll('[data-alliance]').forEach(b=>b.addEventListener('click',()=>{selectedAlliance=b.dataset.alliance;refreshPreview();}));
 function loadHandling(id){
  const d=handlingPresets.get(id);$('speed').value=String(Math.round(d.speedScale*100));
@@ -88,7 +98,7 @@ function syncHandlingLabels(){
 }
 function saveHandling(){
  const id=screen==='robots'?hangarSelection:selectedProfile,d=handlingPresets.set(id,{speedScale:Number($('speed').value)/100,turnScale:Number($('turn-speed').value)/100,alignTimeScale:Number($('align-time').value)/100,acceleration:Number($('acceleration').value)/100*12});
- if(screen==='game'&&!replay)Object.assign(state,d);if(preview.profileId===id)Object.assign(preview,d);syncHandlingLabels();
+ if(screen==='game'&&!replay)Object.assign(state,d);if(preview.profileId===id)Object.assign(preview,d);syncHandlingLabels();rememberSetup(true);
 }
 $('speed').addEventListener('input',saveHandling);
 for(const [setup,live] of [['turn-speed','live-turn-speed'],['acceleration','live-acceleration'],['align-time','live-align-time']])for(const id of [setup,live])$(id).addEventListener('input',()=>{$(setup).value=$(live).value=$(id).value;saveHandling();});
@@ -269,6 +279,8 @@ touchControls.addEventListener('pointerdown',e=>{const b=e.target.closest('[data
 function releaseTouch(e){const code=touchPointers.get(e.pointerId);touchPointers.delete(e.pointerId);if(code&&!Array.from(touchPointers.values()).includes(code))input.up(code);}
 for(const event of ['pointerup','pointercancel','lostpointercapture'])touchControls.addEventListener(event,releaseTouch);
 loadHandling(selectedProfile);
+$('preload').value=rememberedSetup.preload;$('starting-level').value=String(rememberedSetup.startingLevel);$('match-type').value=rememberedSetup.matchType;$('sandstorm-view').value=rememberedSetup.sandstormView;
+refreshPreview();
 try{scene=createScene($('viewport'),state);robotPhotos=scene.thumbnails(PROFILES);document.querySelectorAll('[data-photo]').forEach(img=>img.src=robotPhotos[img.dataset.photo]);}catch(error){console.error(error);$('renderer-error').hidden=false;}
 updateHangar();updateUI();let previous=performance.now(),lastRenderAt=0,accumulator=0,uiElapsed=0,settleUntil=0;
 function frame(now){

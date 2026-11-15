@@ -1,4 +1,4 @@
-# DeepSim 0.9.21
+# DeepSim 0.9.22
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 195 passing tests. Latest browser checks and screenshots are in `research/v0921/`; earlier release evidence remains in the versioned research folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 200 passing tests. Latest browser checks and screenshots are in `research/v0922/`; earlier release evidence remains in the versioned research folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -196,3 +196,11 @@ Validation: 194 tests passed. The before/after browser fixture reproduced the mi
 The opaque/transparent mode switch now refreshes the material shader when the mode changes. Without that refresh, a rocket drawn opaque in 0.9.20 retained the shader's forced alpha of 1 during fading, leaving solid-looking skins and a changing interior. Existing transition timing, target opacity and hatch layer ordering are retained. Opacity animation does not refresh the shader on every frame.
 
 Validation: 195 tests passed. Browser comparison first drew both versions opaque, then activated fading: 0.9.20 blocked the striped background while 0.9.21 revealed it through the shell and nose. Repeated fade/restore and side views preserve the lower hatch graphics. See `research/v0921/validation.txt`.
+
+## Remembered match setup (0.9.22)
+
+Setup choices save automatically in this browser: committed robot, alliance, mode, exact legal starting position and facing, starting HAB and piece, match type, Sandstorm vision, per-robot advanced handling, and both alliances' cargo-ship presets. Full-match and sandbox layouts are stored separately, preserving sandbox empty bays when switching modes. Browsing uncommitted robots does not replace the selected robot's saved setup. Existing display/input settings and replay storage are separate.
+
+Reload still opens the main menu; Singleplayer restores the saved setup. This does not resume an in-progress match. Saved starts are validated against the current robot's capabilities and legal footprint, with a safe default for invalid/unsupported starts. Bad or unavailable browser storage cannot prevent play. Choices stay on this browser and site origin; clearing site data clears them.
+
+Validation: 200 tests passed. Browser reload checks restored Tank on blue L2-right facing the wall, cargo preload, Playoff and blind manual vision, mixed ship presets, then L3 Swerve on L1-right with custom handling and distinct sandbox empty bays. Switching back to match retained its earlier cargo layout. See `research/v0922/validation.txt`.

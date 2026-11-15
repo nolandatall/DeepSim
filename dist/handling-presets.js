@@ -6,7 +6,8 @@ export function normalizeHandling(profile,values={}){
  return {speedScale:clamp(finite(values.speedScale,d.speedScale),.7,1.2),turnScale:clamp(finite(values.turnScale,d.turnScale),.75,2),alignTimeScale:clamp(finite(values.alignTimeScale,d.alignTimeScale),.5,2),acceleration:clamp(finite(values.acceleration,d.acceleration),6,18)};
 }
 // Per-archetype custom tuning stays independent while switching robots.
-export function createHandlingPresets(profiles){
+export function createHandlingPresets(profiles,initial={}){
  const saved=new Map(),profile=id=>profiles.find(p=>p.id===id)||profiles[0];
- return {get(id){const p=profile(id);return {...(saved.get(p.id)||handlingDefaults(p))};},set(id,values){const p=profile(id),next=normalizeHandling(p,values);saved.set(p.id,next);return {...next};},reset(id){const p=profile(id);saved.delete(p.id);return handlingDefaults(p);}};
+ for(const p of profiles)if(Object.hasOwn(initial,p.id))saved.set(p.id,normalizeHandling(p,initial[p.id]));
+ return {get(id){const p=profile(id);return {...(saved.get(p.id)||handlingDefaults(p))};},set(id,values){const p=profile(id),next=normalizeHandling(p,values);saved.set(p.id,next);return {...next};},reset(id){const p=profile(id);saved.delete(p.id);return handlingDefaults(p);},snapshot(){return Object.fromEntries([...saved].map(([id,values])=>[id,{...values}]));}};
 }
