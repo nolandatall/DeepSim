@@ -1,4 +1,4 @@
-# DeepSim 0.9.25
+# DeepSim 0.9.26
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -226,3 +226,50 @@ Validation: 208 tests passed. In a two-second browser turn fixture, the arrow ch
 The distance readout now reserves a fixed width, so changing Orbitron digit widths cannot shift the arrow sideways. When the nearest bay changes, the arrow makes a brief shortest-path turn; ordinary robot movement and camera rotation remain immediate and frame-synchronized. Rotation stays continuous across the ±180-degree boundary, and hiding/reappearing starts at the current bearing.
 
 Validation: 210 tests passed. A two-second diagonal browser route changed through 13 distance values over 121 display frames: old number width moved the arrow horizontally by 10.63 px, fixed width by 0.00 px. Additional tests cover target-switch settling at 30/60/120 Hz, uninterrupted diagonal/camera tracking, angle wrap and hide/show. See `research/v0925/validation.txt`.
+
+
+## Robot contacts and supported buddy loading (0.9.26)
+
+All field robot bodies now use rotated bumper rectangles with vertical clearance,
+low restitution, contact friction, and mass-weighted separation/impulses. The
+solver handles every body in the field partners list, independent of archetype.
+Static field and HAB traversal constraints also constrain collision corrections.
+Rotation cannot deepen contact with another chassis. Idle partners lose momentum
+to carpet friction. This is an upright training physics model, not a full rigid
+body tipping or drivetrain traction simulation.
+
+Advanced handling adds total robot weight (battery and bumpers included), shown
+in kg and lb. Eight archetypes have distinct default masses. Per-archetype mass
+customizations use the existing persisted handling preferences and replay schema.
+The 35–85 kg slider is a practice tuning range, not a claim about rule legality.
+Drive acceleration remains a separate handling control.
+
+Buddy sessions now create their two field partners at session start in sandbox
+as well as full matches. B deploys the actual support decks and rear boarding
+ramps. Existing partners turn and drive toward those decks, remaining subject to
+terrain, static obstacles and robot contacts. A partner is secured only when its
+whole bumper footprint fits the deployed deck at the support height. Deck height
+and width are shared between physics and rendering; the deck no longer follows
+an arbitrary partner height. The supported robots are carried by the platform
+constraint during the lift. Group climbing requires both robots to be supported;
+HAB partner points check real deck support as well as the climber's HAB support.
+B, or manual driving before climbing, unloads partners down the ramps before the
+host can drive or retract the platforms. The current guided partner robots remain
+practice allies; multiplayer drivers have not been implemented.
+
+Validation: 219 automated checks; browser verification of weight changes and
+reload persistence, Blue Buddy boarding, continuous supported lift and 36-point
+sandbox result (12 host + 24 partners). Tests also cover Red boarding, blocked
+approaches, mass-dependent impacts, diagonal pushing, pinned contacts, rotation,
+unloading and replay support. See research/v0926/validation.txt.
+
+Proposed multiplayer direction (not implemented): keep the browser 3D renderer;
+run the shared simulation on a managed authoritative Node/WebSocket server.
+Players send sequenced inputs; the server owns collisions, piece possession,
+scoring, climb support and seeded randomness. Target 60 Hz physics, with compact
+snapshots around 20–30 Hz and browser interpolation/local prediction, subject to
+profiling. Begin with private room codes and configurable Red/Blue slots (1–3 per
+alliance), then reconnects, shared replays and alliance-private preparation.
+The host configures allowed robot tuning before ready-up. Buddy platforms would
+load other players' real field entities. No hosting service or multiplayer code
+has been added in this release.

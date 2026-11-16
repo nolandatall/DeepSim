@@ -1,0 +1,5 @@
+DeepSim v0.9.26
+
+Automated: node --test tests/*.test.mjs — 219 passed, 0 failed.
+Browser: actual production UI on local :4174, default then 1440x900 viewport to inspect all three robots. Selected Buddy, tested 74→78 kg, reloaded and confirmed 78 kg persisted, restored defaults. Sandbox on Blue: B alignment/deployment/boarding reached 2/2; H lifted supported partners; end sandbox returned 36 points: L3 12 + partners 24. Repeated boarding/climb after final code reload.
+Physics is an upright bumper contact/support model with configurable masses; no claim of full drivetrain traction or tipping simulation. Multiplayer only discussed/documented, not implemented.

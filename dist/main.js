@@ -49,7 +49,7 @@ function rememberSetup(handlingOnly=false){
 }
 function openSetup(){replay=null;refreshPreview();setScreen('setup');}
 function openMenu(){replay=null;countdown.start('sandbox');setScreen('menu');}
-function options(){shipPresets=normalizeShipPresets(shipPresets,selectedMode);return {matchType:$('match-type').value,alignTimeScale:Number($('align-time').value)/100,shipPresets,startPose,preload:$('preload').value,startingLevel:Number($('starting-level').value),sandstormView:$('sandstorm-view').value,turnScale:Number($('turn-speed').value)/100,acceleration:Number($('acceleration').value)/100*12};}
+function options(){shipPresets=normalizeShipPresets(shipPresets,selectedMode);return {massKg:Number($('robot-weight').value),matchType:$('match-type').value,alignTimeScale:Number($('align-time').value)/100,shipPresets,startPose,preload:$('preload').value,startingLevel:Number($('starting-level').value),sandstormView:$('sandstorm-view').value,turnScale:Number($('turn-speed').value)/100,acceleration:Number($('acceleration').value)/100*12};}
 function startSession(){
   rememberSetup();
   countdown.start(selectedMode);if(!countdown.active)playCue('phase',settings.get().volume);
@@ -91,18 +91,20 @@ function loadHandling(id){
  const d=handlingPresets.get(id);$('speed').value=String(Math.round(d.speedScale*100));
  $('turn-speed').value=$('live-turn-speed').value=String(Math.round(d.turnScale*100));
  $('align-time').value=$('live-align-time').value=String(Math.round(d.alignTimeScale*100));
- $('acceleration').value=$('live-acceleration').value=String(Math.round(d.acceleration/12*100));syncHandlingLabels();
+ $('robot-weight').value=String(d.massKg);$('acceleration').value=$('live-acceleration').value=String(Math.round(d.acceleration/12*100));syncHandlingLabels();
 }
 function syncHandlingLabels(){
+ $('robot-weight-value').value=`${$('robot-weight').value} kg · ${Math.round(Number($('robot-weight').value)*2.20462)} lb`;
  $('speed-value').value=$('speed').value+'%';$('turn-speed-value').value=$('live-turn-value').value=$('turn-speed').value+'%';
  $('align-time-value').value=$('live-align-time-value').value=$('align-time').value+'%';
  $('acceleration-value').value=$('live-acceleration-value').value=(Number($('acceleration').value)/100*12).toFixed(1)+' m/s²';
 }
 function saveHandling(){
- const id=screen==='robots'?hangarSelection:selectedProfile,d=handlingPresets.set(id,{speedScale:Number($('speed').value)/100,turnScale:Number($('turn-speed').value)/100,alignTimeScale:Number($('align-time').value)/100,acceleration:Number($('acceleration').value)/100*12});
+ const id=screen==='robots'?hangarSelection:selectedProfile,d=handlingPresets.set(id,{massKg:Number($('robot-weight').value),speedScale:Number($('speed').value)/100,turnScale:Number($('turn-speed').value)/100,alignTimeScale:Number($('align-time').value)/100,acceleration:Number($('acceleration').value)/100*12});
  if(screen==='game'&&!replay)Object.assign(state,d);if(preview.profileId===id)Object.assign(preview,d);syncHandlingLabels();rememberSetup(true);
 }
 $('speed').addEventListener('input',saveHandling);
+$('robot-weight').addEventListener('input',saveHandling);
 for(const [setup,live] of [['turn-speed','live-turn-speed'],['acceleration','live-acceleration'],['align-time','live-align-time']])for(const id of [setup,live])$(id).addEventListener('input',()=>{$(setup).value=$(live).value=$(id).value;saveHandling();});
 $('reset-handling').addEventListener('click',()=>{handlingPresets.reset(selectedProfile);loadHandling(selectedProfile);refreshPreview();});
 function openControls(){input.clear();syncHandlingLabels();$('controls-dialog').showModal();}
@@ -242,7 +244,7 @@ function updateUI(){
   $('place-button').firstChild.textContent=s.assist&&s.assist.type!=='climb'?'Cancel ':r.held==='cargo'&&status.port?.structure==='ship'?'Shoot ':'Score ';$('hatch-count').textContent=s.scored.hatch;$('cargo-count').textContent=s.scored.cargo;
   $('climb-mode-label').textContent=`L${s.climbTarget}`;$('climb-mode').disabled=!!replay||!!r.climb||s.assist?.type==='climb'||stopped||p.climbLevel<3||s.buddyArmed||s.buddyRaised;$('climb-button').disabled=!!replay||stopped||s.phase==='sandstorm'||!!r.climb;
   $('climb-hint').textContent=r.climb?'Climb in progress':habLevel(s)===3&&s.mode==='match'?'L3 parked · drive-off is sandbox only':habLevel(s)>0?`On L${habLevel(s)}`:'';$('sandbox-note').hidden=true;
-  $('buddy-panel').hidden=!p.buddyCapacity;$('buddy-button').disabled=!!replay||stopped||s.phase==='sandstorm'||!!r.climb||s.buddyRaised;$('buddy-button').firstChild.textContent=s.buddyArmed?'Unload partners ':'Load partners ';$('buddy-status').textContent=s.buddyRaised?'Both partners supported above L3':s.buddyArmed?`${s.partners.filter(p=>p.loaded).length}/2 partners aboard · wait, then H`:'B: center at front of HAB, face your wall';
+  $('buddy-panel').hidden=!p.buddyCapacity;$('buddy-button').disabled=!!replay||stopped||s.phase==='sandstorm'||!!r.climb||s.buddyRaised;$('buddy-button').firstChild.textContent=s.buddyArmed?'Unload partners ':'Deploy platforms ';$('buddy-status').textContent=s.buddyRaised?`${s.partners.filter(p=>p.loaded).length} partners supported above L3`:s.buddyUnloading?'Partners driving down ramps…':s.buddyArmed?`${s.partners.filter(p=>p.loaded).length}/2 partners aboard · wait, then H`:'B: center at front of HAB, face your wall';
   if(screen==='results'){
   const result=resultBreakdown(state);$('result-title').textContent=state.matchType==='practice'?'Session complete.':'Match complete.';
   $('result-score').textContent=result.total;$('result-hatches').textContent=`${result.hatches} · ${result.hatchPoints} pts`;$('result-cargo').textContent=`${result.cargo} · ${result.cargoPoints} pts`;$('result-presets').textContent=`${result.presetCargo} · ${result.presetPoints} pts`;$('result-sandstorm').textContent=result.sandstorm+' pts';$('result-hab').textContent=result.climbLevel?`L${result.climbLevel} · ${result.climbPoints} pts`:'No climb · 0 pts';$('result-buddy').textContent=`${result.buddyCount} · ${result.buddyPoints} pts`;

@@ -44,6 +44,6 @@ test('stationary HAB scoring still requires a prior full HAB exit and adds point
 });
 test('supported buddy partners count before retraction and contribute to the docking ranking point',()=>{
  const s=climbing('red',3,'buddy-lifter');s.robot.climb.buddy=true;s.buddyArmed=true;s.buddyDeployment=1;
- s.partners=[-1,1].map((lane,i)=>({id:`partner-${i}`,x:s.robot.x,z:lane*1.12,y:s.robot.y+.024,heading:s.robot.heading,loaded:true,exited:true,stage:'loaded'}));
+ s.partners=[-1,1].map((lane,i)=>({id:`partner-${i}`,x:s.robot.x,z:lane*1.12,y:s.robot.y+.06,supportHostY:s.robot.y,heading:s.robot.heading,loaded:true,exited:true,stage:'loaded'}));
  while(habLevel(s)!==3)tick(s);assert.equal(s.buddyRaised,false);assert.ok(s.robot.climb);s.mode='match';s.matchType='qualification';s.exitedHab=true;s.elapsed=152.99;tick(s);advance(s,5.1);assert.equal(s.breakdown.hab,12);assert.equal(s.breakdown.buddy,24);assert.equal(s.habPoints.red,36);assert.equal(s.rankingPoints.red.docking,1);
 });

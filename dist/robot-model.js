@@ -1,3 +1,4 @@
+import {BUDDY_DECK} from './buddy-platforms.js';
 import {batchStaticGeometry} from './static-batch.js';
 import * as THREE from './vendor/three.module.js';
 import {terrainHeight} from './hab.js';
@@ -75,12 +76,12 @@ export function createRobotModel(p,alliance,kit){
   const legs=[];for(const x of [-.26,.26])for(const z of [-.30,.30]){const leg=cylinder(.021,.021,1,metal,x,0,z,g,10),foot=box(.11,.028,.13,dark,x,0,z,g);legs.push({x,z,leg,foot});}
   let buddy=null;
   if(p.buddyCapacity){const beam=box(2.4,.055,.065,metal,0,.34,-.22,g),platforms=[];
-    for(const side of [-1,1]){const column=cylinder(.023,.023,1,metal,side*1.12,.1,-.22,g,12),platform=box(.80,.024,.84,metal,side*1.12,.024,0,g);for(const z of [-.28,0,.28])box(.71,.015,.018,dark,0,.018,z,platform);platforms.push({side,column,platform});}
+    for(const side of [-1,1]){const column=cylinder(.023,.023,1,metal,side*1.12,.1,-.22,g,12),platform=box(BUDDY_DECK.width,.024,BUDDY_DECK.length,metal,side*1.12,BUDDY_DECK.height-.012,0,g),ramp=box(BUDDY_DECK.width,.018,BUDDY_DECK.ramp,metal,side*1.12,0,-.91,g);for(const z of [-.28,0,.28])box(.91,.015,.018,dark,0,.018,z,platform);platforms.push({side,column,platform,ramp});}
     buddy={beam,platforms};
   }
   const selection=new THREE.Mesh(new THREE.RingGeometry(.61,.625,64),new THREE.MeshBasicMaterial({color:'#ffdb75',side:THREE.DoubleSide,transparent:true,opacity:.85}));selection.rotation.x=-Math.PI/2;selection.position.y=.008;g.add(selection);
   const arrow=new THREE.Mesh(new THREE.ConeGeometry(.07,.19,3),new THREE.MeshBasicMaterial({color:'#ffe09b'}));arrow.rotation.x=Math.PI/2;arrow.position.set(0,.02,.67);g.add(arrow);ink.outlineTree(g);
-  batchStaticGeometry(g,[movingMast,carriage,cable,...legs.flatMap(l=>[l.leg,l.foot]),...(buddy?[buddy.beam,...buddy.platforms.flatMap(p=>[p.column,p.platform])]:[]),selection,arrow,...bars.map(b=>b.link)]);
+  batchStaticGeometry(g,[movingMast,carriage,cable,...legs.flatMap(l=>[l.leg,l.foot]),...(buddy?[buddy.beam,...buddy.platforms.flatMap(p=>[p.column,p.platform,p.ramp])]:[]),selection,arrow,...bars.map(b=>b.link)]);
   batchStaticGeometry(movingMast,[innerMast]);batchStaticGeometry(innerMast,[carriage]);batchStaticGeometry(carriage,[tool]);batchStaticGeometry(tool,[heldPanel,heldCargo,...rollers]);
   return {group:g,bars,mast,railHeight,railBase,carriage,tool,movingMast,innerMast,cable,heldPanel,heldCargo,legs,rollers,buddy,selection,arrow};
 }
@@ -99,8 +100,9 @@ export function poseRobot(model,r,p,{partners=[],deployment=0,selected=true,inta
     part.leg.scale.y=length;part.leg.position.y=.18-length/2;part.foot.position.y=footY-r.y;
   }
   if(model.buddy){model.buddy.beam.scale.x=.31+.69*deployment;
-    for(let i=0;i<2;i++){const part=model.buddy.platforms[i],mate=partners[i],x=part.side*(.31+.81*deployment),base=mate?mate.y-r.y:0.024;
+    for(let i=0;i<2;i++){const part=model.buddy.platforms[i],x=part.side*(.31+.81*deployment),base=BUDDY_DECK.height;
       part.platform.position.set(x,base-.012,0);part.platform.scale.x=.25+.75*deployment;
+      part.ramp.visible=deployment>.02&&!r.climb&&r.y<.20;part.ramp.position.set(x,(base-r.y)/2,-BUDDY_DECK.length/2-BUDDY_DECK.ramp/2);part.ramp.rotation.x=-Math.atan2(r.y+base,BUDDY_DECK.ramp);part.ramp.scale.x=.25+.75*deployment;
       part.column.position.set(x,(.34+base)/2,-.22);part.column.scale.y=Math.max(.02,.34-base);}
   }
 }

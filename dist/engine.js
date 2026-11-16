@@ -1,3 +1,5 @@
+import {bumperContact,resolveRobotContacts} from './robot-contacts.js';
+import {supportedPartner} from './buddy-platforms.js';
 import {loadingStationOverlap,loadingStationBlocked,STATION_APPROACH_X} from './loading-stations.js';
 import {normalizeHandling} from './handling-presets.js';
 import {launchShipCargo,stepShipCargo} from './ship-shots.js';
@@ -14,19 +16,19 @@ import {terrainHeight,supportHeight,platformLevel,feetFor,advanceClimb,canTraver
 import {applyShipPresets} from './ship-presets.js';
 import {resolveStart} from './starts.js';
 import {updateGamePieces} from './cargo-physics.js';
-import {makePartners,togglePartners,updatePartners,buddyBonus} from './buddy.js';
+import {makePartners,togglePartners,unloadPartners,updatePartners,securePartners,buddyBonus} from './buddy.js';
 export {terrainHeight} from './hab.js';
 export const FIELD={length:16.46,width:8.23};
 export const CARGO_RADIUS=.1651;
 export const PROFILES=[
-  {id:'elevator',handling:{speedScale:1,turnScale:1.45,alignTimeScale:1,acceleration:12},accuracy:.92,hab2Drop:true,model:'telescoping',name:'Tank',drive:'tank',maxLevel:3,climbLevel:3,speed:3.3,turn:2.3,liftSpeed:.85,floorCargo:true,color:'#19d8c0',description:'Six-wheel tank drive, elevator, and combined hatch/cargo intake. Reaches all three rocket levels.'},
-  {id:'hatch',handling:{speedScale:1.05,turnScale:1.65,alignTimeScale:0.75,acceleration:15.6},accuracy:.95,model:'fourbar',name:'Hatch',drive:'tank',maxLevel:1,climbLevel:2,speed:4,turn:2.7,liftSpeed:1,color:'#ffbd3e',hatchOnly:true,description:'A quick tank-drive hatch specialist with a low manipulator and a level-two HAB lift.'},
-  {id:'swerve',handling:{speedScale:1.1,turnScale:1.6,alignTimeScale:0.8,acceleration:14.4},accuracy:.88,hab2Drop:true,model:'compact',name:'Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:3.7,turn:2.5,liftSpeed:1,floorCargo:true,color:'#ac83ff',description:'Camera-relative swerve: translate in any direction while independently rotating. Low scoring and a HAB jack.'},
-  {id:'mid-swerve',handling:{speedScale:.90,turnScale:1.70,alignTimeScale:.85,acceleration:10.8},accuracy:.90,model:'telescoping',name:'L2 Swerve',drive:'swerve',maxLevel:2,climbLevel:2,speed:3.9,turn:2.7,liftSpeed:.95,floorCargo:true,color:'#60d9aa',description:'A nimble two-level elevator with quick alignment, floor cargo pickup, and an L2 climb. Hatches come from the loading station.'},
-  {id:'high-swerve',handling:{speedScale:.80,turnScale:1.50,alignTimeScale:1.10,acceleration:9},accuracy:.93,model:'telescoping',name:'L3 Swerve',drive:'swerve',maxLevel:3,climbLevel:3,speed:3.7,turn:2.5,liftSpeed:.78,floorCargo:true,color:'#eb9aff',description:'A tall telescoping swerve scorer reaching every rocket level. Slower driving, acceleration, and alignment balance its reach and L3 climb.'},
-  {id:'ground-tank',handling:{speedScale:0.95,turnScale:1.4,alignTimeScale:1.15,acceleration:10.2},accuracy:.85,model:'angled',name:'Ground Tank',drive:'tank',maxLevel:2,climbLevel:2,speed:3.2,turn:2.4,liftSpeed:.7,floorCargo:true,floorHatch:true,color:'#ff8162',description:'Tank-drive ground collector. A folding wrist and low rollers retrieve both flat hatch panels and cargo from the carpet.'},
-  {id:'ground-swerve',handling:{speedScale:1.15,turnScale:1.55,alignTimeScale:0.95,acceleration:13.2},accuracy:.78,model:'scoop',name:'Ground Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:3.5,turn:2.6,liftSpeed:.9,floorCargo:true,floorHatch:true,color:'#65bfff',description:'Swerve drive with a floor-reaching panel scoop and cargo rollers. Low scoring with flexible ground acquisition.'},
-  {id:'buddy-lifter',handling:{speedScale:0.85,turnScale:1.35,alignTimeScale:1.3,acceleration:8.4},accuracy:.90,name:'Buddy',drive:'tank',maxLevel:3,climbLevel:3,speed:3.0,turn:2.4,liftSpeed:.8,floorCargo:true,buddyCapacity:2,color:'#ffb64d',description:'Elevator scorer with two folding partner platforms. Inspired by 2019 cooperative climbers. B loads two practice allies; H lifts the group.'}
+  {id:'elevator',handling:{massKg:61,speedScale:1,turnScale:1.45,alignTimeScale:1,acceleration:12},accuracy:.92,hab2Drop:true,model:'telescoping',name:'Tank',drive:'tank',maxLevel:3,climbLevel:3,speed:3.3,turn:2.3,liftSpeed:.85,floorCargo:true,color:'#19d8c0',description:'Six-wheel tank drive, elevator, and combined hatch/cargo intake. Reaches all three rocket levels.'},
+  {id:'hatch',handling:{massKg:49,speedScale:1.05,turnScale:1.65,alignTimeScale:0.75,acceleration:15.6},accuracy:.95,model:'fourbar',name:'Hatch',drive:'tank',maxLevel:1,climbLevel:2,speed:4,turn:2.7,liftSpeed:1,color:'#ffbd3e',hatchOnly:true,description:'A quick tank-drive hatch specialist with a low manipulator and a level-two HAB lift.'},
+  {id:'swerve',handling:{massKg:58,speedScale:1.1,turnScale:1.6,alignTimeScale:0.8,acceleration:14.4},accuracy:.88,hab2Drop:true,model:'compact',name:'Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:3.7,turn:2.5,liftSpeed:1,floorCargo:true,color:'#ac83ff',description:'Camera-relative swerve: translate in any direction while independently rotating. Low scoring and a HAB jack.'},
+  {id:'mid-swerve',handling:{massKg:62,speedScale:.90,turnScale:1.70,alignTimeScale:.85,acceleration:10.8},accuracy:.90,model:'telescoping',name:'L2 Swerve',drive:'swerve',maxLevel:2,climbLevel:2,speed:3.9,turn:2.7,liftSpeed:.95,floorCargo:true,color:'#60d9aa',description:'A nimble two-level elevator with quick alignment, floor cargo pickup, and an L2 climb. Hatches come from the loading station.'},
+  {id:'high-swerve',handling:{massKg:68,speedScale:.80,turnScale:1.50,alignTimeScale:1.10,acceleration:9},accuracy:.93,model:'telescoping',name:'L3 Swerve',drive:'swerve',maxLevel:3,climbLevel:3,speed:3.7,turn:2.5,liftSpeed:.78,floorCargo:true,color:'#eb9aff',description:'A tall telescoping swerve scorer reaching every rocket level. Slower driving, acceleration, and alignment balance its reach and L3 climb.'},
+  {id:'ground-tank',handling:{massKg:60,speedScale:0.95,turnScale:1.4,alignTimeScale:1.15,acceleration:10.2},accuracy:.85,model:'angled',name:'Ground Tank',drive:'tank',maxLevel:2,climbLevel:2,speed:3.2,turn:2.4,liftSpeed:.7,floorCargo:true,floorHatch:true,color:'#ff8162',description:'Tank-drive ground collector. A folding wrist and low rollers retrieve both flat hatch panels and cargo from the carpet.'},
+  {id:'ground-swerve',handling:{massKg:56,speedScale:1.15,turnScale:1.55,alignTimeScale:0.95,acceleration:13.2},accuracy:.78,model:'scoop',name:'Ground Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:3.5,turn:2.6,liftSpeed:.9,floorCargo:true,floorHatch:true,color:'#65bfff',description:'Swerve drive with a floor-reaching panel scoop and cargo rollers. Low scoring with flexible ground acquisition.'},
+  {id:'buddy-lifter',handling:{massKg:74,speedScale:0.85,turnScale:1.35,alignTimeScale:1.3,acceleration:8.4},accuracy:.90,name:'Buddy',drive:'tank',maxLevel:3,climbLevel:3,speed:3.0,turn:2.4,liftSpeed:.8,floorCargo:true,buddyCapacity:2,color:'#ffb64d',description:'Elevator scorer with two folding partner platforms. Inspired by 2019 cooperative climbers. B deploys ramps for nearby practice allies; H lifts the supported group.'}
 ];
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -59,7 +61,7 @@ export function createState(profileId='elevator',alliance='red',speedScale=undef
     ports,pieces:[...depotCargo(),...(mode==='sandbox'?[-1,1].flatMap(side=>[-1.85,1.85].map(z=>newPiece('hatch',side*4.7,z))):[])],
     score,scored:{hatch:0,cargo:0},breakdown:{preset:score[alliance],pieces:0,sandstorm:0,hab:0,buddy:0},
     selectedPiece:profile.hatchOnly?'hatch':options.preload==='cargo'?'cargo':'hatch',events:[],notice:'',noticeId:0,assist:null,action:null,flights:[],startingLevel,l2StartDescent:mode==='match'&&startingLevel===2,sandstormAwarded:false,exitedHab:mode!=='match',climbTarget:profile.climbLevel,driveFrame:'camera',transitionDone:false,
-    partners:profile.buddyCapacity&&mode==='match'?makePartners(alliance,true):[],buddyArmed:false,buddyRaised:false,buddyDeployment:0};
+    partners:profile.buddyCapacity?makePartners(alliance,mode==='match'):[],buddyArmed:false,buddyRaised:false,buddyDeployment:0,buddyUnloading:false};
 }
 function announce(s,text){s.notice=text;s.noticeId++;}
 function event(s,type,details={}){s.events.push({time:s.elapsed,type,...details});if(s.events.length>250)s.events.shift();}
@@ -106,6 +108,21 @@ function moveRobot(s,vx,vz,dt){
   if(canMove(nx,r.z))r.x=nx;else r.vx=0;
   if(canMove(r.x,nz))r.z=nz;else r.vz=0;
   groundPose(r,dt,{controlledDescent});
+}
+function rotationBlocked(s,r,heading,fromHeading=r.heading){
+ return [s.robot,...s.partners].some(b=>b!==r&&(bumperContact({...r,heading},b)?.depth||0)>(bumperContact({...r,heading:fromHeading},b)?.depth||0)+1e-7);
+}
+function partnerCanMove(r,x,z,heading=r.heading){
+ const candidate={...r,x,z,heading};
+ return (!robotBlocked(x,z,heading)||robotOverlap(x,z,heading)<robotOverlap(r.x,r.z,r.heading)-1e-8)&&canTraverse(r,candidate);
+}
+function resolveRobots(s){
+ if(!s.partners.length)return;
+ s.robot.massKg=s.massKg;
+ resolveRobotContacts([s.robot,...s.partners],{
+  canMove:(r,x,z)=>partnerCanMove(r,x,z)&&(r!==s.robot||habDriveAllowed(s,{...r,x,z})),
+  locked:r=>r===s.robot?!!r.climb||s.buddyArmed||s.buddyUnloading||s.buddyRaised:!!r.loaded
+ });
 }
 function addPiece(s,p){const index=s.pieces.findIndex(p=>!p.active);if(index>=0)s.pieces[index]=p;else if(s.pieces.length<120)s.pieces.push(p);}
 export const ALIGN_RANGE=1.05;
@@ -198,7 +215,7 @@ export function startClimb(s){
   if(frozen(s)||s.phase==='sandstorm'||s.action||s.assist||s.buddyRaised)return 'Climb unavailable right now.';
   if(r.climb)return;
   const zone=climbZone(s);if(!zone.near)return 'Climb unavailable — move within the highlighted HAB approach area.';
-  if(s.buddyArmed&&(zone.target!==3||s.partners.length!==2||s.partners.some(p=>!p.loaded)))return 'Climb unavailable — wait for both partners and select level 3.';
+  if(s.buddyArmed&&(zone.target!==3||s.partners.length!==2||s.partners.some((p,i)=>!p.loaded||!supportedPartner(s,p,i))))return 'Climb unavailable — wait for both partners and select level 3.';
   if(Math.hypot(r.x-zone.x,r.z-zone.z)<.05&&Math.abs(wrap(r.heading-zone.heading))<.04){beginClimb(s,zone);return;}
   s.assist={type:'climb',goal:zone,time:0,stage:'approach',stageTime:0};
   const side=s.alliance==='red'?-1:1;
@@ -231,7 +248,7 @@ function updateAssist(s,dt){
     const a=s.assist;a.time+=dt;
     if(a.time>10){s.assist=null;announce(s,'Climb alignment timed out — approach the highlighted box again.');return;}
     const r=s.robot,goal=a.clearanceGoal||a.goal;
-    const canRotate=heading=>canTraverse(r,{...r,heading})&&habDriveAllowed(s,{...r,heading})&&(!robotBlocked(r.x,r.z,heading)||robotOverlap(r.x,r.z,heading)<robotOverlap(r.x,r.z,r.heading)-1e-8);
+    const canRotate=heading=>!rotationBlocked(s,r,heading)&&canTraverse(r,{...r,heading})&&habDriveAllowed(s,{...r,heading})&&(!robotBlocked(r.x,r.z,heading)||robotOverlap(r.x,r.z,heading)<robotOverlap(r.x,r.z,r.heading)-1e-8);
     const done=stepAlignment(r,profileFor(s),a,goal,s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1,canRotate);
     if(done&&a.clearanceGoal){delete a.clearanceGoal;delete a.navigationStage;delete a.reverse;a.clearanceComplete=true;a.navigationProgress=0;}
     else if(done){s.assist=null;if(a.type==='buddy')togglePartners(s,profileFor(s));else beginClimb(s,a.goal);}return;
@@ -240,7 +257,7 @@ function updateAssist(s,dt){
   const a=s.assist,r=s.robot,p=profileFor(s),port=s.ports.find(p=>p.id===a.portId),anchor=portAnchor(port,a.kind);
   if(!eligible(s,port,a.kind)){s.assist=null;r.vx=0;r.vz=0;r.driveVelocity=0;announce(s,'Bay already full · choose another bay.');return;}
   a.time+=dt;if(a.time>10){s.assist=null;announce(s,'Auto-align timed out. Approach from the port’s open face.');return;}
-  const aligned=stepAlignment(r,p,a,{x:anchor.x+anchor.nx*.91,z:anchor.z+anchor.nz*.91,heading:Math.atan2(-anchor.nx,-anchor.nz)},s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1);
+  const aligned=stepAlignment(r,p,a,{x:anchor.x+anchor.nx*.91,z:anchor.z+anchor.nz*.91,heading:Math.atan2(-anchor.nx,-anchor.nz)},s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1,heading=>!rotationBlocked(s,r,heading));
   const height=anchor.y-r.y;updateLift(r,p,height,dt);
   if(aligned&&Math.abs(r.lift-height)<.025){
     a.stage='transfer';a.stageTime+=dt;r.vx=0;r.vz=0;r.driveVelocity=0;
@@ -272,7 +289,7 @@ function updateAssist(s,dt){
 function updateStationAssist(s,dt){
   const a=s.assist,r=s.robot,p=profileFor(s),side=s.alliance==='red'?-1:1;
   a.time+=dt;if(a.time>10){s.assist=null;announce(s,'Station alignment timed out. Approach from the open field.');return;}
-  const canRotate=heading=>!robotBlocked(r.x,r.z,heading)||robotOverlap(r.x,r.z,heading)<robotOverlap(r.x,r.z,r.heading)-1e-8;
+  const canRotate=heading=>!rotationBlocked(s,r,heading)&&(!robotBlocked(r.x,r.z,heading)||robotOverlap(r.x,r.z,heading)<robotOverlap(r.x,r.z,r.heading)-1e-8);
   // A tank pinned against the shelf needs room for its corners before turning.
   // Back along the current wheel direction until every heading clears the frame.
   if(p.drive==='tank'&&side*r.x>STATION_APPROACH_X+.005&&Math.abs(Math.sin(r.heading))>.25){
@@ -352,7 +369,7 @@ function settleMatch(s,dt){
   // pose; it must not finish a climb or retract low supports after the horn.
   if(!r.climb){r.vx*=Math.exp(-dt*12);r.vz*=Math.exp(-dt*12);moveRobot(s,r.vx,r.vz,dt);}
   else {r.vx=0;r.vz=0;r.driveVelocity=0;}
-  r.omega=0;r.liftVelocity=0;updateFlights(s,dt);updatePieces(s,dt);return true;
+  r.omega=0;r.liftVelocity=0;updatePartners(s,profileFor(s),0,partnerCanMove);resolveRobots(s);updateFlights(s,dt);updatePieces(s,dt);return true;
 }
 function finish(s){
   const level=habLevel(s),points=s.exitedHab?[0,3,6,12][level]:0,buddy=buddyBonus(s);s.breakdown.hab=points;s.breakdown.buddy=buddy;s.habPoints??={red:0,blue:0};s.habPoints[s.alliance]=points+buddy;s.score[s.alliance]+=points+buddy;s.mode='finished';s.phase='finished';s.robot.vx=0;s.robot.vz=0;
@@ -369,14 +386,14 @@ export function tick(s,input={},dt=1/60){
   const r=s.robot,p=profileFor(s);
   for(const port of s.ports)port.cooldown=Math.max(0,port.cooldown-dt);
   const manual=Math.abs(input.forward||0)+Math.abs(input.strafe||0)+Math.abs(input.turn||0)>.01;
-  if(manual&&s.buddyArmed&&!s.robot.climb&&!s.buddyRaised){s.buddyArmed=false;for(const partner of s.partners){partner.loaded=false;partner.stage='exit';}announce(s,'Partners unloading for manual driving.');}
+  if(manual&&s.buddyArmed&&!s.robot.climb&&!s.buddyRaised){unloadPartners(s);announce(s,'Partners unloading — wait for the ramps to clear.');}
   if(manual&&s.assist){const transferring=s.assist.type!=='station'&&s.assist.stage==='transfer'&&s.assist.stageTime>.25;s.assist=null;if(transferring)drop(s);announce(s,transferring?'Transfer interrupted — piece dropped.':'Manual control — auto-align cancelled.');}
   if(r.climb)updateClimb(s,dt);
   else if(s.assist)updateAssist(s,dt);
-  else if(s.buddyRaised){r.vx=0;r.vz=0;r.driveVelocity=0;r.omega=0;}
+  else if(s.buddyRaised||s.buddyArmed||s.buddyUnloading){r.vx=0;r.vz=0;r.driveVelocity=0;r.omega=0;}
   else{
     const oldHeading=r.heading;updateDrive(r,p,input,s.speedScale,s.turnScale||1,s.acceleration||12,s.driveFrame,dt);
-    if((robotBlocked(r.x,r.z,r.heading)&&robotOverlap(r.x,r.z,r.heading)>=robotOverlap(r.x,r.z,oldHeading)-1e-8)||heldCargoBlocked(r,r.x,r.z,r.heading)||!habDriveAllowed(s,r,{...r,heading:oldHeading})||!canTraverse({...r,heading:oldHeading},r)){r.heading=oldHeading;r.omega=0;}
+    if(rotationBlocked(s,r,r.heading,oldHeading)||(robotBlocked(r.x,r.z,r.heading)&&robotOverlap(r.x,r.z,r.heading)>=robotOverlap(r.x,r.z,oldHeading)-1e-8)||heldCargoBlocked(r,r.x,r.z,r.heading)||!habDriveAllowed(s,r,{...r,heading:oldHeading})||!canTraverse({...r,heading:oldHeading},r)){r.heading=oldHeading;r.omega=0;}
     moveRobot(s,r.vx,r.vz,dt);
     const desiredLift=s.action?.type==='shoot'?1.04-r.y:s.action?.source==='floor'?(s.action.kind==='hatch'?(s.action.stage==='lower'?.12:.33):.19):.48+(r.level-1)*.71;updateLift(r,p,desiredLift,dt);
   }
@@ -396,7 +413,7 @@ export function tick(s,input={},dt=1/60){
     }
   }
   if(s.mode==='match'&&s.phase==='sandstorm'&&!s.sandstormAwarded&&crossedHabLine(r,s.alliance)){const points=s.startingLevel===2?6:3;s.sandstormAwarded=true;s.breakdown.sandstorm+=points;s.score[s.alliance]+=points;event(s,'hab-exit',{points});announce(s,`Sandstorm bonus · +${points}`);}
-  if(crossedHabLine(r,s.alliance))s.exitedHab=true;updatePartners(s,p,dt);
+  if(crossedHabLine(r,s.alliance))s.exitedHab=true;updatePartners(s,p,dt,(r,x,z,h)=>partnerCanMove(r,x,z,h)&&(!rotationBlocked(s,r,h)||Math.abs(h-r.heading)<1e-8));resolveRobots(s);securePartners(s);
   updateFlights(s,dt);updatePieces(s,dt);
 }
 export const snapshot=s=>JSON.parse(JSON.stringify(s));
@@ -411,13 +428,13 @@ export function validateReplay(data){
     if(!Array.isArray(s.ports)||s.ports.length!==40||!Array.isArray(s.pieces)||s.pieces.length>500||!s.pieces.every(g=>Number.isFinite(g.x)&&Number.isFinite(g.z)&&Math.abs(g.x)<20&&Math.abs(g.z)<10))throw Error('Invalid replay field.');
     const clean=createState(s.profileId,s.alliance,clamp(Number(s.speedScale)||1,.7,1.25));
     clean.climbTarget=s.climbTarget===2?2:profileFor(clean).climbLevel;
-    clean.alignTimeScale=clamp(Number(s.alignTimeScale)||1,.5,2);clean.turnScale=clamp(Number(s.turnScale)||1,.75,2);clean.acceleration=clamp(Number(s.acceleration)||12,2.4,18);clean.driveFrame='camera';clean.buddyArmed=!!s.buddyArmed;clean.buddyRaised=!!s.buddyRaised;clean.buddyDeployment=clamp(Number(s.buddyDeployment)||0,0,1);
+    clean.alignTimeScale=clamp(Number(s.alignTimeScale)||1,.5,2);clean.turnScale=clamp(Number(s.turnScale)||1,.75,2);clean.acceleration=clamp(Number(s.acceleration)||12,2.4,18);clean.massKg=normalizeHandling(profileFor(clean),s).massKg;clean.driveFrame='camera';clean.buddyUnloading=!!s.buddyUnloading;clean.buddyArmed=!!s.buddyArmed;clean.buddyRaised=!!s.buddyRaised;clean.buddyDeployment=clamp(Number(s.buddyDeployment)||0,0,1);
     Object.assign(clean.robot,{x:r.x,z:r.z,heading:r.heading,level:r.level,held:r.held,pitch:clamp(Number(r.pitch)||0,-.75,.75),roll:clamp(Number(r.roll)||0,-.7,.7),y:clamp(Number(r.y)||0,0,1),lift:clamp(Number(r.lift)||.48,.10,2.5),liftTarget:clamp(Number(r.liftTarget)||Number(r.lift)||.48,.10,2.5),liftVelocity:clamp(Number(r.liftVelocity)||0,-2,2)});
     for(let i=0;i<40;i++){clean.ports[i].hatch=!!s.ports[i].hatch;clean.ports[i].cargo=!!s.ports[i].cargo;for(const flag of ['presetCargo','cargoScored','nullHatch'])clean.ports[i][flag]=!!s.ports[i][flag];}
     clean.pieces=s.pieces.map(g=>({...newPiece(g.kind==='hatch'?'hatch':'cargo',g.x,g.z),y:clamp(Number(g.y)||CARGO_RADIUS,.005,4),spin:Number(g.spin)||0,rx:Number(g.rx)||0,ry:Number(g.ry)||0,rz:Number(g.rz)||0,active:!!g.active,staged:!!g.staged&&DEPOTS.some(d=>d.id===g.depotId),depotId:DEPOTS.some(d=>d.id===g.depotId)?g.depotId:undefined,depotSquash:g.depotSquash===.86?.86:1,...(g.kind==='cargo'&&g.pendingScore===true?{pendingScore:true}:{})}));
     if(r.climb&&['time','duration','fromX','fromY','targetX','targetY','target'].every(k=>Number.isFinite(r.climb[k]))&&r.climb.duration>0&&r.climb.duration<20&&[2,3].includes(r.climb.target)&&['prepare','lift','traverse','land','retract'].includes(r.climb.stage))clean.robot.climb={time:clamp(r.climb.time,0,20),duration:r.climb.duration,fromX:clamp(r.climb.fromX,-9,9),fromY:clamp(r.climb.fromY,0,1),targetX:clamp(r.climb.targetX,-9,9),targetY:clamp(r.climb.targetY,0,1),target:r.climb.target,stage:r.climb.stage,stageTime:clamp(Number(r.climb.stageTime)||0,0,20),heading:clamp(Number(r.climb.heading)||r.heading,-10,10),fromHeading:clamp(Number(r.climb.fromHeading)||r.heading,-10,10),buddy:!!r.climb.buddy,feet:Array.isArray(r.climb.feet)&&r.climb.feet.length===4?r.climb.feet.map(f=>({x:clamp(Number(f.x)||0,-.4,.4),z:clamp(Number(f.z)||0,-.4,.4),y:clamp(Number(f.y)||0,0,1.2)})):feetFor(clean.robot)};
     if(Array.isArray(s.flights)&&s.flights.length<=20)clean.flights=s.flights.filter(f=>['x','y','z','vx','vy','vz','time','duration'].every(k=>Number.isFinite(f[k]))&&clean.ports.some(p=>p.id===f.portId)).map(f=>({kind:'cargo',x:clamp(f.x,-10,10),y:clamp(f.y,0,5),z:clamp(f.z,-6,6),vx:clamp(f.vx,-20,20),vy:clamp(f.vy,-20,20),vz:clamp(f.vz,-20,20),time:clamp(f.time,0,10),duration:clamp(f.duration,.01,10),accurate:f.accurate!==false,portId:f.portId,physics:f.physics==='ship'?'ship':undefined,fromLoose:f.fromLoose===true||undefined,enteredPortId:clean.ports.some(p=>p.id===f.enteredPortId)?f.enteredPortId:undefined}));
-    if(profileFor(clean).buddyCapacity&&Array.isArray(s.partners)&&s.partners.length<=2)clean.partners=s.partners.filter(p=>['x','y','z','heading'].every(k=>Number.isFinite(p[k]))).map((p,i)=>({id:`partner-${i}`,x:clamp(p.x,-9,9),z:clamp(p.z,-5,5),y:clamp(p.y,0,1),heading:wrap(p.heading),loaded:!!p.loaded,exited:!!p.exited,stage:'idle'}));
+    if(profileFor(clean).buddyCapacity&&Array.isArray(s.partners)&&s.partners.length<=2)clean.partners=s.partners.filter(p=>['x','y','z','heading'].every(k=>Number.isFinite(p[k]))).map((p,i)=>({id:`partner-${i}`,x:clamp(p.x,-9,9),z:clamp(p.z,-5,5),y:clamp(p.y,0,1),heading:wrap(p.heading),loaded:!!p.loaded,exited:!!p.exited,massKg:clamp(Number(p.massKg)||49,35,85),vx:clamp(Number(p.vx)||0,-6,6),vz:clamp(Number(p.vz)||0,-6,6),pitch:clamp(Number(p.pitch)||0,-.75,.75),roll:clamp(Number(p.roll)||0,-.7,.7),supportHostY:clamp(Number(p.supportHostY)||0,0,1),stage:p.loaded?'loaded':'idle'}));
     if(s.action?.source==='floor'&&['hatch','cargo'].includes(s.action.kind)&&Number.isInteger(s.action.pieceIndex)&&s.action.pieceIndex>=0&&s.action.pieceIndex<clean.pieces.length)clean.action={type:'collect',kind:s.action.kind,source:'floor',stage:s.action.stage==='lower'?'lower':'transfer',fromLift:clamp(Number(s.action.fromLift)||.48,.10,2.5),time:clamp(Number(s.action.time)||0,0,2),duration:clamp(Number(s.action.duration)||.62,.01,2),pieceIndex:s.action.pieceIndex};
     if(s.action?.type==='shoot'&&clean.ports.some(p=>p.id===s.action.portId&&p.structure==='ship'))clean.action={type:'shoot',kind:'cargo',source:'ship-shot',stage:'raise',time:clamp(Number(s.action.time)||0,0,.12),duration:.12,portId:s.action.portId};
     const a=s.assist;

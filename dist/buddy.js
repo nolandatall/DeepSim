@@ -1,33 +1,65 @@
-import {supportHeight,platformLevel} from './hab.js';
+import {platformLevel,groundPose,terrainHeight} from './hab.js';
+import {BUDDY_DECK,buddyLocal,buddyWorld,deckSlot,supportedPartner} from './buddy-platforms.js';
 const toward=(a,b,d)=>a+Math.max(-d,Math.min(d,b-a));
-export function makePartners(alliance,initial=false){const side=alliance==='red'?-1:1;return [-1,1].map((lane,i)=>({id:`partner-${i}`,x:side*(initial?6.32:4.95),z:lane*1.12,y:initial?.08:0,heading:-side*Math.PI/2,stage:initial?'exit':'idle',exited:!initial,bonusAwarded:false,loaded:false}));}
+export function makePartners(alliance,initial=false){const side=alliance==='red'?-1:1;return [-1,1].map((lane,i)=>({id:`partner-${i}`,x:side*(initial?6.32:4.95),z:lane*1.12,y:initial?.08:0,heading:-side*Math.PI/2,massKg:49,vx:0,vz:0,vy:0,pitch:0,roll:0,stage:initial?'exit':'idle',exited:!initial,bonusAwarded:false,loaded:false}));}
+export function unloadPartners(s){s.buddyArmed=false;for(const partner of s.partners){partner.loaded=false;partner.stage='unloading';}s.buddyUnloading=true;}
 export function togglePartners(s,p){
-  if(!p.buddyCapacity)return 'This robot has no buddy platforms.';
-  if(s.robot.climb||s.buddyRaised)return 'The partners are supported by the climber. Restart to repeat the climb.';
-  if(s.phase==='sandstorm'||s.phase==='field-reset'||s.mode==='finished')return 'Load partners after Sandstorm.';
-  const side=s.alliance==='red'?-1:1;
-  if(side*s.robot.x<5.85||side*s.robot.x>6.35||Math.abs(s.robot.z)>.06||Math.abs(Math.atan2(Math.sin(s.robot.heading-side*Math.PI/2),Math.cos(s.robot.heading-side*Math.PI/2)))>.20)return 'Center the robot at the front of your HAB and face your wall first.';
-  s.buddyArmed=!s.buddyArmed;
-  if(s.buddyArmed){if(!s.partners.length)s.partners=makePartners(s.alliance);for(const partner of s.partners)partner.stage='boarding';return 'Platforms deploying. Two practice allies are boarding.';}
-  for(const partner of s.partners){partner.loaded=false;partner.stage='exit';}return 'Partners unloading.';
+ if(!p.buddyCapacity)return 'This robot has no buddy platforms.';
+ if(s.robot.climb||s.buddyRaised)return 'The partners are supported by the climber. Restart to repeat the climb.';
+ if(s.phase==='sandstorm'||s.phase==='field-reset'||s.mode==='finished')return 'Load partners after Sandstorm.';
+ if(s.buddyUnloading)return 'Wait for the partners to clear the ramps.';
+ const side=s.alliance==='red'?-1:1;
+ if(side*s.robot.x<5.85||side*s.robot.x>6.35||Math.abs(s.robot.z)>.06||Math.abs(Math.atan2(Math.sin(s.robot.heading-side*Math.PI/2),Math.cos(s.robot.heading-side*Math.PI/2)))>.20)return 'Center the robot at the front of your HAB and face your wall first.';
+ if(s.buddyArmed){unloadPartners(s);return 'Partners driving down the ramps.';}
+ s.buddyArmed=true;for(const partner of s.partners)partner.stage='boarding';return 'Platforms deploying. Nearby practice allies are boarding.';
 }
-export function updatePartners(s,p,dt){
-  if(!p.buddyCapacity)return;
-  s.buddyDeployment=toward(s.buddyDeployment||0,s.buddyArmed?1:0,dt*1.7);
-  const side=s.alliance==='red'?-1:1;
-  for(const partner of s.partners){
-    if(partner.loaded){const localX=(partner.id==='partner-0'?-1:1)*1.12*-side;partner.x=s.robot.x+localX*Math.cos(s.robot.heading);partner.z=s.robot.z-localX*Math.sin(s.robot.heading);partner.heading=s.robot.heading;
-      const offset=s.robot.climb?.stage==='land'||s.robot.climb?.stage==='retract'||s.buddyRaised?.06:.024;partner.y=toward(partner.y,s.robot.y+offset,dt*1.5);continue;}
-    if(partner.stage==='boarding'&&s.buddyDeployment<=.98)continue;
-    const target=partner.stage==='boarding'&&s.buddyDeployment>.98?s.robot.x:side*4.95;
-    if(partner.stage==='idle')continue;
-    partner.heading=target>partner.x?Math.PI/2:-Math.PI/2;partner.x=toward(partner.x,target,dt*.9);
-    partner.y=Math.max(supportHeight(partner.x,partner.z,partner.heading),toward(partner.y,supportHeight(partner.x,partner.z,partner.heading),dt*1.8));
-    if(Math.abs(partner.x)<5.31&&!partner.exited){partner.exited=true;if(s.phase==='sandstorm'&&s.mode==='match'&&!partner.bonusAwarded){partner.bonusAwarded=true;s.score[s.alliance]+=3;s.breakdown.sandstorm+=3;}}
-    if(Math.abs(partner.x-target)<.01){if(partner.stage==='boarding'&&s.buddyDeployment>.98){partner.y=s.robot.y+.024;partner.loaded=true;partner.stage='loaded';partner.heading=s.robot.heading;}else partner.stage='idle';}
+// The same deck surface drives the rendered platforms and the partner chassis.
+// Rear ramps provide a continuous approach; no robot is moved onto a platform
+// simply because a timer expired or a load button was pressed.
+function deckGround(s,body,index,dt){
+ groundPose(body,dt);
+ if(s.buddyDeployment<.99)return;
+ const l=buddyLocal(s.robot,body),d=BUDDY_DECK,slot=deckSlot(s,index);
+ if(Math.abs(l.x-slot)>.51)return;
+ const rear=-d.length/2-d.ramp,front=d.length/2;
+ if(l.z<rear-.505||l.z>front+.505)return;
+ const sample=z=>{if(z<rear||z>front)return 0;const w=buddyWorld(s.robot,slot,z),base=terrainHeight(w.x,w.z);return base+(s.robot.y+d.height-base)*Math.max(0,Math.min(1,(z-rear)/d.ramp));};
+ const back=sample(l.z-.45),ahead=sample(l.z+.45),surface=Math.max(sample(l.z),(back+ahead)/2);
+ if(surface>body.y){body.y=surface;body.vy=0;body.pitch=toward(body.pitch||0,-Math.atan2(ahead-back,.9),dt*2);}
+}
+export function updatePartners(s,p,dt,canMove=()=>true){
+ if(!s.partners.length)return;
+ const keepOpen=s.buddyArmed||s.buddyRaised||s.robot.climb?.buddy||s.buddyUnloading;
+ s.buddyDeployment=toward(s.buddyDeployment||0,keepOpen?1:0,dt*1.7);
+ const side=s.alliance==='red'?-1:1;
+ for(let i=0;i<s.partners.length;i++){
+  const partner=s.partners[i];
+  if(partner.loaded){
+   if(!supportedPartner({...s,robot:{...s.robot,y:partner.supportHostY??s.robot.y}},partner,i)){partner.loaded=false;partner.stage='idle';delete partner.supportHostY;}
+   else {const pos=buddyWorld(s.robot,deckSlot(s,i),0);partner.vx=s.robot.vx||0;partner.vz=s.robot.vz||0;Object.assign(partner,pos,{y:s.robot.y+BUDDY_DECK.height,heading:s.robot.heading,pitch:s.robot.pitch||0,roll:s.robot.roll||0,vy:s.robot.vy||0,supportHostY:s.robot.y});continue;}
   }
+  let vx=(partner.vx||0)*Math.exp(-dt*5),vz=(partner.vz||0)*Math.exp(-dt*5);
+  const boarding=partner.stage==='boarding'&&s.buddyDeployment>=.99,unloading=partner.stage==='unloading';
+  if(boarding||unloading||partner.stage==='exit'){
+   const target=boarding?buddyWorld(s.robot,deckSlot(s,i),0):{x:side*4.95,z:partner.z};
+   const dx=target.x-partner.x,dz=target.z-partner.z,dist=Math.hypot(dx,dz),speed=Math.min(.8,dist*3);
+   // Turn in place gradually before approaching the ramp, rather than snapping.
+   const desired=boarding?s.robot.heading:Math.atan2(dx,dz),angle=Math.atan2(Math.sin(desired-partner.heading),Math.cos(desired-partner.heading));
+   const next=partner.heading+Math.max(-dt*3,Math.min(dt*3,angle));if(canMove(partner,partner.x,partner.z,next))partner.heading=next;
+   const aligned=Math.abs(angle)<.12;vx=toward(vx,aligned&&dist>.004?dx/dist*speed:0,dt*3);vz=toward(vz,aligned&&dist>.004?dz/dist*speed:0,dt*3);
+   if(!boarding&&dist<.02){partner.stage='idle';vx=0;vz=0;}
+  }
+  const nx=partner.x+vx*dt,nz=partner.z+vz*dt;
+  if(canMove(partner,nx,nz,partner.heading)){partner.x=nx;partner.z=nz;}else{vx=0;vz=0;}
+  partner.vx=vx;partner.vz=vz;deckGround(s,partner,i,dt);
+  if(Math.abs(partner.x)<5.31&&!partner.exited){partner.exited=true;if(s.phase==='sandstorm'&&s.mode==='match'&&!partner.bonusAwarded){partner.bonusAwarded=true;s.score[s.alliance]+=3;s.breakdown.sandstorm+=3;}}
+ }
+ if(s.buddyUnloading&&s.partners.every(b=>b.stage==='idle'))s.buddyUnloading=false;
+}
+export function securePartners(s){
+ for(let i=0;i<s.partners.length;i++){const b=s.partners[i];if(b.stage==='boarding'&&supportedPartner(s,b,i)){b.loaded=true;b.stage='loaded';b.supportHostY=s.robot.y;b.vx=0;b.vz=0;}}
 }
 export function buddyBonus(s){
-  if(!(s.buddyRaised||s.robot.climb?.buddy)||platformLevel(s.robot,s.alliance)!==3)return 0;
-  return s.partners.filter(p=>p.loaded&&p.exited&&p.y+.026>=.56&&Math.abs(p.x-s.robot.x)<.02).length*12;
+ if(!(s.buddyRaised||s.robot.climb?.buddy)||platformLevel(s.robot,s.alliance)!==3)return 0;
+ return s.partners.filter((p,i)=>p.loaded&&p.exited&&supportedPartner(s,p,i)).length*12;
 }
