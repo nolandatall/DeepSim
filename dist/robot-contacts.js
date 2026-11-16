@@ -1,38 +1,78 @@
-// Upright bumper OBBs. The narrow phase uses each robot's actual heading;
-// chassis at different elevations do not collide across an empty vertical gap.
+// Upright rigid chassis in the X/Z plane. Positive yaw is rotation about Y,
+// matching Three.js: contact velocity is (omega * rz, -omega * rx).
 const W=.445,L=.505;
+const dot=(a,b)=>a.x*b.x+a.z*b.z;
+const cross=(a,b)=>a.z*b.x-a.x*b.z;
 const axes=r=>[{x:Math.cos(r.heading),z:-Math.sin(r.heading)},{x:Math.sin(r.heading),z:Math.cos(r.heading)}];
+const vertices=r=>{const [u,v]=axes(r);return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,z])=>({x:r.x+x*W*u.x+z*L*v.x,z:r.z+x*W*u.z+z*L*v.z}));};
+function contactPoint(a,b){
+ // Clip the intersecting bumper faces. The overlap centroid locates a centered
+ // face contact or a genuine offset/corner contact, without choosing an arbitrary
+ // support corner (which would add spurious spin to a head-on collision).
+ let poly=vertices(a);const bb=axes(b);
+ for(let k=0;k<2;k++)for(const sign of [-1,1]){
+  const axis={x:bb[k].x*sign,z:bb[k].z*sign},limit=k?L:W,out=[];
+  const distance=q=>limit-((q.x-b.x)*axis.x+(q.z-b.z)*axis.z);
+  for(let i=0;i<poly.length;i++){
+   const p=poly[i],q=poly[(i+1)%poly.length],dp=distance(p),dq=distance(q);
+   if(dp>=-1e-10)out.push(p);
+   if((dp>=0)!==(dq>=0)){const t=dp/(dp-dq);out.push({x:p.x+(q.x-p.x)*t,z:p.z+(q.z-p.z)*t});}
+  }
+  poly=out;
+ }
+ let area=0,x=0,z=0;
+ for(let i=0;i<poly.length;i++){const p=poly[i],q=poly[(i+1)%poly.length],c=p.x*q.z-q.x*p.z;area+=c;x+=(p.x+q.x)*c;z+=(p.z+q.z)*c;}
+ if(Math.abs(area)>1e-12)return {x:x/(3*area),z:z/(3*area)};
+ return {x:(a.x+b.x)/2,z:(a.z+b.z)/2};
+}
 export function bumperContact(a,b){
  if(Math.min(a.y+.25,b.y+.25)<=Math.max(a.y+.025,b.y+.025))return null;
  const aa=axes(a),bb=axes(b),dx=b.x-a.x,dz=b.z-a.z;let depth=Infinity,normal;
  for(const n of [...aa,...bb]){
-  const radius=q=>W*Math.abs(n.x*q[0].x+n.z*q[0].z)+L*Math.abs(n.x*q[1].x+n.z*q[1].z);
+  const radius=q=>W*Math.abs(dot(n,q[0]))+L*Math.abs(dot(n,q[1]));
   const d=dx*n.x+dz*n.z,overlap=radius(aa)+radius(bb)-Math.abs(d);
   if(overlap<=0)return null;
   if(overlap<depth){depth=overlap;const sign=d<0?-1:1;normal={x:n.x*sign,z:n.z*sign};}
  }
- return {...normal,depth};
+ return {...normal,depth,point:contactPoint(a,b)};
 }
-export const robotMass=r=>Math.max(35,Math.min(85,Number(r.massKg)||60));
+const chassisMass=r=>Math.max(35,Math.min(85,Number(r.massKg)||60));
+export const robotMass=r=>chassisMass(r)+Math.max(0,Math.min(170,r.payloadMassKg||0));
+export const robotInertia=r=>chassisMass(r)*(W*W+L*L)/3+Math.max(0,Number(r.payloadInertia)||0);
+export const angularVelocity=r=>(r.omega||0)+(r.impactOmega||0);
+function velocityAt(r,arm){const omega=angularVelocity(r);return {x:(r.vx||0)+omega*arm.z,z:(r.vz||0)-omega*arm.x};}
+function impulse(r,arm,j,im,ii){r.vx=(r.vx||0)+j.x*im;r.vz=(r.vz||0)+j.z*im;r.impactOmega=(r.impactOmega||0)+cross(arm,j)*ii;}
 export function resolveRobotContacts(bodies,{canMove=()=>true,locked=()=>false}={}){
  for(let iteration=0;iteration<8;iteration++)for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
   const a=bodies[i],b=bodies[j],c=bumperContact(a,b);if(!c)continue;
-  let ia=locked(a)?0:1/robotMass(a),ib=locked(b)?0:1/robotMass(b);
+  const lockA=locked(a),lockB=locked(b),iia=lockA?0:1/robotInertia(a),iib=lockB?0:1/robotInertia(b);
+  let ia=lockA?0:1/robotMass(a),ib=lockB?0:1/robotMass(b);
   const amount=c.depth+1e-5,total=ia+ib;if(!total)continue;
   let da=amount*ia/total,db=amount*ib/total;
   if(ia&&!canMove(a,a.x-c.x*da,a.z-c.z*da))ia=0;
   if(ib&&!canMove(b,b.x+c.x*db,b.z+c.z*db))ib=0;
-  if(!(ia+ib))continue;
-  da=amount*ia/(ia+ib);db=amount*ib/(ia+ib);
-  if(ia&&canMove(a,a.x-c.x*da,a.z-c.z*da)){a.x-=c.x*da;a.z-=c.z*da;}
-  if(ib&&canMove(b,b.x+c.x*db,b.z+c.z*db)){b.x+=c.x*db;b.z+=c.z*db;}
-  const rvx=(b.vx||0)-(a.vx||0),rvz=(b.vz||0)-(a.vz||0),speed=rvx*c.x+rvz*c.z;
-  if(speed>=0)continue;
-  const impulse=-1.05*speed/(ia+ib),tx=-c.z,tz=c.x;
-  const friction=Math.max(-impulse*.45,Math.min(impulse*.45,-(rvx*tx+rvz*tz)/(ia+ib)));
-  a.vx=(a.vx||0)-(c.x*impulse+tx*friction)*ia;a.vz=(a.vz||0)-(c.z*impulse+tz*friction)*ia;
-  b.vx=(b.vx||0)+(c.x*impulse+tx*friction)*ib;b.vz=(b.vz||0)+(c.z*impulse+tz*friction)*ib;
-  // Keep tank throttle velocity in sync with the resolved chassis velocity.
+  if(ia+ib){
+   da=amount*ia/(ia+ib);db=amount*ib/(ia+ib);
+   if(ia&&canMove(a,a.x-c.x*da,a.z-c.z*da)){a.x-=c.x*da;a.z-=c.z*da;}
+   if(ib&&canMove(b,b.x+c.x*db,b.z+c.z*db)){b.x+=c.x*db;b.z+=c.z*db;}
+  }
+  const ra={x:c.point.x-a.x,z:c.point.z-a.z},rb={x:c.point.x-b.x,z:c.point.z-b.z},n={x:c.x,z:c.z};
+  const relative=()=>{const av=velocityAt(a,ra),bv=velocityAt(b,rb);return {x:bv.x-av.x,z:bv.z-av.z};};
+  const massAlong=axis=>ia+ib+cross(ra,axis)**2*iia+cross(rb,axis)**2*iib;
+  const speed=dot(relative(),n),denom=massAlong(n);if(speed>=0||denom<1e-12)continue;
+  const normalImpulse=-1.05*speed/denom,jNormal={x:n.x*normalImpulse,z:n.z*normalImpulse};
+  impulse(a,ra,{x:-jNormal.x,z:-jNormal.z},ia,iia);impulse(b,rb,jNormal,ib,iib);
+  const t={x:-n.z,z:n.x},tDenom=massAlong(t);
+  const friction=tDenom?Math.max(-normalImpulse*.45,Math.min(normalImpulse*.45,-dot(relative(),t)/tDenom)):0;
+  const jt={x:t.x*friction,z:t.z*friction};impulse(a,ra,{x:-jt.x,z:-jt.z},ia,iia);impulse(b,rb,jt,ib,iib);
   for(const r of [a,b])if('driveVelocity' in r)r.driveVelocity=r.vx*Math.sin(r.heading)+r.vz*Math.cos(r.heading);
  }
+}
+// Collision spin has its own state: the turn controller cannot erase it on the
+// next frame. Carpet/drivetrain resistance dissipates it independently of J/L.
+export function stepImpactRotation(r,dt,canRotate=()=>true){
+ const omega=r.impactOmega||0;if(!omega||dt<=0)return;
+ const damping=3.5,next=r.heading+omega*(1-Math.exp(-damping*dt))/damping;
+ if(canRotate(next)){r.heading=Math.atan2(Math.sin(next),Math.cos(next));r.impactOmega=omega*Math.exp(-damping*dt);if(Math.abs(r.impactOmega)<.002)r.impactOmega=0;}
+ else r.impactOmega=0;
 }

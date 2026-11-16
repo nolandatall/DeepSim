@@ -1,0 +1,6 @@
+DeepSim v0.9.27
+
+Automated: 232 tests passed, 0 failed (node --test tests/*.test.mjs).
+Browser deterministic fixtures used the actual engine and scene: off-center contact changed both robot headings from -90 to -107.5 degrees after 1s; centered contact stayed at -90 degrees. Mechanism inspected at 25%, 50%, 75%, 100% deployment and 53%/100% pre-lift ramp fold. Partners remain actual field bodies, masses 64/68 kg; loaded carrier total 206 kg. Setup displayed Buddy 74 kg, default auto-align 165% and unchanged turn 135%. Temporary fixture will be excluded from publication.
+
+Normal UI: Singleplayer → Buddy sandbox on Blue → B alignment/deployment → 2/2 aboard → H fold/lift → supported L3. Upright ramps remain attached after lift. End sandbox reports 36 total (L3 12 + two supported partners 24). Browser error log empty. Desktop viewport override reset. Temporary deterministic fixture removed before packaging.

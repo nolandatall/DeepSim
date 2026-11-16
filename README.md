@@ -1,4 +1,4 @@
-# DeepSim 0.9.26
+# DeepSim 0.9.27
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -273,3 +273,48 @@ alliance), then reconnects, shared replays and alliance-private preparation.
 The host configures allowed robot tuning before ready-up. Buddy platforms would
 load other players' real field entities. No hosting service or multiplayer code
 has been added in this release.
+
+
+## Contact torque, slower handling and rigid buddy mechanisms (0.9.27)
+
+Robot contacts now locate the overlapping bumper faces and apply impulses at that
+contact point, using rectangular chassis yaw inertia and each robot's mass. The
+normal and friction impulses change both linear and angular velocity. Off-center
+hits spin robots; centered head-on impacts do not create artificial spin. A
+separate impactOmega state preserves collision spin across motor-control updates,
+then carpet/drivetrain damping dissipates it. Turning into another chassis now
+transfers contact force instead of rejecting the heading at the first overlap.
+Static field/HAB traversal constraints still prevent rotation through structures.
+Replay validation retains angular state. This remains an upright chassis model;
+tire traction and tipping are simplified.
+
+Practice partners now have distinct total masses of 64 and 68 kg, rather than the
+previous 49 kg Hatch-specialist fallback. The Buddy chassis remains 74 kg. Loaded
+partners contribute their mass and offset yaw inertia to the carrier. These are
+training parameters, not measured weights for named 2019 teams.
+
+All eight archetypes have 20% lower base driving speeds. Their existing turn-rate
+parameters are unchanged. Default auto-align time scales increase by roughly 25%,
+rounded to the UI's 5% steps. Explicit saved user handling overrides remain saved;
+Restore robot defaults applies the new archetype presets.
+
+Buddy deployment takes four seconds. Rigid decks unfold on side hinges before
+fixed-size rear ramps unfold from their stowed position. The crossbar uses fixed
+nested tubes with visible housing overlap rather than scaling a beam or growing
+the plates. Ramp and deck poses use shared dimensions and keep clearance above
+carpet and HAB surfaces. Before a group lift, the rear ramps fold upright over
+about one second and remain visible/attached throughout the climb. The lift waits
+for the ramps. Replay interpolation includes ramp folding.
+
+With platforms extended, manual driving now crawls at at most 0.35 m/s with a
+restricted yaw rate; it does not automatically unload the partners. The supported
+assembly's footprint is checked against the field and HAB. Press B to unload;
+partners descend the ramps before the decks fold up over four seconds. Solo
+climbing waits for the mechanism to finish retracting.
+
+Validation: 232 automated checks, including rigid geometry/visibility across all
+mechanism poses, surface clearance on both HABs, nested tube overlap, crawl speed,
+heavier partner boarding and climbing, torque/momentum/energy, spin damping and
+replay state. Browser inspection compared centered and offset impacts, stepped
+hinge/ramp deployment and folding, and checked updated setup values. See
+research/v0927/validation.txt and its screenshots.

@@ -153,7 +153,7 @@ export function createScene(container,initial){
     if(renderer.shadowMap.enabled!==(settings.shadows!==false)){renderer.shadowMap.enabled=settings.shadows!==false;renderer.shadowMap.needsUpdate=true;}
     if(settings.resolution==='auto'&&lastResolution!=='auto'){pixelRatio=Math.min(devicePixelRatio,1.15);renderer.setPixelRatio(pixelRatio);}lastResolution=settings.resolution||'auto';
     if(settings.resolution&&settings.resolution!=='auto'&&Math.abs(pixelRatio-Number(settings.resolution))>.01){pixelRatio=Number(settings.resolution);renderer.setPixelRatio(pixelRatio);}
-    poseRobot(robotModel,r,p,{partners:s.partners||[],deployment:s.buddyDeployment||0,intaking:!!s.action||s.assist?.type==='station',dt});
+    poseRobot(robotModel,r,p,{partners:s.partners||[],deployment:s.buddyDeployment||0,rampFold:s.buddyRampFold||0,intaking:!!s.action||s.assist?.type==='station',dt});
     robotModel.tool.position.z=s.assist?.stage==='transfer'&&s.assist.type!=='station'?Math.min(1,s.assist.stageTime/.5)*.12:0;
     while(buddyVisuals.length<(s.partners||[]).length){const model=createRobotModel(PROFILES[1],s.alliance,kit);model.group.traverse(o=>o.castShadow=false);scene.add(model.group);buddyVisuals.push(model);}
     buddyVisuals.forEach((model,i)=>{const partner=s.partners?.[i];model.group.visible=!!partner;if(partner)poseRobot(model,{...partner,lift:.31,held:null,climb:null},PROFILES[1],{selected:false});});

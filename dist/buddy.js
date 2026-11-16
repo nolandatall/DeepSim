@@ -1,7 +1,7 @@
-import {platformLevel,groundPose,terrainHeight} from './hab.js';
-import {BUDDY_DECK,buddyLocal,buddyWorld,deckSlot,supportedPartner} from './buddy-platforms.js';
+import {platformLevel,groundPose} from './hab.js';
+import {BUDDY_DECK,BUDDY_DEPLOY_SECONDS,buddyPlatformPose,buddyLocal,buddyWorld,deckSlot,supportedPartner} from './buddy-platforms.js';
 const toward=(a,b,d)=>a+Math.max(-d,Math.min(d,b-a));
-export function makePartners(alliance,initial=false){const side=alliance==='red'?-1:1;return [-1,1].map((lane,i)=>({id:`partner-${i}`,x:side*(initial?6.32:4.95),z:lane*1.12,y:initial?.08:0,heading:-side*Math.PI/2,massKg:49,vx:0,vz:0,vy:0,pitch:0,roll:0,stage:initial?'exit':'idle',exited:!initial,bonusAwarded:false,loaded:false}));}
+export function makePartners(alliance,initial=false){const side=alliance==='red'?-1:1;return [-1,1].map((lane,i)=>({id:`partner-${i}`,x:side*(initial?6.32:4.95),z:lane*1.12,y:initial?.08:0,heading:-side*Math.PI/2,massKg:i===0?64:68,omega:0,impactOmega:0,vx:0,vz:0,vy:0,pitch:0,roll:0,stage:initial?'exit':'idle',exited:!initial,bonusAwarded:false,loaded:false}));}
 export function unloadPartners(s){s.buddyArmed=false;for(const partner of s.partners){partner.loaded=false;partner.stage='unloading';}s.buddyUnloading=true;}
 export function togglePartners(s,p){
  if(!p.buddyCapacity)return 'This robot has no buddy platforms.';
@@ -21,23 +21,27 @@ function deckGround(s,body,index,dt){
  if(s.buddyDeployment<.99)return;
  const l=buddyLocal(s.robot,body),d=BUDDY_DECK,slot=deckSlot(s,index);
  if(Math.abs(l.x-slot)>.51)return;
- const rear=-d.length/2-d.ramp,front=d.length/2;
+ const rampAngle=buddyPlatformPose(s.buddyDeployment,s.robot.y,s.buddyRampFold).rampAngle;
+ const rear=-d.length/2-d.ramp*Math.cos(rampAngle),front=d.length/2;
  if(l.z<rear-.505||l.z>front+.505)return;
- const sample=z=>{if(z<rear||z>front)return 0;const w=buddyWorld(s.robot,slot,z),base=terrainHeight(w.x,w.z);return base+(s.robot.y+d.height-base)*Math.max(0,Math.min(1,(z-rear)/d.ramp));};
+ const sample=z=>{if(z<rear||z>front)return 0;return s.robot.y+d.height+(z<-d.length/2?.012+(z+d.length/2)*Math.tan(-rampAngle):0);};
  const back=sample(l.z-.45),ahead=sample(l.z+.45),surface=Math.max(sample(l.z),(back+ahead)/2);
  if(surface>body.y){body.y=surface;body.vy=0;body.pitch=toward(body.pitch||0,-Math.atan2(ahead-back,.9),dt*2);}
 }
 export function updatePartners(s,p,dt,canMove=()=>true){
  if(!s.partners.length)return;
  const keepOpen=s.buddyArmed||s.buddyRaised||s.robot.climb?.buddy||s.buddyUnloading;
- s.buddyDeployment=toward(s.buddyDeployment||0,keepOpen?1:0,dt*1.7);
+ s.buddyDeployment=toward(s.buddyDeployment||0,keepOpen?1:0,dt/BUDDY_DEPLOY_SECONDS);
+ s.buddyRampFold=toward(s.buddyRampFold||0,s.robot.climb?.buddy||s.buddyRaised?1:0,dt/.95);
  const side=s.alliance==='red'?-1:1;
  for(let i=0;i<s.partners.length;i++){
   const partner=s.partners[i];
   if(partner.loaded){
    if(!supportedPartner({...s,robot:{...s.robot,y:partner.supportHostY??s.robot.y}},partner,i)){partner.loaded=false;partner.stage='idle';delete partner.supportHostY;}
-   else {const pos=buddyWorld(s.robot,deckSlot(s,i),0);partner.vx=s.robot.vx||0;partner.vz=s.robot.vz||0;Object.assign(partner,pos,{y:s.robot.y+BUDDY_DECK.height,heading:s.robot.heading,pitch:s.robot.pitch||0,roll:s.robot.roll||0,vy:s.robot.vy||0,supportHostY:s.robot.y});continue;}
+   else {const pos=buddyWorld(s.robot,deckSlot(s,i),0);partner.vx=s.robot.vx||0;partner.vz=s.robot.vz||0;Object.assign(partner,pos,{y:s.robot.y+BUDDY_DECK.height,heading:s.robot.heading,pitch:s.robot.pitch||0,roll:s.robot.roll||0,vy:s.robot.vy||0,omega:s.robot.omega||0,impactOmega:0,supportHostY:s.robot.y});continue;}
   }
+  partner.omega=0;
+  if(dt===0)continue;
   let vx=(partner.vx||0)*Math.exp(-dt*5),vz=(partner.vz||0)*Math.exp(-dt*5);
   const boarding=partner.stage==='boarding'&&s.buddyDeployment>=.99,unloading=partner.stage==='unloading';
   if(boarding||unloading||partner.stage==='exit'){
@@ -45,7 +49,7 @@ export function updatePartners(s,p,dt,canMove=()=>true){
    const dx=target.x-partner.x,dz=target.z-partner.z,dist=Math.hypot(dx,dz),speed=Math.min(.8,dist*3);
    // Turn in place gradually before approaching the ramp, rather than snapping.
    const desired=boarding?s.robot.heading:Math.atan2(dx,dz),angle=Math.atan2(Math.sin(desired-partner.heading),Math.cos(desired-partner.heading));
-   const next=partner.heading+Math.max(-dt*3,Math.min(dt*3,angle));if(canMove(partner,partner.x,partner.z,next))partner.heading=next;
+   const next=partner.heading+Math.max(-dt*3,Math.min(dt*3,angle));if(canMove(partner,partner.x,partner.z,next)){partner.omega=(next-partner.heading)/dt;partner.heading=next;}
    const aligned=Math.abs(angle)<.12;vx=toward(vx,aligned&&dist>.004?dx/dist*speed:0,dt*3);vz=toward(vz,aligned&&dist>.004?dz/dist*speed:0,dt*3);
    if(!boarding&&dist<.02){partner.stage='idle';vx=0;vz=0;}
   }
@@ -57,7 +61,7 @@ export function updatePartners(s,p,dt,canMove=()=>true){
  if(s.buddyUnloading&&s.partners.every(b=>b.stage==='idle'))s.buddyUnloading=false;
 }
 export function securePartners(s){
- for(let i=0;i<s.partners.length;i++){const b=s.partners[i];if(b.stage==='boarding'&&supportedPartner(s,b,i)){b.loaded=true;b.stage='loaded';b.supportHostY=s.robot.y;b.vx=0;b.vz=0;}}
+ for(let i=0;i<s.partners.length;i++){const b=s.partners[i];if(b.stage==='boarding'&&supportedPartner(s,b,i)){b.loaded=true;b.stage='loaded';b.supportHostY=s.robot.y;b.vx=0;b.vz=0;b.omega=0;b.impactOmega=0;}}
 }
 export function buddyBonus(s){
  if(!(s.buddyRaised||s.robot.climb?.buddy)||platformLevel(s.robot,s.alliance)!==3)return 0;

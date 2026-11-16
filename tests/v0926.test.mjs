@@ -36,16 +36,16 @@ test('boarding moves actual existing robots gradually up the rendered decks on b
   }
   assert.ok(loaded);startClimb(s);assert.ok(s.robot.climb?.buddy);advance(s,10);assert.equal(buddyBonus(s),24);
   for(let i=0;i<2;i++)assert.ok(supportedPartner(s,s.partners[i],i));
-  const clean=validateReplay({format:'deepspacesim-replay-v2',frames:[{time:s.elapsed,state:snapshot(s)}]}).frames[0].state;assert.equal(buddyBonus(clean),24);assert.equal(clean.massKg,74);assert.equal(clean.partners[0].massKg,49);
+  const clean=validateReplay({format:'deepspacesim-replay-v2',frames:[{time:s.elapsed,state:snapshot(s)}]}).frames[0].state;assert.equal(buddyBonus(clean),24);assert.equal(clean.massKg,74);assert.equal(clean.partners[0].massKg,64);
  }
 });
 test('blocked boarding cannot mark a partner loaded or begin a group climb',()=>{
  const s=loader();s.partners[0].x=-1.8;s.partners[0].z=0;deployBuddies(s);advance(s,12);assert.equal(s.partners[0].loaded,false);assert.match(startClimb(s),/wait for both/);assert.equal(s.robot.climb,null);
 });
-test('manual driving unloads via ramps before the host moves or retracts its platforms',()=>{
- const s=loader();deployBuddies(s);advance(s,6);assert.ok(s.partners.every(b=>b.loaded));const x=s.robot.x,positions=snapshot(s.partners);
- tick(s,{forward:1});assert.equal(s.robot.x,x);assert.ok(s.buddyUnloading);assert.equal(s.buddyDeployment,1);
- assert.ok(Math.abs(s.partners[0].x-positions[0].x)<.02);advance(s,5);assert.equal(s.buddyUnloading,false);assert.ok(s.partners.every(b=>!b.loaded&&b.y<.1));advance(s,1,{forward:-1});assert.notEqual(s.robot.x,x);assert.equal(s.buddyDeployment,0);
+test('explicit unloading uses ramps before the host moves or retracts its platforms',()=>{
+ const s=loader();deployBuddies(s);advance(s,9);assert.ok(s.partners.every(b=>b.loaded));const x=s.robot.x,positions=snapshot(s.partners);
+ deployBuddies(s);tick(s,{forward:1});assert.equal(s.robot.x,x);assert.ok(s.buddyUnloading);assert.equal(s.buddyDeployment,1);
+ assert.ok(Math.abs(s.partners[0].x-positions[0].x)<.02);advance(s,5);assert.equal(s.buddyUnloading,false);assert.ok(s.partners.every(b=>!b.loaded&&b.y<.1));advance(s,5,{forward:-1});assert.notEqual(s.robot.x,x);assert.equal(s.buddyDeployment,0);
 });
 test('a loaded flag alone never grants buddy support points',()=>{
  const s=loader();s.robot.x=-7.51;s.robot.y=.56;s.buddyRaised=true;s.buddyDeployment=1;
@@ -56,10 +56,4 @@ test('weight defaults vary by robot, custom mass is bounded, and archetype prese
  presets.set('elevator',{massKg:80});presets.set('hatch',{massKg:40});const restored=createHandlingPresets(PROFILES,presets.snapshot());assert.equal(restored.get('elevator').massKg,80);assert.equal(restored.get('hatch').massKg,40);
  assert.equal(normalizeHandling(PROFILES[0],{massKg:999}).massKg,85);assert.equal(normalizeHandling(PROFILES[0],{massKg:NaN}).massKg,61);
  const s=createState('elevator','red',1,'sandbox',{massKg:80});assert.equal(s.massKg,80);
-});
-
-test('manual rotation remains free without contact and stops before turning into an adjacent chassis',()=>{
- const free=createState('high-swerve');free.pieces=[];Object.assign(free.robot,{x:4,z:2,y:0,heading:0});advance(free,1,{turn:1});assert.ok(Math.abs(free.robot.heading)>1);
- const s=createState('high-swerve');s.pieces=[];Object.assign(s.robot,{x:4,z:2,y:0,heading:0});s.partners=[{...body(4.9,80),id:'partner-0',z:2,stage:'idle'}];
- for(let i=0;i<120;i++){tick(s,{turn:1});assert.ok(!bumperContact(s.robot,s.partners[0]));}assert.ok(s.robot.heading<.1);
 });

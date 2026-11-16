@@ -176,7 +176,7 @@ test('two practice allies board, rise, replay, and receive supported HAB points'
   for(const alliance of ['red','blue']){
     const s=createState('buddy-lifter',alliance),side=alliance==='red'?-1:1;
     Object.assign(s.robot,{x:side*6.25,z:0,y:.08,heading:side*Math.PI/2});
-    assert.match(deployBuddies(s),/deploying/);advance(s,{},4);assert.equal(s.partners.filter(p=>p.loaded).length,2);
+    assert.match(deployBuddies(s),/deploying/);advance(s,{},9);assert.equal(s.partners.filter(p=>p.loaded).length,2);
     startClimb(s);assert.equal(s.robot.climb.buddy,true);advance(s,{},10);assert.equal(habLevel(s),3);assert.equal(s.buddyRaised,true);
     assert.ok(s.partners.every(p=>p.y>=.60));
     const clean=validateReplay({format:'deepspacesim-replay-v2',frames:[{time:s.elapsed,state:snapshot(s)}]}).frames[0].state;
@@ -249,7 +249,7 @@ test('ship cargo crosses the upper mouth above the hatch, then settles inside th
 
 test('buddy boarding assists alignment from the legal match setup pose',()=>{
   const s=createState('buddy-lifter');s.pieces=[];
-  deployBuddies(s);assert.equal(s.assist?.type,'buddy');advance(s,{},8);assert.equal(s.assist,null);assert.equal(s.buddyArmed,true);assert.equal(s.partners.filter(p=>p.loaded).length,2);
+  deployBuddies(s);assert.equal(s.assist?.type,'buddy');advance(s,{},15);assert.equal(s.assist,null);assert.equal(s.buddyArmed,true);assert.equal(s.partners.filter(p=>p.loaded).length,2);
 });
 
 test('bumper corners use the full oriented footprint at walls and spacecraft',async()=>{
