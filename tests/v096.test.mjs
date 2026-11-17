@@ -5,7 +5,7 @@ import {handlingDefaults,createHandlingPresets} from '../dist/handling-presets.j
 import {oppositeRocketPort} from '../dist/rocket-routing.js';
 
 test('every archetype has distinct handling defaults and faster default turning',()=>{
- assert.equal(PROFILES.length,8);
+ assert.equal(PROFILES.length,9);
  for(const key of ['speedScale','turnScale','alignTimeScale','acceleration'])assert.equal(new Set(PROFILES.map(p=>handlingDefaults(p)[key])).size,PROFILES.length,key);
  for(const p of PROFILES){
   const s=createState(p.id),defaults=handlingDefaults(p);assert.deepEqual(Object.fromEntries(Object.keys(defaults).map(k=>[k,s[k]])),defaults);

@@ -52,7 +52,7 @@ test('a loaded flag alone never grants buddy support points',()=>{
  for(const p of s.partners)Object.assign(p,{loaded:true,exited:true,y:.62});assert.equal(buddyBonus(s),0);
 });
 test('weight defaults vary by robot, custom mass is bounded, and archetype presets persist independently',()=>{
- const presets=createHandlingPresets(PROFILES);assert.equal(new Set(PROFILES.map(p=>presets.get(p.id).massKg)).size,8);
+ const presets=createHandlingPresets(PROFILES);assert.equal(new Set(PROFILES.map(p=>presets.get(p.id).massKg)).size,9);
  presets.set('elevator',{massKg:80});presets.set('hatch',{massKg:40});const restored=createHandlingPresets(PROFILES,presets.snapshot());assert.equal(restored.get('elevator').massKg,80);assert.equal(restored.get('hatch').massKg,40);
  assert.equal(normalizeHandling(PROFILES[0],{massKg:999}).massKg,85);assert.equal(normalizeHandling(PROFILES[0],{massKg:NaN}).massKg,61);
  const s=createState('elevator','red',1,'sandbox',{massKg:80});assert.equal(s.massKg,80);

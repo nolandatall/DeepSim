@@ -75,13 +75,19 @@ export function createRobotModel(p,alliance,kit){
   const heldPanel=hatch();heldPanel.position.set(0,.02,.47);tool.add(heldPanel);const heldCargo=cargo();heldCargo.position.set(0,.025,.44);tool.add(heldCargo);
   const legs=[];for(const x of [-.26,.26])for(const z of [-.30,.30]){const leg=cylinder(.021,.021,1,metal,x,0,z,g,10),foot=box(.11,.028,.13,dark,x,0,z,g);legs.push({x,z,leg,foot});}
   let buddy=null;
-  if(p.buddyCapacity){const beam=box(.90,.055,.065,metal,0,.34,-.22,g),platforms=[];
+  if(p.buddyCapacity){const beam=box(.82,.055,.065,metal,0,.20,0,g),platforms=[];
+    // Open wheel-support cradles and nested lateral forks, inspired by the
+    // supplied 2019 climb. No solid side panels or upright boarding gates.
     for(const side of [-1,1]){
-      const housing=box(.58,.075,.085,metal,side*.20,.34,-.22,g),middle=box(.56,.050,.058,dark,side*.20,.34,-.22,g),rail=box(.58,.030,.036,metal,side*.21,.34,-.22,g);
-      const column=cylinder(.028,.028,.28,metal,side*.49,.20,-.22,g,12),hinge=cylinder(.048,.048,.065,dark,side*.49,.06,-.22,g,12);hinge.rotation.x=Math.PI/2;
-      const platform=box(BUDDY_DECK.width,.024,BUDDY_DECK.length,metal,0,0,0,g),ramp=box(BUDDY_DECK.width,.018,BUDDY_DECK.ramp,metal,0,0,0,platform);
-      for(const z of [-.28,0,.28])box(.91,.015,.018,dark,0,.018,z,platform);
+      const housing=box(.58,.060,.075,dark,side*.20,.20,-.34,g),middle=box(.56,.042,.050,metal,side*.20,.20,-.34,g),rail=box(.58,.026,.032,metal,side*.21,.20,-.34,g);
+      const column=cylinder(.028,.028,.14,metal,side*.49,.13,-.34,g,12),hinge=cylinder(.04,.04,.055,dark,side*.49,.06,0,g,12);hinge.rotation.x=Math.PI/2;
+      const platform=new THREE.Group();g.add(platform);
+      for(const x of [-.34,.34]){box(.075,.035,.98,metal,x,0,0,platform);box(.08,.012,.16,accent,x,.024,-.40,platform);}
+      for(const z of [-.43,.43])box(.76,.035,.055,metal,0,0,z,platform);
+      const ramp=new THREE.Group();platform.add(ramp);
+      for(const x of [-.34,.34])box(.075,.018,.22,metal,x,0,0,ramp);
       platforms.push({side,column,hinge,platform,ramp,housing,middle,rail});
+      box(.07,.48,.075,metal,side*.26,.29,.30,g);
     }
     buddy={beam,platforms};
   }
@@ -107,9 +113,11 @@ export function poseRobot(model,r,p,{partners=[],deployment=0,rampFold=0,selecte
   }
   if(model.buddy){
     const pose=buddyPlatformPose(deployment,r.y,rampFold);
+    model.group.updateMatrixWorld(true);const inv=model.group.getWorldQuaternion(new THREE.Quaternion()).invert();
     for(const part of model.buddy.platforms){
-      part.platform.position.set(part.side*pose.x,pose.y,0);part.platform.rotation.z=part.side*pose.angle;
-      part.ramp.position.set(0,pose.rampY,pose.rampZ);part.ramp.rotation.x=pose.rampAngle;
+      const world=new THREE.Vector3(r.x+part.side*pose.x*Math.cos(r.heading),r.y+pose.y,r.z-part.side*pose.x*Math.sin(r.heading));
+      part.platform.position.copy(model.group.worldToLocal(world));part.platform.quaternion.copy(inv).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,r.heading+part.side*pose.angle,0)));
+      part.ramp.position.set(0,-.003,-.56);part.ramp.rotation.x=-.10;
       part.middle.position.x=part.side*(.20+.34*pose.reach);part.rail.position.x=part.side*(.21+.68*pose.reach);
       part.column.position.x=part.hinge.position.x=part.side*pose.hingeX;
     }

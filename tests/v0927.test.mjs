@@ -32,7 +32,7 @@ test('rotating bumper contact transfers force instead of blocking steering at co
 test('impact spin persists through drive-controller updates, then stops under friction',()=>{
  for(const id of ['elevator','high-swerve']){
   const s=createState(id);s.pieces=[];Object.assign(s.robot,{x:4,z:1.8,y:0,heading:0,impactOmega:1.5});advance(s,.2);
-  assert.ok(s.robot.heading>.15);assert.ok(s.robot.impactOmega>.3);assert.equal(s.robot.omega,0);advance(s,3);assert.equal(s.robot.impactOmega,0);
+  assert.ok(s.robot.heading>.04&&s.robot.heading<.15);assert.ok(s.robot.impactOmega>0&&s.robot.impactOmega<.2);assert.equal(s.robot.omega,0);advance(s,3);assert.equal(s.robot.impactOmega,0);
  }
  const r=body(0);r.impactOmega=2;stepImpactRotation(r,1/60,()=>false);assert.equal(r.heading,0);assert.equal(r.impactOmega,0);
 });
@@ -47,7 +47,7 @@ test('supported partners are heavier and continue to board and earn supported cl
 });
 test('default drive speed is 20 percent lower and align tuning is slower with identical turning',()=>{
  const old={elevator:[3.3,2.3,1.45,1],hatch:[4,2.7,1.65,.75],swerve:[3.7,2.5,1.6,.8],'mid-swerve':[3.9,2.7,1.7,.85],'high-swerve':[3.7,2.5,1.5,1.1],'ground-tank':[3.2,2.4,1.4,1.15],'ground-swerve':[3.5,2.6,1.55,.95],'buddy-lifter':[3,2.4,1.35,1.3]};
- for(const p of PROFILES){const [speed,turn,turnScale,align]=old[p.id];assert.ok(Math.abs(p.speed-speed*.8)<1e-10);assert.equal(p.turn,turn);assert.equal(p.handling.turnScale,turnScale);assert.ok(p.handling.alignTimeScale>=align*1.23);assert.ok(p.handling.alignTimeScale<=align*1.28);
+ for(const p of PROFILES.filter(p=>old[p.id])){const [speed,turn,turnScale,align]=old[p.id];assert.ok(Math.abs(p.speed-speed*.8)<1e-10);assert.equal(p.turn,turn);assert.equal(p.handling.turnScale,turnScale);assert.ok(p.handling.alignTimeScale>=align*1.23);assert.ok(p.handling.alignTimeScale<=align*1.28);
   const s=createState(p.id);s.pieces=[];s.partners=[];Object.assign(s.robot,{x:3.5,z:2,y:0,heading:Math.PI/2});advance(s,.6,{turn:1});assert.ok(Math.abs(s.robot.omega-p.turn*p.handling.turnScale)<1e-9);
  }
 });

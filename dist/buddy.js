@@ -1,4 +1,4 @@
-import {platformLevel,groundPose} from './hab.js';
+import {platformLevel,groundPose,terrainHeight} from './hab.js';
 import {BUDDY_DECK,BUDDY_DEPLOY_SECONDS,buddyPlatformPose,buddyLocal,buddyWorld,deckSlot,supportedPartner} from './buddy-platforms.js';
 const toward=(a,b,d)=>a+Math.max(-d,Math.min(d,b-a));
 export function makePartners(alliance,initial=false){const side=alliance==='red'?-1:1;return [-1,1].map((lane,i)=>({id:`partner-${i}`,x:side*(initial?6.32:4.95),z:lane*1.12,y:initial?.08:0,heading:-side*Math.PI/2,massKg:i===0?64:68,omega:0,impactOmega:0,vx:0,vz:0,vy:0,pitch:0,roll:0,stage:initial?'exit':'idle',exited:!initial,bonusAwarded:false,loaded:false}));}
@@ -24,7 +24,7 @@ function deckGround(s,body,index,dt){
  const rampAngle=buddyPlatformPose(s.buddyDeployment,s.robot.y,s.buddyRampFold).rampAngle;
  const rear=-d.length/2-d.ramp*Math.cos(rampAngle),front=d.length/2;
  if(l.z<rear-.505||l.z>front+.505)return;
- const sample=z=>{if(z<rear||z>front)return 0;return s.robot.y+d.height+(z<-d.length/2?.012+(z+d.length/2)*Math.tan(-rampAngle):0);};
+ const sample=z=>{if(z<rear||z>front)return 0;const w=buddyWorld(s.robot,slot,z),base=terrainHeight(w.x,w.z);return z<-d.length/2?base+(s.robot.y+d.height-base)*Math.max(0,Math.min(1,(z-rear)/d.ramp)):s.robot.y+d.height;};
  const back=sample(l.z-.45),ahead=sample(l.z+.45),surface=Math.max(sample(l.z),(back+ahead)/2);
  if(surface>body.y){body.y=surface;body.vy=0;body.pitch=toward(body.pitch||0,-Math.atan2(ahead-back,.9),dt*2);}
 }
@@ -38,11 +38,11 @@ export function updatePartners(s,p,dt,canMove=()=>true){
   const partner=s.partners[i];
   if(partner.loaded){
    if(!supportedPartner({...s,robot:{...s.robot,y:partner.supportHostY??s.robot.y}},partner,i)){partner.loaded=false;partner.stage='idle';delete partner.supportHostY;}
-   else {const pos=buddyWorld(s.robot,deckSlot(s,i),0);partner.vx=s.robot.vx||0;partner.vz=s.robot.vz||0;Object.assign(partner,pos,{y:s.robot.y+BUDDY_DECK.height,heading:s.robot.heading,pitch:s.robot.pitch||0,roll:s.robot.roll||0,vy:s.robot.vy||0,omega:s.robot.omega||0,impactOmega:0,supportHostY:s.robot.y});continue;}
+   else {const pos=buddyWorld(s.robot,deckSlot(s,i),0);partner.vx=s.robot.vx||0;partner.vz=s.robot.vz||0;Object.assign(partner,pos,{y:s.robot.y+BUDDY_DECK.height,heading:s.robot.heading,pitch:0,roll:0,vy:s.robot.vy||0,omega:s.robot.omega||0,impactOmega:0,supportHostY:s.robot.y});continue;}
   }
   partner.omega=0;
   if(dt===0)continue;
-  let vx=(partner.vx||0)*Math.exp(-dt*5),vz=(partner.vz||0)*Math.exp(-dt*5);
+  let vx=(partner.vx||0)*Math.exp(-dt*(partner.stage==='idle'?10:2)),vz=(partner.vz||0)*Math.exp(-dt*(partner.stage==='idle'?10:2));
   const boarding=partner.stage==='boarding'&&s.buddyDeployment>=.99,unloading=partner.stage==='unloading';
   if(boarding||unloading||partner.stage==='exit'){
    const target=boarding?buddyWorld(s.robot,deckSlot(s,i),0):{x:side*4.95,z:partner.z};
@@ -55,6 +55,7 @@ export function updatePartners(s,p,dt,canMove=()=>true){
   }
   const nx=partner.x+vx*dt,nz=partner.z+vz*dt;
   if(canMove(partner,nx,nz,partner.heading)){partner.x=nx;partner.z=nz;}else{vx=0;vz=0;}
+  if(partner.stage==='idle'){const speed=Math.hypot(vx,vz),scale=speed?Math.max(0,speed-1.8*dt)/speed:0;vx*=scale;vz*=scale;}
   partner.vx=vx;partner.vz=vz;deckGround(s,partner,i,dt);
   if(Math.abs(partner.x)<5.31&&!partner.exited){partner.exited=true;if(s.phase==='sandstorm'&&s.mode==='match'&&!partner.bonusAwarded){partner.bonusAwarded=true;s.score[s.alliance]+=3;s.breakdown.sandstorm+=3;}}
  }

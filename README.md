@@ -1,4 +1,4 @@
-# DeepSim 0.9.27
+# DeepSim 0.9.28
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -318,3 +318,34 @@ heavier partner boarding and climbing, torque/momentum/energy, spin damping and
 replay state. Browser inspection compared centered and offset impacts, stepped
 hinge/ramp deployment and folding, and checked updated setup values. See
 research/v0927/validation.txt and its screenshots.
+
+
+## Reference-inspired open cradles and contact resistance (0.9.28)
+
+Reviewed sampled frames from both supplied November 16 recordings, including the
+close view of the real 2019 cooperative lift. The revised visual uses open wheel
+support cradles, narrow fork tips, nested lateral support tubes and visible lift
+columns. Large solid side decks and upright gates are removed. Cradles stay level
+in world space as the chassis tilts; their mesh sizes remain fixed. Boarding
+contact is limited to the cradle bed and short 22 cm entry tips. The shared
+support/score checks still require the actual partner bodies to fit the cradles.
+This is a simplified reference-inspired mechanism, not an exact CAD reconstruction
+of the partially obscured mechanism in the footage.
+
+A ninth archetype, L2 Swerve Buddy, shares the same two-partner climb system and
+uses camera-relative swerve. Its scoring reach is capped at L2, independently of
+its L3 HAB climb. It has separate handling defaults and mass.
+
+Impact yaw is dissipated more strongly on the driven robot (16/s versus 7/s for
+passive robots), allowing the driver's motor control to resist being dragged into
+another robot's spin without deleting reaction torque. The exact damping
+integration uses an analytic stop threshold to stay independent of frame rate.
+Idle partners now combine stronger viscous resistance (10/s) with 1.8 m/s²
+rolling resistance and stop exactly at rest. Their boarding motors compensate for
+rolling resistance; unloading and assisted boarding still work.
+
+Validation: 235 automated tests passed. Geometry clearance also checks a pitched
+and rolled chassis. Browser: new archetype selection, disabled L3 scoring,
+actual two-partner boarding, fork-supported L3 climb and 36-point result. See
+research/v0928/validation.txt and swerve-buddy.png. User videos remain outside
+the repository and deployment.

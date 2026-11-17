@@ -1,0 +1,2 @@
+DeepSim 0.9.28
+235 automated tests passed, zero failed. Additional tilted-chassis cradle mesh clearance passed. Browser selected L2 Swerve Buddy, confirmed disabled L3 scoring, deployed supports and loaded two existing field robots, completed L3 climb, and returned 36 total (12 main + 24 partners). Browser errors: none. Viewport override reset. Final shorter entry-tip contact verified by full automated suite. Reference videos decoded locally; sampled full-clip frames and closer team-climb frame inspected; private media not copied into source or deployment.

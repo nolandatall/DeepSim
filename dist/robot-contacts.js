@@ -70,9 +70,10 @@ export function resolveRobotContacts(bodies,{canMove=()=>true,locked=()=>false}=
 }
 // Collision spin has its own state: the turn controller cannot erase it on the
 // next frame. Carpet/drivetrain resistance dissipates it independently of J/L.
-export function stepImpactRotation(r,dt,canRotate=()=>true){
+export function stepImpactRotation(r,dt,canRotate=()=>true,{driven=false}={}){
  const omega=r.impactOmega||0;if(!omega||dt<=0)return;
- const damping=3.5,next=r.heading+omega*(1-Math.exp(-damping*dt))/damping;
+ if(Math.abs(omega)<=.002){r.impactOmega=0;return;}
+ const damping=driven?16:7,remaining=Math.max(.002,Math.abs(omega)*Math.exp(-damping*dt)),next=r.heading+Math.sign(omega)*(Math.abs(omega)-remaining)/damping;
  if(canRotate(next)){r.heading=Math.atan2(Math.sin(next),Math.cos(next));r.impactOmega=omega*Math.exp(-damping*dt);if(Math.abs(r.impactOmega)<.002)r.impactOmega=0;}
  else r.impactOmega=0;
 }

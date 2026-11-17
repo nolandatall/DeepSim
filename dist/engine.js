@@ -28,7 +28,8 @@ export const PROFILES=[
   {id:'high-swerve',handling:{massKg:68,speedScale:.80,turnScale:1.50,alignTimeScale:1.4,acceleration:9},accuracy:.93,model:'telescoping',name:'L3 Swerve',drive:'swerve',maxLevel:3,climbLevel:3,speed:2.96,turn:2.5,liftSpeed:.78,floorCargo:true,color:'#eb9aff',description:'A tall telescoping swerve scorer reaching every rocket level. Slower driving, acceleration, and alignment balance its reach and L3 climb.'},
   {id:'ground-tank',handling:{massKg:60,speedScale:0.95,turnScale:1.4,alignTimeScale:1.45,acceleration:10.2},accuracy:.85,model:'angled',name:'Ground Tank',drive:'tank',maxLevel:2,climbLevel:2,speed:2.56,turn:2.4,liftSpeed:.7,floorCargo:true,floorHatch:true,color:'#ff8162',description:'Tank-drive ground collector. A folding wrist and low rollers retrieve both flat hatch panels and cargo from the carpet.'},
   {id:'ground-swerve',handling:{massKg:56,speedScale:1.15,turnScale:1.55,alignTimeScale:1.2,acceleration:13.2},accuracy:.78,model:'scoop',name:'Ground Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:2.8,turn:2.6,liftSpeed:.9,floorCargo:true,floorHatch:true,color:'#65bfff',description:'Swerve drive with a floor-reaching panel scoop and cargo rollers. Low scoring with flexible ground acquisition.'},
-  {id:'buddy-lifter',handling:{massKg:74,speedScale:0.85,turnScale:1.35,alignTimeScale:1.65,acceleration:8.4},accuracy:.90,name:'Buddy',drive:'tank',maxLevel:3,climbLevel:3,speed:2.4,turn:2.4,liftSpeed:.8,floorCargo:true,buddyCapacity:2,color:'#ffb64d',description:'Elevator scorer with two folding partner platforms. Inspired by 2019 cooperative climbers. B deploys ramps for nearby practice allies; H lifts the supported group.'}
+  {id:'swerve-buddy',handling:{massKg:72,speedScale:.82,turnScale:1.38,alignTimeScale:1.6,acceleration:8.8},accuracy:.88,name:'L2 Swerve Buddy',drive:'swerve',model:'telescoping',maxLevel:2,climbLevel:3,speed:2.5,turn:2.4,liftSpeed:.8,floorCargo:true,buddyCapacity:2,color:'#62cfc3',description:'Camera-relative swerve, L2 scoring reach, and open partner-lift forks inspired by 2019 cooperative climbing.'},
+  {id:'buddy-lifter',handling:{massKg:74,speedScale:0.85,turnScale:1.35,alignTimeScale:1.65,acceleration:8.4},accuracy:.90,name:'Buddy',drive:'tank',maxLevel:3,climbLevel:3,speed:2.4,turn:2.4,liftSpeed:.8,floorCargo:true,buddyCapacity:2,color:'#ffb64d',description:'Elevator scorer with two open fork cradles and visible lift columns, inspired by the supplied 2019 cooperative climb. B deploys support arms; H lifts the group.'}
 ];
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -377,7 +378,7 @@ function settleMatch(s,dt){
   if(!r.climb){r.vx*=Math.exp(-dt*12);r.vz*=Math.exp(-dt*12);moveRobot(s,r.vx,r.vz,dt);}
   else {r.vx=0;r.vz=0;r.driveVelocity=0;}
   r.omega=0;r.liftVelocity=0;
-  for(const body of [r,...s.partners])if(body!==r&&!body.loaded){body.omega=0;body.vx=(body.vx||0)*Math.exp(-dt*5);body.vz=(body.vz||0)*Math.exp(-dt*5);const x=body.x+body.vx*dt,z=body.z+body.vz*dt;if(partnerCanMove(body,x,z)){body.x=x;body.z=z;}else{body.vx=0;body.vz=0;}}
+  for(const body of [r,...s.partners])if(body!==r&&!body.loaded){body.omega=0;body.vx=(body.vx||0)*Math.exp(-dt*10);body.vz=(body.vz||0)*Math.exp(-dt*10);const x=body.x+body.vx*dt,z=body.z+body.vz*dt;if(partnerCanMove(body,x,z)){body.x=x;body.z=z;}else{body.vx=0;body.vz=0;}}
   for(const body of [r,...s.partners])if(!(body===r?r.climb:body.loaded))stepImpactRotation(body,dt,heading=>partnerCanMove(body,body.x,body.z,heading));
   updatePartners(s,profileFor(s),0,partnerCanMove);resolveRobots(s);updateFlights(s,dt);updatePieces(s,dt);return true;
 }
@@ -398,7 +399,7 @@ export function tick(s,input={},dt=1/60){
   for(const body of [r,...s.partners]){
    const held=body===r?!!r.climb||s.buddyUnloading||s.buddyRaised:!!body.loaded;
    if(held)body.impactOmega=0;
-   else stepImpactRotation(body,dt,heading=>partnerCanMove(body,body.x,body.z,heading)&&(body!==r||habDriveAllowed(s,{...r,heading})));
+   else stepImpactRotation(body,dt,heading=>partnerCanMove(body,body.x,body.z,heading)&&(body!==r||habDriveAllowed(s,{...r,heading})),{driven:body===r});
   }
   for(const port of s.ports)port.cooldown=Math.max(0,port.cooldown-dt);
   const manual=Math.abs(input.forward||0)+Math.abs(input.strafe||0)+Math.abs(input.turn||0)>.01;
