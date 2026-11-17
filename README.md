@@ -1,4 +1,4 @@
-# DeepSim 0.9.33
+# DeepSim 0.9.34
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 253 passing tests. Latest browser checks and screenshots are in `research/v0933/`; earlier release evidence remains in the versioned research folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 260 passing tests. Latest browser checks and screenshots are in `research/v0934/`; earlier release evidence remains in the versioned research folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -502,3 +502,28 @@ wall, wing, feeder, roof, HAB scoring, and replay tests pass. Browser checked
 setup labels, station/floor transfers, real Sandstorm held pieces, corner
 pushes, and the buddy lift/traverse/finish with the actual engine and renderer.
 A temporary QA fixture was removed before publication. See research/v0933.
+
+
+## v0.9.34 — physical cargo-ship bay scoring
+
+Cargo-ship scoring now uses a shared compartment-volume sensor for loose cargo
+and ballistic shots. A ball fully inside the lower retained compartment can
+score without having crossed the previous narrow upper-entry gate. The actual
+occupied bay determines the alliance and score, including when intended or
+entered-port metadata is missing or stale. Fitted hatches and compartment floors
+also retain ballistic cargo physically before the occupancy sensor resolves it.
+
+Occupied bays and physically pending cargo reserve one scoring slot; repeated
+physics updates or competing balls cannot add duplicate points. Outside balls,
+roof contacts, divider overlaps and high rim contacts do not count as retained
+cargo. NULL hatches and displayed preset cargo still start at zero. Unsecured
+cargo rolls out after Sandstorm, and existing Sandstorm spill scoring is kept.
+
+Validation: 260 automated tests passed. New regressions cover all sixteen
+compartments, an exact 2-cargo/6-point state with a third unregistered cargo
+correcting to 3 cargo/9 points, incorrect shot metadata, duplicate cargo,
+opposing-alliance bays, preset pieces, uncovered rollouts, and replay state.
+Existing elevated shots and no-premature-miss feedback remain covered. Browser
+verified the real engine/renderer correcting the three-cargo scenario; the
+labeled temporary regression harness was removed before packaging. Proof and a
+compact reproducible replay are in research/v0934.

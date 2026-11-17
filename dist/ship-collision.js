@@ -1,3 +1,4 @@
+import {containedShipPort} from './ship-occupancy.js';
 import {SHIP_AFT as A,SHIP_FRONT as F,SHIP_HALF_WIDTH as W,SHIP_END_BULKHEAD as E,SHIP_ROOF_FRONT as RF,SHIP_SIDE_PITCH as P,SHIP_SIDE_CENTERS as C,SHIP_SHOULDER_HEIGHT as H,SHIP_ROOF_HEIGHT as T,SHIP_ROOF_HALF_WIDTH as RW,shipBayBounds,shipCargoRest} from './ship-layout.js';
 const R=.1651,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const SHIP_CARGO_BOXES=[{lo:-F,hi:F,z0:-W,z1:W,bottom:0,top:.215}],SHIP_CARGO_TRIANGLES=[],SHIP_CARGO_BEAMS=[];
@@ -57,6 +58,7 @@ export function shipCargoContacts(s,g,dt,boxContact,contact){
 // Loose cargo dropped from a raised elevator may fall through the real upper
 // opening. Hand it to the same bay flight/scoring path as a normal shot.
 export function looseShipEntry(s,g){
+ const contained=containedShipPort(s,g);if(contained)return contained;
  if(g.y<.80||g.y>T-R||g.vy>0||Math.abs(g.x)>F||Math.abs(g.z)>W)return null;
  return s.ports.find(p=>{
   if(p.structure!=='ship'||p.alliance!==s.alliance||p.cargo||s.flights.some(f=>f.enteredPortId===p.id))return false;
