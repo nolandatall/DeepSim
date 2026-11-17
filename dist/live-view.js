@@ -1,4 +1,4 @@
-const robotKeys=['x','y','z','heading','pitch','roll','lift'],pieceKeys=['x','y','z','rx','ry','rz','spin'],flightKeys=['x','y','z','time'],partnerKeys=['x','y','z','heading'];
+const robotKeys=['x','y','z','heading','pitch','roll','lift','placementProgress'],pieceKeys=['x','y','z','rx','ry','rz','spin'],flightKeys=['x','y','z','time'],partnerKeys=['x','y','z','heading'];
 const poseLists=[['pieces',pieceKeys],['flights',flightKeys],['partners',partnerKeys]],listNames=['pieces','flights','partners'];
 // Reusing an object must also remove fields absent from its new shape. A station
 // assist has `type`/`stationZ`; a scoring assist intentionally has neither.

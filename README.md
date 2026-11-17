@@ -1,4 +1,4 @@
-# DeepSim 0.9.29
+# DeepSim 0.9.30
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -382,3 +382,30 @@ Validation: 239 tests passed, including compact stored footprint, rigid articula
 mesh clearance, sub-bumper tube height, both-side obstruction/resume, and extended
 empty-frame HAB collision. Ladder-leaf static geometry is batched locally to
 limit extra draw calls while hinge groups stay dynamic. See research/v0929.
+
+
+## Two rectangular side-hinged buddy frames (0.9.30)
+
+Revisited the supplied Quals 75 recording and close deployment footage. The
+mechanism is two whole rectangular frames that stow upright beside the carrier
+and hinge outwards. The four-quarter folding design in 0.9.29 was an incorrect
+interpretation and has been removed, together with its sliding tubes and extra
+support links. Each replacement is one rigid frame on a fixed side hinge; no
+part grows or changes size, and the frames stay flat under partners during lift.
+The existing pre-lift settling interval remains replay compatible.
+
+Hinges sit outside the carrier bumper envelope, with mounting brackets below the
+bumper. Collision checks follow all four bars through the opening/closing sweep
+against field robots, and test the full frame against HAB terrain. Supported
+partners retain actual body/support requirements and climb scoring.
+
+Hatch placement now extends the intake to the mounted panel plane for the whole
+stroke, including the final gap. The mechanism holds at full reach before scoring,
+then retracts. Its fixed inner rails stay overlapped with the fork sleeves. The
+placing pose is replay/live interpolated, and Sandstorm robot view shows the
+actual moving panel during placement instead of the static held-piece overlay.
+
+Validation: 241 automated tests passed. Browser checked upright/deploying frames,
+two-partner loading, the 36-point group climb and replay; a temporary actual-scene
+fixture checked mid-stroke/full-contact hatch poses, release and robot view. The
+fixture was removed before packaging. See research/v0930.

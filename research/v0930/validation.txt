@@ -1,0 +1,6 @@
+DeepSim 0.9.30
+241 automated tests passed, zero failed.
+Revisited the original supplied 61.36-second Quals 75 recording, including 48 additional deployment/approach samples and the previous close lift views. Reviewed all sampled frames of the new 18.00.07 hatch-placement recording. Source video files stay outside this repository and deployment.
+Buddy: two whole rectangular side-hinged frames, no quarter-leaf folds, no sliding support tubes or extra links. Geometry checked throughout sweep for carrier clearance, fixed dimensions, fixed hinge attachment, and loaded bumper clearance; bar sweep tested against obstructing field robots.
+Browser actual application: L2 Swerve Buddy sandbox, both partners loaded, L3 climb completed with 12 carrier + 24 partner points = 36. Replay inspected upright, partial deployment, loaded and raised poses.
+Browser temporary fixture using actual engine/scene: hatch half-stroke held, full contact held/unscored, release attached, Sandstorm robot-view moving panel. Fixture removed before packaging. No browser console errors. Temporary viewport override reset.

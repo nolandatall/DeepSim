@@ -3,32 +3,34 @@ import * as THREE from '../dist/vendor/three.module.js';
 import {createRobotModel,poseRobot} from '../dist/robot-model.js';import {PROFILES,terrainHeight} from '../dist/engine.js';
 import {buddyPlatformPose,BUDDY_DECK} from '../dist/buddy-platforms.js';
 function model(){const material=new THREE.MeshBasicMaterial(),kit={mat:()=>material,metal:material,dark:material,red:material,blue:material,ink:{outlineTree(){}},hatch:()=>new THREE.Group(),cargo:()=>new THREE.Group(),box:(w,h,d,m,x,y,z,parent)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);parent.add(b);return b;},cylinder:(a,b,h,m,x,y,z,parent)=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(a,b,h),m);c.position.set(x,y,z);parent.add(c);return c;}};const profile=PROFILES.find(p=>p.id==='buddy-lifter');return {m:createRobotModel(profile,'red',kit),profile};}
-test('decks, ramps, crossbar and nested rails stay rigid and visible at every deployment and climb pose',()=>{
- const {m,profile}=model();const shapes=[m.buddy.beam,...m.buddy.platforms.flatMap(p=>[p.platform,p.ramp,p.housing,p.middle,p.rail,p.column])],ids=shapes.map(p=>p.geometry?.uuid||p.uuid);
- for(const y of [0,.08,.56])for(const fold of [0,.5,1])for(let i=0;i<=100;i++){
-  const d=i/100;poseRobot(m,{x:0,y,z:0,heading:0,lift:.48,held:null,climb:y>.2?{feet:[]}:null},profile,{deployment:d,rampFold:fold});
-  assert.deepEqual(shapes.map(p=>p.geometry?.uuid||p.uuid),ids);for(const shape of shapes){assert.deepEqual(shape.scale.toArray(),[1,1,1]);assert.equal(shape.visible,true);}
-  for(const p of m.buddy.platforms){assert.equal(p.ramp.parent,p.rear);assert.equal(p.platform.isGroup,true);}
+test('two whole rectangular buddy frames remain rigid on fixed side hinges throughout deployment and lift',()=>{
+ const {m,profile}=model(),frames=m.buddy.platforms;assert.equal(frames.length,2);
+ const ids=frames.map(p=>p.platform.uuid),vertices=frames.map(p=>{const out=[];p.platform.traverse(o=>{if(o.isMesh)out.push(Array.from(o.geometry.attributes.position.array));});return out;});
+ for(const y of [0,.08,.56])for(let i=0;i<=100;i++){
+  poseRobot(m,{x:0,y,z:0,heading:0,lift:.48,held:null},profile,{deployment:i/100,rampFold:i/100});
+  assert.deepEqual(frames.map(p=>p.platform.uuid),ids);
+  frames.forEach((p,j)=>{assert.deepEqual(p.platform.position.toArray(),[p.side*.47,.0425,0]);assert.deepEqual(p.platform.scale.toArray(),[1,1,1]);assert.equal(p.platform.children.every(o=>o.isMesh),true);const actual=[];p.platform.traverse(o=>{if(o.isMesh)actual.push(Array.from(o.geometry.attributes.position.array));});assert.deepEqual(actual,vertices[j]);});
  }
 });
-test('hinged decks and ramps clear carpet and the HAB throughout deployment and lifting',()=>{
+test('the two rectangular frames clear the carrier throughout their entire outward hinge sweep',()=>{
  const {m,profile}=model();
- for(const side of [-1,1])for(const y of [.08,.56])for(const fold of [0,.25,.5,.75,1])for(let i=0;i<=100;i++){
-  if(y>.2&&fold<1)continue;const d=i/100;poseRobot(m,{x:side*(y>.2?7.51:6.24),y,z:0,pitch:.12,roll:-.08,heading:side*Math.PI/2,lift:.48,held:null},profile,{deployment:d,rampFold:fold});m.group.updateMatrixWorld(true);
-  for(const part of m.buddy.platforms)for(const shape of [part.platform,part.ramp]){shape.traverse(mesh=>{if(!mesh.isMesh)return;const a=mesh.geometry.attributes.position;for(let k=0;k<a.count;k++){const v=new THREE.Vector3().fromBufferAttribute(a,k).applyMatrix4(mesh.matrixWorld);assert.ok(v.y>=terrainHeight(v.x,v.z)-.001,`deck/ramp penetrated surface: ${v.y} at ${v.x},${v.z}`);}});}
+ for(const lift of [.24,.48,1.4,2.5])for(let i=0;i<=100;i++){
+  poseRobot(m,{x:0,y:0,z:0,heading:0,lift,held:null},profile,{deployment:i/100});m.group.updateMatrixWorld(true);
+  for(const p of m.buddy.platforms)p.platform.traverse(mesh=>{if(!mesh.isMesh)return;const a=mesh.geometry.attributes.position;for(let k=0;k<a.count;k++){const v=new THREE.Vector3().fromBufferAttribute(a,k).applyMatrix4(mesh.matrixWorld);assert.ok(p.side*v.x>.445,`frame entered carrier: ${v.toArray()}`);assert.ok(v.y>=.019);}});
  }
 });
-test('nested support tubes retain overlap and never scale to create extra material',()=>{
- const stow=buddyPlatformPose(0,.08),open=buddyPlatformPose(1,.08);assert.equal(stow.angle,Math.PI);assert.equal(open.angle,0);assert.ok(Math.abs(open.x-1.12)<1e-10);
- for(let i=0;i<=100;i++){const p=buddyPlatformPose(i/100,.08),middle=.15+.38*p.reach,rail=.15+.76*p.reach;assert.ok(middle-.25<.40);assert.ok(rail-.25<middle+.25);assert.ok(rail+.25>=p.x-.01);}
+test('upright frames fold outward without translating, and remain below loaded partner bumpers',()=>{
+ const {m,profile}=model();
+ for(let i=0;i<=100;i++){
+  const d=i/100,pose=buddyPlatformPose(d);assert.ok(pose.angle>=0&&pose.angle<=Math.PI/2);assert.equal(pose.hingeX,.47);
+  poseRobot(m,{x:0,y:.08,z:0,heading:0,lift:.48,held:null},profile,{deployment:d});m.group.updateMatrixWorld(true);
+  for(const p of m.buddy.platforms)p.platform.traverse(mesh=>{if(!mesh.isMesh)return;const a=mesh.geometry.attributes.position;for(let k=0;k<a.count;k++){const v=new THREE.Vector3().fromBufferAttribute(a,k).applyMatrix4(mesh.matrixWorld);if(d===0)assert.ok(Math.abs(v.x)<.495,`stored frame sticks out: ${v.x}`);if(d===1)assert.ok(v.y<.08+BUDDY_DECK.height+.026,`frame penetrates loaded bumper: ${v.y}`);}});
+ }
 });
-
-test('stored ladder leaves and pins fit inside the bumper footprint instead of protruding as wings',()=>{
- const {m,profile}=model();poseRobot(m,{x:0,y:0,z:0,heading:0,lift:.48,held:null},profile,{deployment:0});m.group.updateMatrixWorld(true);
- for(const p of m.buddy.platforms)p.platform.traverse(mesh=>{if(!mesh.isMesh)return;const a=mesh.geometry.attributes.position;for(let k=0;k<a.count;k++){const v=new THREE.Vector3().fromBufferAttribute(a,k).applyMatrix4(mesh.matrixWorld);assert.ok(Math.abs(v.x)<.445&&Math.abs(v.z)<.506);}});
-});
-
-test('lateral deployment tubes run below the carrier bumper instead of through the partner bumpers',()=>{
- const {m,profile}=model();poseRobot(m,{x:0,y:0,z:0,heading:0,lift:.48,held:null},profile,{deployment:1});m.group.updateMatrixWorld(true);
- for(const p of m.buddy.platforms)for(const mesh of [p.housing,p.middle,p.rail]){const a=mesh.geometry.attributes.position;for(let k=0;k<a.count;k++){const v=new THREE.Vector3().fromBufferAttribute(a,k).applyMatrix4(mesh.matrixWorld);assert.ok(v.y>.001&&v.y<.026);}}
+test('frames remain attached to the chassis hinges through heading, pitch and roll changes',()=>{
+ const {m,profile}=model();
+ for(const heading of [0,.8,Math.PI/2,Math.PI])for(const pitch of [-.12,0,.12])for(const roll of [-.08,0,.08]){
+  poseRobot(m,{x:2,y:.3,z:-1,heading,pitch,roll,lift:1.4,held:null},profile,{deployment:.5});m.group.updateMatrixWorld(true);
+  for(const p of m.buddy.platforms){const world=p.platform.getWorldPosition(new THREE.Vector3()),expected=new THREE.Vector3(p.side*.47,.0425,0).applyMatrix4(m.group.matrixWorld);assert.ok(world.distanceTo(expected)<1e-10);}
+ }
 });

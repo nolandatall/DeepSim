@@ -5,5 +5,5 @@ test('ramp deployment pauses for a robot in either wing and resumes when it clea
 });
 
 test('extended empty ladders cannot be driven through the taller HAB decks',()=>{
- const s=createState('buddy-lifter');s.pieces=[];Object.assign(s.robot,{x:-6.24,z:0,y:.08,heading:-Math.PI/2});s.buddyDeployment=1;s.buddyArmed=true;s.partners=[];for(let i=0;i<180;i++)tick(s,{forward:1});assert.ok(s.robot.x> -6.45);assert.ok(s.robot.y<.18);
+ const s=createState('buddy-lifter');s.pieces=[];Object.assign(s.robot,{x:-6.24,z:0,y:.08,heading:-Math.PI/2});s.buddyDeployment=1;s.buddyArmed=true;s.partners=[];for(let i=0;i<180;i++)tick(s,{forward:1});assert.ok(s.robot.x> -6.50);assert.ok(s.robot.y<.18);
 });

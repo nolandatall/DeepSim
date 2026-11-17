@@ -32,8 +32,10 @@ export function updatePartners(s,p,dt,canMove=()=>true){
  if(!s.partners.length)return;
  const keepOpen=s.buddyArmed||s.buddyRaised||s.robot.climb?.buddy||s.buddyUnloading;
  const next=toward(s.buddyDeployment||0,keepOpen?1:0,dt/BUDDY_DEPLOY_SECONDS);
- s.buddyObstructed=keepOpen&&s.buddyDeployment<.999&&buddySweepBlocked(s,next);
+ s.buddyObstructed=next!==s.buddyDeployment&&buddySweepBlocked(s,next);
  if(!s.buddyObstructed)s.buddyDeployment=next;
+ // Retain the replay field as a short load-settling interval before lifting.
+ // The two rigid frames stay flat under the partners; nothing folds into them.
  s.buddyRampFold=toward(s.buddyRampFold||0,s.robot.climb?.buddy||s.buddyRaised?1:0,dt/.95);
  const side=s.alliance==='red'?-1:1;
  for(let i=0;i<s.partners.length;i++){

@@ -17,7 +17,7 @@ import * as THREE from './vendor/three.module.js';
 import {FIELD,CARGO_RADIUS,profileFor,portAnchor,targetStatus,PROFILES,climbZone} from './engine.js';
 import {createIllustratedMaterials} from './ink.js';
 import {createCargoShip,createCargoShipBridge} from './ship-model.js';
-import {createRobotModel,poseRobot} from './robot-model.js';
+import {createRobotModel,poseRobot,poseHatchPlacement} from './robot-model.js';
 
 export function createScene(container,initial){
   const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -154,7 +154,12 @@ export function createScene(container,initial){
     if(settings.resolution==='auto'&&lastResolution!=='auto'){pixelRatio=Math.min(devicePixelRatio,1.15);renderer.setPixelRatio(pixelRatio);}lastResolution=settings.resolution||'auto';
     if(settings.resolution&&settings.resolution!=='auto'&&Math.abs(pixelRatio-Number(settings.resolution))>.01){pixelRatio=Number(settings.resolution);renderer.setPixelRatio(pixelRatio);}
     poseRobot(robotModel,r,p,{partners:s.partners||[],deployment:s.buddyDeployment||0,rampFold:s.buddyRampFold||0,intaking:!!s.action||s.assist?.type==='station',dt});
-    robotModel.tool.position.z=s.assist?.stage==='transfer'&&s.assist.type!=='station'?Math.min(1,s.assist.stageTime/.5)*.12:0;
+    const placingPort=s.ports.find(port=>port.id===r.placementPortId),placingProgress=r.placementProgress||0;
+    if(placingPort)poseHatchPlacement(robotModel,portAnchor(placingPort),placingProgress);
+    else if(s.assist?.stage==='transfer'&&s.assist.type!=='station'){
+      if(s.assist.kind==='hatch'){const t=THREE.MathUtils.clamp(s.assist.stageTime/.48,0,1);poseHatchPlacement(robotModel,portAnchor(s.ports.find(port=>port.id===s.assist.portId)),t*t*(3-2*t));}
+      else robotModel.tool.position.z=Math.min(1,s.assist.stageTime/.5)*.12;
+    }
     while(buddyVisuals.length<(s.partners||[]).length){const model=createRobotModel(PROFILES[1],s.alliance,kit);model.group.traverse(o=>o.castShadow=false);scene.add(model.group);buddyVisuals.push(model);}
     buddyVisuals.forEach((model,i)=>{const partner=s.partners?.[i];model.group.visible=!!partner;if(partner)poseRobot(model,{...partner,lift:.31,held:null,climb:null},PROFILES[1],{selected:false});});
     while(pieceVisuals.length<s.pieces.length)pieceVisuals.push(null);
@@ -198,7 +203,8 @@ export function createScene(container,initial){
       target.material.color.set(guide.color);cargoTarget.material.color.set(guide.color);target.material.opacity=cargoTarget.material.opacity=guide.opacity;
     }else{target.material.opacity=cargoTarget.material.opacity=GUIDE_OPACITY;cargoTarget.material.color.set(status.willReject?'#ff3030':'#a6ffb1');}
     guideBacking.visible=effective==='robot'&&target.visible;guideBacking.position.copy(target.position);guideBacking.quaternion.copy(target.quaternion);
-    firstPersonPiece.visible=effective==='robot'&&!!r.held;firstPanel.visible=r.held==='hatch';firstCargo.visible=r.held==='cargo';
+    firstPersonPiece.visible=effective==='robot'&&!!r.held&&!(r.held==='hatch'&&placingProgress>0);firstPanel.visible=r.held==='hatch';firstCargo.visible=r.held==='cargo';
+    if(effective==='robot'&&r.held==='hatch'&&placingProgress>0){robot.updateMatrixWorld(true);transferPiece.visible=true;transferPanel.visible=true;transferCargo.visible=false;transferPiece.position.copy(heldPanel.getWorldPosition(new THREE.Vector3()));transferPiece.quaternion.copy(heldPanel.getWorldQuaternion(new THREE.Quaternion()));}
     robotShadow.position.set(r.x,Math.max(0,r.y-.02)+.006,r.z);robotShadow.rotation.z=-r.heading;
     const pickup=intakeTarget(s,p);pickupGlow.visible=panelGlow.visible=false;
     if(pickup){
