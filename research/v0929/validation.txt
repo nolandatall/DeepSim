@@ -1,0 +1,5 @@
+DeepSim 0.9.29
+239 automated tests passed, zero failures.
+Recordings decoded locally into sampled frames: 16.47.07 RebuildSim contact/movement; 16.49.14 DeepSim deployment; 16.50.19 close team ramp-deployment sequence. Supplied screenshot used to identify dangling pins and support tubes at bumper height. Private footage remains outside repository.
+Browser: L2 Swerve Buddy sandbox, compact stored model, B alignment/deployment, two partners loaded, corrected low support tubes visually inspected; lift/results/replay checked below.
+Browser result: carrier L3 12 points + two supported partners 24 points = 36. Replay scrub to 8.5s and 200s, playback advancing, and return to results verified. No browser console errors. Temporary viewport reset.

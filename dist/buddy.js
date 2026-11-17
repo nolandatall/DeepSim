@@ -1,5 +1,5 @@
 import {platformLevel,groundPose,terrainHeight} from './hab.js';
-import {BUDDY_DECK,BUDDY_DEPLOY_SECONDS,buddyPlatformPose,buddyLocal,buddyWorld,deckSlot,supportedPartner} from './buddy-platforms.js';
+import {BUDDY_DECK,BUDDY_DEPLOY_SECONDS,buddyPlatformPose,buddySweepBlocked,buddyLocal,buddyWorld,deckSlot,supportedPartner} from './buddy-platforms.js';
 const toward=(a,b,d)=>a+Math.max(-d,Math.min(d,b-a));
 export function makePartners(alliance,initial=false){const side=alliance==='red'?-1:1;return [-1,1].map((lane,i)=>({id:`partner-${i}`,x:side*(initial?6.32:4.95),z:lane*1.12,y:initial?.08:0,heading:-side*Math.PI/2,massKg:i===0?64:68,omega:0,impactOmega:0,vx:0,vz:0,vy:0,pitch:0,roll:0,stage:initial?'exit':'idle',exited:!initial,bonusAwarded:false,loaded:false}));}
 export function unloadPartners(s){s.buddyArmed=false;for(const partner of s.partners){partner.loaded=false;partner.stage='unloading';}s.buddyUnloading=true;}
@@ -31,7 +31,9 @@ function deckGround(s,body,index,dt){
 export function updatePartners(s,p,dt,canMove=()=>true){
  if(!s.partners.length)return;
  const keepOpen=s.buddyArmed||s.buddyRaised||s.robot.climb?.buddy||s.buddyUnloading;
- s.buddyDeployment=toward(s.buddyDeployment||0,keepOpen?1:0,dt/BUDDY_DEPLOY_SECONDS);
+ const next=toward(s.buddyDeployment||0,keepOpen?1:0,dt/BUDDY_DEPLOY_SECONDS);
+ s.buddyObstructed=keepOpen&&s.buddyDeployment<.999&&buddySweepBlocked(s,next);
+ if(!s.buddyObstructed)s.buddyDeployment=next;
  s.buddyRampFold=toward(s.buddyRampFold||0,s.robot.climb?.buddy||s.buddyRaised?1:0,dt/.95);
  const side=s.alliance==='red'?-1:1;
  for(let i=0;i<s.partners.length;i++){

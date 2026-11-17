@@ -63,7 +63,7 @@ export function resolveRobotContacts(bodies,{canMove=()=>true,locked=()=>false}=
   const normalImpulse=-1.05*speed/denom,jNormal={x:n.x*normalImpulse,z:n.z*normalImpulse};
   impulse(a,ra,{x:-jNormal.x,z:-jNormal.z},ia,iia);impulse(b,rb,jNormal,ib,iib);
   const t={x:-n.z,z:n.x},tDenom=massAlong(t);
-  const friction=tDenom?Math.max(-normalImpulse*.45,Math.min(normalImpulse*.45,-dot(relative(),t)/tDenom)):0;
+  const friction=tDenom?Math.max(-normalImpulse*.18,Math.min(normalImpulse*.18,-dot(relative(),t)/tDenom)):0;
   const jt={x:t.x*friction,z:t.z*friction};impulse(a,ra,{x:-jt.x,z:-jt.z},ia,iia);impulse(b,rb,jt,ib,iib);
   for(const r of [a,b])if('driveVelocity' in r)r.driveVelocity=r.vx*Math.sin(r.heading)+r.vz*Math.cos(r.heading);
  }
@@ -73,7 +73,7 @@ export function resolveRobotContacts(bodies,{canMove=()=>true,locked=()=>false}=
 export function stepImpactRotation(r,dt,canRotate=()=>true,{driven=false}={}){
  const omega=r.impactOmega||0;if(!omega||dt<=0)return;
  if(Math.abs(omega)<=.002){r.impactOmega=0;return;}
- const damping=driven?16:7,remaining=Math.max(.002,Math.abs(omega)*Math.exp(-damping*dt)),next=r.heading+Math.sign(omega)*(Math.abs(omega)-remaining)/damping;
+ const damping=driven?28:7,remaining=Math.max(.002,Math.abs(omega)*Math.exp(-damping*dt)),next=r.heading+Math.sign(omega)*(Math.abs(omega)-remaining)/damping;
  if(canRotate(next)){r.heading=Math.atan2(Math.sin(next),Math.cos(next));r.impactOmega=omega*Math.exp(-damping*dt);if(Math.abs(r.impactOmega)<.002)r.impactOmega=0;}
  else r.impactOmega=0;
 }

@@ -75,19 +75,25 @@ export function createRobotModel(p,alliance,kit){
   const heldPanel=hatch();heldPanel.position.set(0,.02,.47);tool.add(heldPanel);const heldCargo=cargo();heldCargo.position.set(0,.025,.44);tool.add(heldCargo);
   const legs=[];for(const x of [-.26,.26])for(const z of [-.30,.30]){const leg=cylinder(.021,.021,1,metal,x,0,z,g,10),foot=box(.11,.028,.13,dark,x,0,z,g);legs.push({x,z,leg,foot});}
   let buddy=null;
-  if(p.buddyCapacity){const beam=box(.82,.055,.065,metal,0,.20,0,g),platforms=[];
-    // Open wheel-support cradles and nested lateral forks, inspired by the
-    // supplied 2019 climb. No solid side panels or upright boarding gates.
+  if(p.buddyCapacity){const beam=box(.78,.018,.065,metal,0,.015,0,g),platforms=[];
     for(const side of [-1,1]){
-      const housing=box(.58,.060,.075,dark,side*.20,.20,-.34,g),middle=box(.56,.042,.050,metal,side*.20,.20,-.34,g),rail=box(.58,.026,.032,metal,side*.21,.20,-.34,g);
-      const column=cylinder(.028,.028,.14,metal,side*.49,.13,-.34,g,12),hinge=cylinder(.04,.04,.055,dark,side*.49,.06,0,g,12);hinge.rotation.x=Math.PI/2;
+      const housing=box(.50,.018,.075,dark,side*.15,.015,0,g),middle=box(.50,.014,.05,metal,side*.15,.015,0,g),rail=box(.50,.010,.032,metal,side*.15,.015,0,g);
       const platform=new THREE.Group();g.add(platform);
-      for(const x of [-.34,.34]){box(.075,.035,.98,metal,x,0,0,platform);box(.08,.012,.16,accent,x,.024,-.40,platform);}
-      for(const z of [-.43,.43])box(.76,.035,.055,metal,0,0,z,platform);
-      const ramp=new THREE.Group();platform.add(ramp);
-      for(const x of [-.34,.34])box(.075,.018,.22,metal,x,0,0,ramp);
-      platforms.push({side,column,hinge,platform,ramp,housing,middle,rail});
-      box(.07,.48,.075,metal,side*.26,.29,.30,g);
+      const outer=new THREE.Group(),rear=new THREE.Group(),outerRear=new THREE.Group();platform.add(outer,rear);outer.add(outerRear);
+      // Local inner quarter is x[-.51,0], z[0,.56]. The other quarters
+      // pivot at real seams instead of scaling their dimensions.
+      function leaf(parent,sx,sz,y=0){
+        const group=new THREE.Group();group.position.y=y;parent.add(group);
+        for(const x of [.035,.475])box(.06,.03,.56,metal,side*sx*x,0,sz*.28,group);
+        for(const z of [.035,.525])box(.50,.03,.045,metal,side*sx*.255,0,sz*z,group);
+        const pin=cylinder(.022,.022,.08,dark,0,.01,sz*.06,group,10);pin.rotation.x=Math.PI/2;
+        batchStaticGeometry(group);return group;
+      }
+      leaf(platform,-1,1);leaf(outer,1,1);leaf(rear,-1,-1);leaf(outerRear,1,-1);
+      const tip=new THREE.Group();rear.add(tip);for(const x of [-.44,-.07])box(.06,.018,.20,metal,side*x,0,-.10,tip);
+      // A nested upright connects the side arm to the folding ladder root.
+      const sleeve=box(.020,.25,.020,dark,0,.20,0,g),post=box(.020,.25,.020,metal,0,.20,0,g);
+      platforms.push({side,platform,outer,rear,outerRear,ramp:tip,housing,middle,rail,column:sleeve,hinge:post});
     }
     buddy={beam,platforms};
   }
@@ -115,11 +121,17 @@ export function poseRobot(model,r,p,{partners=[],deployment=0,rampFold=0,selecte
     const pose=buddyPlatformPose(deployment,r.y,rampFold);
     model.group.updateMatrixWorld(true);const inv=model.group.getWorldQuaternion(new THREE.Quaternion()).invert();
     for(const part of model.buddy.platforms){
-      const world=new THREE.Vector3(r.x+part.side*pose.x*Math.cos(r.heading),r.y+pose.y,r.z-part.side*pose.x*Math.sin(r.heading));
-      part.platform.position.copy(model.group.worldToLocal(world));part.platform.quaternion.copy(inv).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,r.heading+part.side*pose.angle,0)));
-      part.ramp.position.set(0,-.003,-.56);part.ramp.rotation.x=-.10;
-      part.middle.position.x=part.side*(.20+.34*pose.reach);part.rail.position.x=part.side*(.21+.68*pose.reach);
-      part.column.position.x=part.hinge.position.x=part.side*pose.hingeX;
+      const world=new THREE.Vector3(r.x+part.side*pose.x*Math.cos(r.heading)-.07*(1-pose.reach)*Math.sin(r.heading),r.y+pose.y+(part.side>0?.13:0)*(1-pose.reach),r.z-part.side*pose.x*Math.sin(r.heading)-.07*(1-pose.reach)*Math.cos(r.heading));
+      part.platform.position.copy(model.group.worldToLocal(world));part.platform.quaternion.copy(inv).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,r.heading,0)));
+      part.outer.position.y=.035*pose.foldOuter/Math.PI;part.outer.rotation.z=part.side*pose.foldOuter;
+      part.rear.position.y=.035*pose.foldRear/Math.PI;part.rear.rotation.x=pose.foldRear;
+      part.outerRear.position.y=.035*pose.foldRear/Math.PI;part.outerRear.rotation.x=-pose.foldRear;
+      part.ramp.position.set(0,.02,-.56);part.ramp.rotation.x=pose.foldRear;
+      const y=pose.y+(part.side>0?.13:0)*(1-pose.reach),x=part.side*pose.x,dy=y-.015;
+      const kneeX=x+part.side*Math.sqrt(Math.max(0,.25*.25-dy*dy/4)),kneeY=(y+.015)/2;
+      for(const [link,ax,ay,bx,by] of [[part.column,x,.015,kneeX,kneeY],[part.hinge,kneeX,kneeY,x,y]]){link.position.set((ax+bx)/2,(ay+by)/2,0);link.rotation.z=-Math.atan2(bx-ax,by-ay);}
+      part.middle.position.x=part.side*(.15+.38*pose.reach);part.rail.position.x=part.side*(.15+.76*pose.reach);
+
     }
   }
 }

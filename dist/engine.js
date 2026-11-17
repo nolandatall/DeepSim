@@ -1,5 +1,5 @@
 import {resolveRobotContacts,stepImpactRotation,robotInertia} from './robot-contacts.js';
-import {supportedPartner,BUDDY_CRAWL_SPEED,BUDDY_DECK,buddyWorld,deckSlot} from './buddy-platforms.js';
+import {supportedPartner,BUDDY_CRAWL_SPEED,BUDDY_DECK,buddyWorld,deckSlot,buddyLocal,buddySweepBlocked,buddyPlatformPose} from './buddy-platforms.js';
 import {loadingStationOverlap,loadingStationBlocked,STATION_APPROACH_X} from './loading-stations.js';
 import {normalizeHandling} from './handling-presets.js';
 import {launchShipCargo,stepShipCargo} from './ship-shots.js';
@@ -111,8 +111,14 @@ function moveRobot(s,vx,vz,dt){
   groundPose(r,dt,{controlledDescent});
 }
 function assemblyFits(s,pose){
+ if(s.buddyDeployment>.02){const arm=buddyPlatformPose(s.buddyDeployment,pose.y);for(const side of [-1,1])for(const x of [-.51,0,.51])for(const z of [-.56,0,.56]){const q=buddyWorld(pose,side*arm.x+x,z);if(terrainHeight(q.x,q.z)>pose.y+arm.y-.018)return false;}}
+
+ if(s.buddyDeployment>.02&&s.buddyDeployment<.999&&buddySweepBlocked({...s,robot:pose}))return false;
  return s.partners.every((body,i)=>{
-  if(!body.loaded)return true;
+  if(!body.loaded){
+   if(s.buddyDeployment>.98&&body.stage==='idle'){const l=buddyLocal(pose,body);if([0,1].some(j=>Math.abs(l.x-deckSlot(s,j))<.955)&&Math.abs(l.z)<1.065&&body.y+.025<pose.y+BUDDY_DECK.height+.03)return false;}
+   return true;
+  }
   const target={...body,...buddyWorld(pose,deckSlot(s,i),0),heading:pose.heading,y:pose.y+BUDDY_DECK.height};
   return !robotBlocked(target.x,target.z,target.heading)&&supportHeight(target.x,target.z,target.heading)<=target.y+.018;
  });

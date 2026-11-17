@@ -1,4 +1,4 @@
-# DeepSim 0.9.28
+# DeepSim 0.9.29
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -349,3 +349,36 @@ and rolled chassis. Browser: new archetype selection, disabled L3 scoring,
 actual two-partner boarding, fork-supported L3 climb and 36-point result. See
 research/v0928/validation.txt and swerve-buddy.png. User videos remain outside
 the repository and deployment.
+
+
+## Folding ladder deployment and less coupled driving (0.9.29)
+
+Reviewed sampled frames from the supplied RebuildSim, DeepSim and close-up team
+ramp-deployment recordings. Buddy now stores four rigid ladder leaves per side
+in compact stacks inside the bumper footprint. Deployment moves the folded stack
+out, opens its two hinge axes sequentially above the floor, then lowers the frame
+before partners approach. Reverse deployment folds it back. Leaf dimensions do
+not change. Hinge pins are attached to the leaf seams; the former detached black
+caps are removed. Connected fixed-length two-link supports replace isolated
+uprights. Lateral tubes are below the carrier bumper and the partner bumpers.
+The observed compact/unfold/lower/load/raise sequence is represented by a
+simplified connected mechanism rather than an exact team CAD assembly.
+
+Deployment pauses if a field robot obstructs either side's lowering envelope,
+including its final step. The same sweep check blocks moving a partially opened
+mechanism through a robot. Fully extended idle-body and HAB-surface checks include
+both sides and interior samples, so a frame cannot enter a taller deck between its
+corners. Intended rear boarding remains permitted after full deployment.
+
+Bumper tangential friction drops from .45 to .18 to reduce grabby shared turning.
+Driven yaw disturbance resistance increases from 16/s to 28/s; passive robots
+retain finite reaction spin and rolling resistance. Releasing turn input stops
+motor yaw more quickly (32 rather than 24 rad/s²), and release braking increases
+from 1.45 to 1.8 times drive acceleration. Normal turn rates and base drive speed
+presets are retained. These changes aim toward the supplied RebuildSim contact
+and handling feel, not a claim of identical proprietary physics.
+
+Validation: 239 tests passed, including compact stored footprint, rigid articulated
+mesh clearance, sub-bumper tube height, both-side obstruction/resume, and extended
+empty-frame HAB collision. Ladder-leaf static geometry is batched locally to
+limit extra draw calls while hinge groups stay dynamic. See research/v0929.

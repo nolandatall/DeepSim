@@ -8,7 +8,7 @@ test('decks, ramps, crossbar and nested rails stay rigid and visible at every de
  for(const y of [0,.08,.56])for(const fold of [0,.5,1])for(let i=0;i<=100;i++){
   const d=i/100;poseRobot(m,{x:0,y,z:0,heading:0,lift:.48,held:null,climb:y>.2?{feet:[]}:null},profile,{deployment:d,rampFold:fold});
   assert.deepEqual(shapes.map(p=>p.geometry?.uuid||p.uuid),ids);for(const shape of shapes){assert.deepEqual(shape.scale.toArray(),[1,1,1]);assert.equal(shape.visible,true);}
-  for(const p of m.buddy.platforms){assert.equal(p.ramp.parent,p.platform);assert.equal(p.platform.isGroup,true);}
+  for(const p of m.buddy.platforms){assert.equal(p.ramp.parent,p.rear);assert.equal(p.platform.isGroup,true);}
  }
 });
 test('hinged decks and ramps clear carpet and the HAB throughout deployment and lifting',()=>{
@@ -19,6 +19,16 @@ test('hinged decks and ramps clear carpet and the HAB throughout deployment and 
  }
 });
 test('nested support tubes retain overlap and never scale to create extra material',()=>{
- const stow=buddyPlatformPose(0,.08),open=buddyPlatformPose(1,.08);assert.equal(stow.angle,Math.PI/2);assert.equal(open.angle,0);assert.ok(Math.abs(open.x-1.12)<1e-10);
- for(let i=0;i<=100;i++){const p=buddyPlatformPose(i/100,.08),middle=.20+.34*p.reach,rail=.21+.68*p.reach;assert.ok(middle-.28<.49);assert.ok(rail-.29<middle+.28);assert.ok(rail+.29>=p.x-.01);}
+ const stow=buddyPlatformPose(0,.08),open=buddyPlatformPose(1,.08);assert.equal(stow.angle,Math.PI);assert.equal(open.angle,0);assert.ok(Math.abs(open.x-1.12)<1e-10);
+ for(let i=0;i<=100;i++){const p=buddyPlatformPose(i/100,.08),middle=.15+.38*p.reach,rail=.15+.76*p.reach;assert.ok(middle-.25<.40);assert.ok(rail-.25<middle+.25);assert.ok(rail+.25>=p.x-.01);}
+});
+
+test('stored ladder leaves and pins fit inside the bumper footprint instead of protruding as wings',()=>{
+ const {m,profile}=model();poseRobot(m,{x:0,y:0,z:0,heading:0,lift:.48,held:null},profile,{deployment:0});m.group.updateMatrixWorld(true);
+ for(const p of m.buddy.platforms)p.platform.traverse(mesh=>{if(!mesh.isMesh)return;const a=mesh.geometry.attributes.position;for(let k=0;k<a.count;k++){const v=new THREE.Vector3().fromBufferAttribute(a,k).applyMatrix4(mesh.matrixWorld);assert.ok(Math.abs(v.x)<.445&&Math.abs(v.z)<.506);}});
+});
+
+test('lateral deployment tubes run below the carrier bumper instead of through the partner bumpers',()=>{
+ const {m,profile}=model();poseRobot(m,{x:0,y:0,z:0,heading:0,lift:.48,held:null},profile,{deployment:1});m.group.updateMatrixWorld(true);
+ for(const p of m.buddy.platforms)for(const mesh of [p.housing,p.middle,p.rail]){const a=mesh.geometry.attributes.position;for(let k=0;k<a.count;k++){const v=new THREE.Vector3().fromBufferAttribute(a,k).applyMatrix4(mesh.matrixWorld);assert.ok(v.y>.001&&v.y<.026);}}
 });
