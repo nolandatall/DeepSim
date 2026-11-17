@@ -1,4 +1,4 @@
-const robotKeys=['x','y','z','heading','pitch','roll','lift','placementProgress'],pieceKeys=['x','y','z','rx','ry','rz','spin'],flightKeys=['x','y','z','time'],partnerKeys=['x','y','z','heading'];
+const robotKeys=['x','y','z','heading','pitch','roll','lift','placementProgress'],pieceKeys=['x','y','z','rx','ry','rz','spin'],flightKeys=['x','y','z','time'],partnerKeys=['x','y','z','heading','pitch','roll'];
 const poseLists=[['pieces',pieceKeys],['flights',flightKeys],['partners',partnerKeys]],listNames=['pieces','flights','partners'];
 // Reusing an object must also remove fields absent from its new shape. A station
 // assist has `type`/`stationZ`; a scoring assist intentionally has neither.
@@ -13,12 +13,12 @@ export function createLiveView(){
  function capture(s){owner=s;assignExact(previous.robot,s.robot);previous.robot.climb=null;
   if(s.robot.climb){assignExact(beforeClimb,s.robot.climb);copyList(beforeFeet,s.robot.climb.feet||[]);beforeClimb.feet=beforeFeet;previous.robot.climb=beforeClimb;}
   for(const key of listNames)copyList(previous[key],s[key]||[]);
-  previous.buddyDeployment=s.buddyDeployment;previous.assist=s.assist?assignExact(beforeAssist,s.assist):null;previous.action=s.action?assignExact(beforeAction,s.action):null;
+  previous.buddyDeployment=s.buddyDeployment;previous.buddyRampFold=s.buddyRampFold;previous.assist=s.assist?assignExact(beforeAssist,s.assist):null;previous.action=s.action?assignExact(beforeAction,s.action):null;
  }
  return {capture,reset(s){owner=null;if(s)capture(s);},sample(s,alpha){if(owner!==s)capture(s);const t=clamp(alpha),robot=view.robot,pieces=view.pieces,flights=view.flights,partners=view.partners;
   assignExact(view,s);view.robot=robot;view.pieces=pieces;view.flights=flights;view.partners=partners;assignExact(robot,s.robot);
   if(Math.hypot(s.robot.x-previous.robot.x,s.robot.z-previous.robot.z)<.5)blend(robot,previous.robot,s.robot,robotKeys,t);
-  blend(view,previous,s,['buddyDeployment'],t);
+  blend(view,previous,s,['buddyDeployment','buddyRampFold'],t);
   for(const [key,keys] of poseLists){
    const now=s[key]||[],out=view[key];out.length=now.length;
    for(let i=0;i<now.length;i++){const a=previous[key][i],b=now[i];assignExact(out[i]??={},b);if(a&&a.kind===b.kind&&a.active===b.active&&a.portId===b.portId&&a.id===b.id&&Math.hypot(a.x-b.x,a.z-b.z)<.5)blend(out[i],a,b,keys,t);}

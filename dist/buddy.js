@@ -1,5 +1,5 @@
-import {platformLevel,groundPose,terrainHeight} from './hab.js';
-import {BUDDY_DECK,buddyDeckHeight,BUDDY_DEPLOY_SECONDS,buddyPlatformPose,buddySweepBlocked,buddyLocal,buddyWorld,deckSlot,supportedPartner} from './buddy-platforms.js';
+import {platformLevel,groundPose,undersideSupport} from './hab.js';
+import {BUDDY_DECK,BUDDY_FRAME,buddyDeckHeight,buddySupportPose,buddyBarSupport,BUDDY_DEPLOY_SECONDS,buddySweepBlocked,buddyLocal,buddyWorld,deckSlot,supportedPartner} from './buddy-platforms.js';
 const toward=(a,b,d)=>a+Math.max(-d,Math.min(d,b-a));
 export function makePartners(alliance,initial=false){const side=alliance==='red'?-1:1;return [-1,1].map((lane,i)=>({id:`partner-${i}`,x:side*(initial?6.32:4.95),z:lane*1.12,y:initial?.08:0,heading:-side*Math.PI/2,massKg:i===0?64:68,omega:0,impactOmega:0,vx:0,vz:0,vy:0,pitch:0,roll:0,stage:initial?'exit':'idle',exited:!initial,bonusAwarded:false,loaded:false}));}
 export function unloadPartners(s){s.buddyArmed=false;for(const partner of s.partners){partner.loaded=false;partner.stage='unloading';}s.buddyUnloading=true;}
@@ -13,20 +13,14 @@ export function togglePartners(s,p){
  if(s.buddyArmed){unloadPartners(s);return 'Partners driving down the ramps.';}
  s.buddyArmed=true;for(const partner of s.partners)partner.stage='boarding';return 'Platforms deploying. Nearby practice allies are boarding.';
 }
-// The same deck surface drives the rendered platforms and the partner chassis.
-// Rear ramps provide a continuous approach; no robot is moved onto a platform
-// simply because a timer expired or a load button was pressed.
+// Contact comes from the actual frame bars and floor; no invisible rear wedge.
 function deckGround(s,body,index,dt){
- groundPose(body,dt);
- if(s.buddyDeployment<.99)return;
- const l=buddyLocal(s.robot,body),d=BUDDY_DECK,slot=deckSlot(s,index);
- if(Math.abs(l.x-slot)>d.width/2+.24)return;
- const pose=buddyPlatformPose(s.buddyDeployment,s.robot.y,s.buddyRampFold),rampAngle=pose.rampAngle,height=buddyDeckHeight(s);
- const rear=-d.length/2-d.ramp*Math.cos(rampAngle),front=d.length/2;
- if(l.z<rear-.505||l.z>front+.505)return;
- const sample=z=>{if(z<rear||z>front)return 0;const w=buddyWorld(s.robot,slot,z),base=terrainHeight(w.x,w.z);return z<-d.length/2?base+(s.robot.y+height-base)*Math.max(0,Math.min(1,(z-rear)/d.ramp)):s.robot.y+height;};
- const back=sample(l.z-.21),ahead=sample(l.z+.21),surface=Math.max(sample(l.z),(back+ahead)/2);
- if(surface>body.y){body.y=surface;body.vy=0;body.pitch=toward(body.pitch||0,-Math.atan2(ahead-back,.42),dt*2);body.roll=toward(body.roll||0,Math.sign(slot)*pose.angle,dt*2);}
+ groundPose(body,dt);if(s.buddyDeployment<.99)return;
+ const l=buddyLocal(s.robot,body),slot=deckSlot(s,index);
+ if(Math.abs(l.x-slot)>BUDDY_DECK.width/2+.445||l.z>BUDDY_FRAME.z+BUDDY_FRAME.length/2+.505||l.z<BUDDY_FRAME.z-BUDDY_FRAME.length/2-.505)return;
+ const target=buddySupportPose(s,index,body);
+ body.pitch=toward(body.pitch||0,target.pitch,dt*2);body.roll=toward(body.roll||0,0,dt*2);
+ const support=Math.max(buddyBarSupport(s,body),undersideSupport(body));if(support>body.y){body.y=support;body.vy=0;}
 }
 export function updatePartners(s,p,dt,canMove=()=>true){
  if(!s.partners.length)return;
@@ -35,21 +29,21 @@ export function updatePartners(s,p,dt,canMove=()=>true){
  s.buddyObstructed=next!==s.buddyDeployment&&buddySweepBlocked(s,next);
  if(!s.buddyObstructed)s.buddyDeployment=next;
  // The two whole frames level gently under the partners before lifting.
- // Retain the existing replay field for that single-hinge leveling interval.
+ // Retain the existing replay field for the whole-frame leveling interval.
  s.buddyRampFold=toward(s.buddyRampFold||0,s.robot.climb?.buddy||s.buddyRaised?1:0,dt/.95);
  const side=s.alliance==='red'?-1:1;
  for(let i=0;i<s.partners.length;i++){
   const partner=s.partners[i];
   if(partner.loaded){
    if(!supportedPartner({...s,robot:{...s.robot,y:partner.supportHostY??s.robot.y}},partner,i)){partner.loaded=false;partner.stage='idle';delete partner.supportHostY;}
-   else {const pos=buddyWorld(s.robot,deckSlot(s,i),0);partner.vx=s.robot.vx||0;partner.vz=s.robot.vz||0;Object.assign(partner,pos,{y:s.robot.y+buddyDeckHeight(s),heading:s.robot.heading,pitch:0,roll:Math.sign(deckSlot(s,i))*buddyPlatformPose(1,s.robot.y,s.buddyRampFold).angle,vy:s.robot.vy||0,omega:s.robot.omega||0,impactOmega:0,supportHostY:s.robot.y});continue;}
+   else {const pos=buddyWorld(s.robot,deckSlot(s,i),BUDDY_DECK.z),support=buddySupportPose(s,i);partner.vx=s.robot.vx||0;partner.vz=s.robot.vz||0;Object.assign(partner,pos,{y:support.y,heading:s.robot.heading,pitch:support.pitch,roll:support.roll,vy:s.robot.vy||0,omega:s.robot.omega||0,impactOmega:0,supportHostY:s.robot.y});continue;}
   }
   partner.omega=0;
   if(dt===0)continue;
   let vx=(partner.vx||0)*Math.exp(-dt*(partner.stage==='idle'?10:2)),vz=(partner.vz||0)*Math.exp(-dt*(partner.stage==='idle'?10:2));
   const boarding=partner.stage==='boarding'&&s.buddyDeployment>=.99,unloading=partner.stage==='unloading';
   if(boarding||unloading||partner.stage==='exit'){
-   const target=boarding?buddyWorld(s.robot,deckSlot(s,i),0):{x:side*4.95,z:partner.z};
+   const target=boarding?buddyWorld(s.robot,deckSlot(s,i),BUDDY_DECK.z):{x:side*4.95,z:partner.z};
    const dx=target.x-partner.x,dz=target.z-partner.z,dist=Math.hypot(dx,dz),speed=Math.min(.8,dist*3);
    // Turn in place gradually before approaching the ramp, rather than snapping.
    const desired=boarding?s.robot.heading:Math.atan2(dx,dz),angle=Math.atan2(Math.sin(desired-partner.heading),Math.cos(desired-partner.heading));

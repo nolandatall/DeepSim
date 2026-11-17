@@ -1,0 +1,4 @@
+DeepSim 0.9.32
+247 automated tests passed, zero failures. Low hinge/pitch geometry and bar contact checked on both alliances and both buddy archetypes; actual carrier bumper triangles tested against frame bar boxes throughout deployment. Strong partner underside clearance test caught and resolved the climb-start one-event synchronization issue.
+Reviewed all 16 sampled frames of the supplied 18.55.11 recording and revisited original real Quals 75 footage. The concealed real hinge height is not claimed as measured CAD. Private videos stay outside the repository.
+Browser actual application: L2 Swerve Buddy loaded both partners; L3 lift completed and results showed 12 + 24 = 36 points. Replay inspected empty deployed frames and partly boarded passengers from Follow and Stable follow. No console errors. Temporary viewport reset.

@@ -1,4 +1,4 @@
-# DeepSim 0.9.31
+# DeepSim 0.9.32
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -438,3 +438,31 @@ Validation: 245 automated tests passed. Browser verified 185% default alignment,
 internal storage and partial deployment, two supported partners and a 36-point
 L3 group climb. The actual-scene scoring fixture confirmed the longer stroke
 and delayed release. See research/v0931.
+
+
+## Low rearward-sloping buddy frames and bar contact (0.9.32)
+
+Reviewed the supplied 18.55.11 deployment recording and revisited the original
+Quals 75 climb frames. The real hinge is partly hidden in that footage; the
+model now puts its clevis pivots low inside the chassis, below bumper height.
+The two rigid frames still stow upright within the chassis perimeter, then
+unfold outward and pitch rearward along the partners' driving direction. The
+rear-edge pitch solves actual HAB/carpet contact and levels before lifting.
+Buddy-only bumper sections and low chassis rails leave narrow clearance ports
+for the moving crossbars. The upper buddy deck is narrowed to clear the stored
+frames. No sliding, scaling, extra frame leaves or detached supports were added.
+
+Boarding no longer uses an invisible flat approach wedge. A quasi-static contact
+solver finds the lowest passenger body pose that clears the actual bars and
+the ground. Overhanging wheels can stay on the ground while the bars support
+the chassis; passengers rise with the frame as it levels. Every overlapping bar
+is checked beneath the full passenger underside during boarding as well as
+after loading. Carrier leveling synchronizes passengers in the same climb-start
+event. Live/replay sampling interpolates passenger pitch/roll and frame leveling
+together. Upright body tipping/traction remain simplified simulation mechanics.
+
+Validation: 247 automated tests passed. New checks cover actual bar/bumper mesh
+intersection through the hinge sweep, rear-edge terrain contact, and bar
+clearance throughout boarding, leveling and lifting for both buddy archetypes
+and both alliances. Browser verified loading, L3 climb, replay views and the
+36-point result. See research/v0932.

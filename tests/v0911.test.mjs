@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createState,startClimb,tick,habLevel,finishPractice,snapshot,validateReplay,frozen} from '../dist/engine.js';
-import {BUDDY_DECK,buddyDeckHeight} from '../dist/buddy-platforms.js';
+import {BUDDY_DECK,buddyDeckHeight,buddyWorld,deckSlot,buddySupportPose} from '../dist/buddy-platforms.js';
 import {feetFor} from '../dist/hab.js';
 import {resultBreakdown} from '../dist/match-results.js';
 const advance=(s,seconds,input={})=>{for(let i=0;i<Math.ceil(seconds*60);i++)tick(s,input);};
@@ -45,6 +45,6 @@ test('stationary HAB scoring still requires a prior full HAB exit and adds point
 });
 test('supported buddy partners count before retraction and contribute to the docking ranking point',()=>{
  const s=climbing('red',3,'buddy-lifter');s.robot.climb.buddy=true;s.buddyArmed=true;s.buddyDeployment=1;
- s.partners=[-1,1].map((lane,i)=>({id:`partner-${i}`,x:s.robot.x,z:lane*BUDDY_DECK.offset,y:s.robot.y+buddyDeckHeight(s),supportHostY:s.robot.y,heading:s.robot.heading,loaded:true,exited:true,stage:'loaded'}));
+ s.partners=[0,1].map(i=>({id:`partner-${i}`,...buddyWorld(s.robot,deckSlot(s,i),BUDDY_DECK.z),...buddySupportPose(s,i),supportHostY:s.robot.y,heading:s.robot.heading,loaded:true,exited:true,stage:'loaded'}));
  while(habLevel(s)!==3)tick(s);assert.equal(s.buddyRaised,false);assert.ok(s.robot.climb);s.mode='match';s.matchType='qualification';s.exitedHab=true;s.elapsed=152.99;tick(s);advance(s,5.1);assert.equal(s.breakdown.hab,12);assert.equal(s.breakdown.buddy,24);assert.equal(s.habPoints.red,36);assert.equal(s.rankingPoints.red.docking,1);
 });

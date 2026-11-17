@@ -118,7 +118,7 @@ function assemblyFits(s,pose){
  if(s.buddyDeployment>=.999&&buddySweepBlocked({...s,robot:pose,partners:s.partners.filter(body=>body.stage==='idle')}))return false;
  return s.partners.every((body,i)=>{
   if(!body.loaded)return true;
-  const target={...body,...buddyWorld(pose,deckSlot(s,i),0),heading:pose.heading,y:pose.y+buddyDeckHeight(s)};
+  const target={...body,...buddyWorld(pose,deckSlot(s,i),BUDDY_DECK.z),heading:pose.heading,y:pose.y+buddyDeckHeight({...s,robot:pose},i)};
   return !robotBlocked(target.x,target.z,target.heading)&&supportHeight(target.x,target.z,target.heading)<=target.y+.018;
  });
 }
@@ -223,6 +223,9 @@ function beginClimb(s,zone){
   r.pitch=0;r.roll=0;r.vy=0;
   r.climb={time:0,duration:8,stageTime:0,fromX:r.x,fromY:r.y,fromHeading:r.heading,heading:zone.heading,targetX:side*7.51,targetY:zone.target===3?.56:.23,target:zone.target,stage:'prepare',feet:feetFor(r),buddy};
   r.vx=0;r.vz=0;r.driveVelocity=0;r.omega=0;event(s,'climb-start',{level:zone.target});
+  // The carrier levels immediately at climb start. Update supported bodies
+  // in that same event so the frames never move ahead of their passengers.
+  if(buddy)updatePartners(s,profileFor(s),0);
 }
 export function startClimb(s){
   const r=s.robot;

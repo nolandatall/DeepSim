@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createState,tick,deployBuddies,startClimb,snapshot,validateReplay,PROFILES} from '../dist/engine.js';
 import {bumperContact,resolveRobotContacts} from '../dist/robot-contacts.js';
-import {BUDDY_DECK,supportedPartner} from '../dist/buddy-platforms.js';
+import {BUDDY_DECK,buddyDeckHeight,supportedPartner} from '../dist/buddy-platforms.js';
 import {buddyBonus} from '../dist/buddy.js';
 import {createHandlingPresets,normalizeHandling} from '../dist/handling-presets.js';
 const advance=(s,n,input={})=>{for(let i=0;i<n*60;i++)tick(s,input);};
@@ -31,7 +31,7 @@ test('boarding moves actual existing robots gradually up the rendered decks on b
  for(const alliance of ['red','blue']){
   const s=loader(alliance),identities=s.partners.slice();deployBuddies(s);let previous=snapshot(s.partners),loaded=false;
   for(let frame=0;frame<600;frame++){
-   tick(s);for(let i=0;i<2;i++){const b=s.partners[i];assert.equal(b,identities[i]);assert.ok(Math.hypot(b.x-previous[i].x,b.z-previous[i].z)<.025);if(b.loaded){assert.ok(supportedPartner(s,b,i));assert.equal(b.y,s.robot.y+BUDDY_DECK.height);}}
+   tick(s);for(let i=0;i<2;i++){const b=s.partners[i];assert.equal(b,identities[i]);assert.ok(Math.hypot(b.x-previous[i].x,b.z-previous[i].z)<.025);if(b.loaded){assert.ok(supportedPartner(s,b,i));assert.ok(Math.abs(b.y-s.robot.y-buddyDeckHeight(s,i))<.01);}}
    previous=snapshot(s.partners);if(s.partners.every(b=>b.loaded)){loaded=true;break;}
   }
   assert.ok(loaded);startClimb(s);assert.ok(s.robot.climb?.buddy);advance(s,10);assert.equal(buddyBonus(s),24);

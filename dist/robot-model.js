@@ -1,4 +1,4 @@
-import {BUDDY_FRAME,buddyPlatformPose} from './buddy-platforms.js';
+import {BUDDY_FRAME,buddyFramePose} from './buddy-platforms.js';
 import {batchStaticGeometry} from './static-batch.js';
 import * as THREE from './vendor/three.module.js';
 import {terrainHeight} from './hab.js';
@@ -7,11 +7,20 @@ export function createRobotModel(p,alliance,kit){
   const {mat,metal,dark,red,blue,box,cylinder,hatch,cargo,ink}=kit,g=new THREE.Group();
   const ringShape=roundedRect(.86,.98,.075),inner=roundedRect(.70,.82,.035);const hole=new THREE.Path(inner.getPoints());ringShape.holes.push(hole);
   const bumperGeometry=new THREE.ExtrudeGeometry(ringShape,{depth:.117,bevelEnabled:true,bevelSegments:4,steps:1,bevelSize:.014,bevelThickness:.014,curveSegments:8});bumperGeometry.rotateX(-Math.PI/2);
-  const bumper=new THREE.Mesh(bumperGeometry,alliance==='red'?red:blue);bumper.position.y=.04;bumper.castShadow=true;g.add(bumper);
-  box(.76,.045,.87,dark,0,.035,0,g);box(.65,.055,.76,metal,0,.205,0,g);
+  const bumper=new THREE.Group();g.add(bumper);
+  if(p.buddyCapacity){
+    // Separate bumper sections leave narrow real deployment channels for
+    // the two frame crossbars. The side rails use the same clear channels.
+    const sections=[[-.325,.075],[.165,.445]];
+    const pad=(w,d,x,z)=>{const shape=roundedRect(w,d,Math.min(.026,d/3)),geometry=new THREE.ExtrudeGeometry(shape,{depth:.117,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.006,bevelThickness:.006});geometry.rotateX(-Math.PI/2);const mesh=new THREE.Mesh(geometry,alliance==='red'?red:blue);mesh.position.set(x,.04,z);mesh.castShadow=true;bumper.add(mesh);};
+    for(const z of [-.46,.46]){pad(.875,.075,0,z);box(.70,.04,.020,dark,0,.045,Math.sign(z)*.425,g);}
+    box(.68,.025,.035,dark,0,.035,BUDDY_FRAME.z,g);
+    for(const side of [-1,1])for(const [a,b] of sections){pad(.082,b-a,side*.395,(a+b)/2);box(.04,.04,b-a,dark,side*.35,.045,(a+b)/2,g);}
+  }else{const mesh=new THREE.Mesh(bumperGeometry,alliance==='red'?red:blue);mesh.position.y=.04;mesh.castShadow=true;bumper.add(mesh);box(.76,.045,.87,dark,0,.035,0,g);}
+  batchStaticGeometry(bumper);box(p.buddyCapacity?.58:.65,.055,.76,metal,0,.205,0,g);
   const accent=mat(p.color),graphite=mat('#303946');
   // A clean aluminum electronics deck replaces the old crosshatched braces.
-  for(const x of [-.295,.295]){box(.035,.035,.70,dark,x,.247,0,g);box(.037,.009,.34,accent,x,.270,.13,g);}
+  for(const x of p.buddyCapacity?[-.265,.265]:[-.295,.295]){box(.035,.035,.70,dark,x,.247,0,g);box(.037,.009,.34,accent,x,.270,.13,g);}
   box(.58,.014,.075,accent,0,.244,.325,g);
   box(.145,.105,.215,graphite,-.205,.285,-.23,g); // battery
   box(.125,.012,.16,dark,-.205,.343,-.23,g);
@@ -83,12 +92,10 @@ export function createRobotModel(p,alliance,kit){
       const f=BUDDY_FRAME;
       for(const x of [0,f.width])box(f.tube,f.tube,f.length,metal,side*x,0,0,platform);
       for(const z of [-f.length/2,f.length/2])box(f.width,f.tube,f.tube,metal,side*f.width/2,0,z,platform);
-      // Pins and brackets are attached at the single hinge, below the bumper;
-      // neither a crossbar nor a sliding support passes through another chassis.
-      for(const z of [-.20,.20]){
-        box(.06,.025,.075,dark,side*.315,.205,z,g);
-        const pin=cylinder(.023,.023,.09,dark,0,0,z,platform,12);pin.rotation.x=Math.PI/2;
-      }
+      // Low clevis pivot, mounted inside the drivebase. The frame folds
+      // outward and pitches on this joint; no sliding or growing members.
+      box(.065,.026,.04,dark,side*.29,f.y,f.z,g);
+      const pin=cylinder(.011,.011,.045,dark,0,0,0,platform,12);pin.rotation.x=Math.PI/2;
       batchStaticGeometry(platform);
       platforms.push({side,platform});
     }
@@ -96,9 +103,9 @@ export function createRobotModel(p,alliance,kit){
   }
   const selection=new THREE.Mesh(new THREE.RingGeometry(.61,.625,64),new THREE.MeshBasicMaterial({color:'#ffdb75',side:THREE.DoubleSide,transparent:true,opacity:.85}));selection.rotation.x=-Math.PI/2;selection.position.y=.008;g.add(selection);
   const arrow=new THREE.Mesh(new THREE.ConeGeometry(.07,.19,3),new THREE.MeshBasicMaterial({color:'#ffe09b'}));arrow.rotation.x=Math.PI/2;arrow.position.set(0,.02,.67);g.add(arrow);ink.outlineTree(g);
-  batchStaticGeometry(g,[movingMast,carriage,cable,...legs.flatMap(l=>[l.leg,l.foot]),...(buddy?buddy.platforms.map(p=>p.platform):[]),selection,arrow,...bars.map(b=>b.link)]);
+  batchStaticGeometry(g,[bumper,movingMast,carriage,cable,...legs.flatMap(l=>[l.leg,l.foot]),...(buddy?buddy.platforms.map(p=>p.platform):[]),selection,arrow,...bars.map(b=>b.link)]);
   batchStaticGeometry(movingMast,[innerMast]);batchStaticGeometry(innerMast,[carriage]);batchStaticGeometry(carriage,[tool]);batchStaticGeometry(tool,[heldPanel,heldCargo,...rollers]);
-  return {group:g,bars,mast,railHeight,railBase,carriage,tool,movingMast,innerMast,cable,heldPanel,heldCargo,legs,rollers,buddy,selection,arrow};
+  return {group:g,bumper,bars,mast,railHeight,railBase,carriage,tool,movingMast,innerMast,cable,heldPanel,heldCargo,legs,rollers,buddy,selection,arrow};
 }
 export function poseRobot(model,r,p,{partners=[],deployment=0,rampFold=0,selected=true,intaking=false,dt=0}={}){
   model.group.position.set(r.x,r.y,r.z);model.group.rotation.set(r.pitch||0,r.heading,r.roll||0,'YXZ');
@@ -115,11 +122,11 @@ export function poseRobot(model,r,p,{partners=[],deployment=0,rampFold=0,selecte
     part.leg.scale.y=length;part.leg.position.y=.18-length/2;part.foot.position.y=footY-r.y;
   }
   if(model.buddy){
-    const pose=buddyPlatformPose(deployment,r.y,rampFold);
     model.group.updateMatrixWorld(true);const inv=model.group.getWorldQuaternion(new THREE.Quaternion()).invert();
     for(const part of model.buddy.platforms){
-      part.platform.position.set(part.side*BUDDY_FRAME.hingeX,BUDDY_FRAME.y,0);
-      part.platform.quaternion.copy(inv).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,r.heading,0))).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),part.side*pose.angle));
+      const pose=buddyFramePose(r,part.side,deployment,rampFold);
+      part.platform.position.set(part.side*BUDDY_FRAME.hingeX,BUDDY_FRAME.y,BUDDY_FRAME.z);
+      part.platform.quaternion.copy(inv).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,r.heading,0))).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),part.side*pose.angle)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),pose.pitch));
     }
   }
 }

@@ -12,7 +12,7 @@ export function createReplaySampler(data){
   const duration=(data.frames[index+1]?.time??time)-data.frames[index].time,t=duration>0?Math.max(0,Math.min(1,(time-data.frames[index].time)/duration)):0;
   blend(view.robot,a.robot,b.robot,['x','y','z','heading','pitch','roll','lift','placementProgress'],t,['heading']);
   blend(view,a,b,['buddyDeployment','buddyRampFold'],t);
-  for(const [key,fields] of [['pieces',['x','y','z','rx','ry','rz','spin']],['partners',['x','y','z','heading']],['flights',['x','y','z','time']]])for(let i=0;i<view[key].length;i++){
+  for(const [key,fields] of [['pieces',['x','y','z','rx','ry','rz','spin']],['partners',['x','y','z','heading','pitch','roll']],['flights',['x','y','z','time']]])for(let i=0;i<view[key].length;i++){
    const x=a[key]?.[i],y=b[key]?.[i];if(!y||x.kind!==y.kind||x.active!==y.active||x.portId!==y.portId||x.id!==y.id)continue;
    blend(view[key][i],x,y,fields,t,key==='partners'?['heading']:[]);
   }
