@@ -5,8 +5,8 @@ export function effectiveCamera(s,screen='game',selected='follow'){
   return DRIVER_CAMERAS.includes(selected)?selected:'follow';
 }
 export function firstPersonPose(r){
-  const sin=Math.sin(r.heading),cos=Math.cos(r.heading),height=r.y+r.lift+.40;
-  return {position:{x:r.x+sin*.24,y:height,z:r.z+cos*.24},target:{x:r.x+sin*6,y:height-.18,z:r.z+cos*6}};
+  const sin=Math.sin(r.heading),cos=Math.cos(r.heading),height=r.y+r.lift+.32;
+  return {position:{x:r.x+sin*.08,y:height,z:r.z+cos*.08},target:{x:r.x+sin*6,y:height-.18,z:r.z+cos*6}};
 }
 // Ordinary Follow always tracks the robot's orientation, including while scoring.
 export function followPose(r){

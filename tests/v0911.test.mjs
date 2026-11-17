@@ -38,7 +38,7 @@ test('the horn disables an active climb, then awards its supported level after f
  }
 });
 test('a climb started too late cannot gain L3 by continuing its powered animation after the horn',()=>{
- const s=climbing('red');advance(s,2);assert.equal(habLevel(s),1);s.mode='match';s.elapsed=152.99;s.exitedHab=true;const x=s.robot.x;tick(s);advance(s,6,{forward:1});assert.equal(s.mode,'finished');assert.equal(s.robot.x,x);assert.equal(s.breakdown.hab,3);
+ const s=climbing('red');advance(s,4);assert.equal(habLevel(s),1);s.mode='match';s.elapsed=152.99;s.exitedHab=true;const x=s.robot.x;tick(s);advance(s,6,{forward:1});assert.equal(s.mode,'finished');assert.equal(s.robot.x,x);assert.equal(s.breakdown.hab,3);
 });
 test('stationary HAB scoring still requires a prior full HAB exit and adds points once',()=>{
  for(const exitedHab of [false,true]){const s=createState('elevator','blue',1,'match');s.pieces=[];s.elapsed=152.99;s.exitedHab=exitedHab;Object.assign(s.robot,{x:7.51,z:0,y:.56,heading:Math.PI/2});tick(s);assert.equal(s.mode,'finished');assert.equal(s.elapsed,153);assert.equal(s.breakdown.hab,exitedHab?12:0);}

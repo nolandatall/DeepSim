@@ -1,4 +1,4 @@
-# DeepSim 0.9.32
+# DeepSim 0.9.33
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -18,7 +18,7 @@ Source synchronization and publication use the supported Sites workflow for proj
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 210 passing tests. Latest browser checks and screenshots are in `research/v0925/`; earlier release evidence remains in the versioned research folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 253 passing tests. Latest browser checks and screenshots are in `research/v0933/`; earlier release evidence remains in the versioned research folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 
@@ -466,3 +466,39 @@ intersection through the hinge sweep, rear-edge terrain contact, and bar
 clearance throughout boarding, leveling and lifting for both buddy archetypes
 and both alliances. Browser verified loading, L3 climb, replay views and the
 36-point result. See research/v0932.
+
+
+## v0.9.33 — continuous intake and rotational cargo contact
+
+Station transfers now start at the rendered supply piece and arrive at the
+actual manipulator grip, including height and orientation. Floor pickups use
+the same smooth arrival. Two-sided station hatches keep their plane instead of
+flipping through the rollers. Sandstorm shows the actual held world-space
+piece; removing the camera-attached duplicate avoids the end-of-intake pop.
+The elevator-mounted camera sits slightly farther back/lower so the top of
+the real held piece stays visible.
+
+Full Match and Sandbox choices use larger 800-weight text. High elevator
+cargo releases near the ship show manual-release guidance, with a Release
+button and consistent directional arrow. L2/L3 physics-based bay entries are
+preserved; rocket alignment heights no longer claim to be the only options.
+
+Solo raising takes 3 seconds and traversal is 0.38 m/s. Buddy raising takes
+4 seconds and traversal is 0.28 m/s. Deployment, boarding, leveling, landing,
+and retraction timings are unchanged. Actual physical support still decides
+end-of-match HAB points, including incomplete animations.
+
+Cargo contacts sweep the robot's accepted translation and rotation through
+physics substeps. Contact-point velocity includes yaw; bumper traction is
+higher and restitution lower, so corner hits push unbraced cargo instead of
+behaving like hard rebounds. Carpet rolling resistance and wall enforcement
+remain. Robot/cargo interaction is a rigid-body approximation, not a flexible
+ball deformation model.
+
+Validation: 253 automated checks passed, including transfer endpoints across
+all archetypes, floor clearance, first-person visibility, slow climb stages,
+manual L2/L3 releases, and rotational cargo pushes at 30/60/120 Hz. Existing
+wall, wing, feeder, roof, HAB scoring, and replay tests pass. Browser checked
+setup labels, station/floor transfers, real Sandstorm held pieces, corner
+pushes, and the buddy lift/traverse/finish with the actual engine and renderer.
+A temporary QA fixture was removed before publication. See research/v0933.

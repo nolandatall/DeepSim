@@ -13,7 +13,7 @@ import {effectiveCamera,firstPersonPose,followPose,rocketOccludes,createStableFo
 import {batchStaticGeometry} from './static-batch.js';
 import {DEPOTS,depotRails} from './depots.js';
 import {rocketRest} from './rocket-routing.js';
-import {hatchPickupPose} from './pickup-pose.js';
+import {intakeTransferPose} from './pickup-pose.js';
 import * as THREE from './vendor/three.module.js';
 import {FIELD,CARGO_RADIUS,profileFor,portAnchor,targetStatus,PROFILES,climbZone} from './engine.js';
 import {createIllustratedMaterials} from './ink.js';
@@ -119,7 +119,7 @@ export function createScene(container,initial){
   for(const object of dynamic)object.traverse(o=>{o.castShadow=false;});renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=64;const shadowCtx=shadowCanvas.getContext('2d'),shade=shadowCtx.createRadialGradient(32,32,6,32,32,32);shade.addColorStop(0,'#0008');shade.addColorStop(1,'#0000');shadowCtx.fillStyle=shade;shadowCtx.fillRect(0,0,64,64);const shadowTexture=new THREE.CanvasTexture(shadowCanvas);
   const robotShadow=new THREE.Mesh(new THREE.PlaneGeometry(1.35,1.45),new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,opacity:.65}));robotShadow.rotation.x=-Math.PI/2;scene.add(robotShadow);
-  const firstPersonPiece=new THREE.Group(),firstPanel=hatch(),firstCargo=cargo();firstPersonPiece.add(firstPanel,firstCargo);camera.add(firstPersonPiece);scene.add(camera);firstCargo.position.set(0,-.48,-.56);firstPanel.position.set(0,-.61,-.64);firstPersonPiece.traverse(o=>{if(o.userData.ink&&o.isMesh)o.visible=false;if(o.material){const original=o.material;o.material=o.isMesh&&!o.userData.ink?new THREE.MeshBasicMaterial({color:original.color,map:original.map,transparent:original.transparent,opacity:original.opacity,side:original.side}):original.clone();o.material.depthTest=false;o.material.depthWrite=false;o.renderOrder=100;}o.castShadow=false;});
+  scene.add(camera);
   const pickupGlow=new THREE.Mesh(new THREE.SphereGeometry(CARGO_RADIUS*1.04,18,12),new THREE.MeshBasicMaterial({color:'#39ff14',transparent:true,opacity:.85,depthWrite:false}));scene.add(pickupGlow);
   const panelGlow=new THREE.Mesh(hatch.geometry,new THREE.MeshBasicMaterial({color:'#39ff14',transparent:true,opacity:.85,side:THREE.DoubleSide,depthWrite:false}));scene.add(panelGlow);
   let lastResolution='auto';
@@ -178,16 +178,21 @@ export function createScene(container,initial){
     }
     transferPiece.visible=false;
     if(s.assist?.type==='station'&&s.assist.stage==='transfer'){
-      const a=s.assist,t=THREE.MathUtils.clamp(a.stageTime/.65,0,1),side=s.alliance==='red'?-1:1,start=new THREE.Vector3(side*8.02,a.kind==='cargo'?.94:.48,a.stationZ),end=new THREE.Vector3(r.x+Math.sin(r.heading)*.59,r.y+r.lift,r.z+Math.cos(r.heading)*.59);
-      transferPiece.visible=true;transferPiece.position.lerpVectors(start,end,t);transferPiece.rotation.set(0,r.heading,0);transferPanel.visible=a.kind==='hatch';transferCargo.visible=a.kind==='cargo';
-      const station=stations.find(st=>st.side===side&&st.z===a.stationZ);if(station){if(a.kind==='hatch')station.panel.visible=false;else station.ball.visible=false;}
+      const a=s.assist,side=s.alliance==='red'?-1:1,station=stations.find(st=>st.side===side&&st.z===a.stationZ);
+      if(station){
+        robot.updateMatrixWorld(true);station.station.updateMatrixWorld(true);
+        const supply=a.kind==='hatch'?station.panel:station.ball,held=a.kind==='hatch'?heldPanel:heldCargo;
+        const pose=intakeTransferPose(supply.getWorldPosition(new THREE.Vector3()),held.getWorldPosition(new THREE.Vector3()),supply.getWorldQuaternion(new THREE.Quaternion()),held.getWorldQuaternion(new THREE.Quaternion()),a.stageTime/.65,{twoSided:a.kind==='hatch'});
+        transferPiece.visible=true;transferPiece.position.copy(pose.position);transferPiece.quaternion.copy(pose.quaternion);
+        transferPanel.visible=a.kind==='hatch';transferCargo.visible=a.kind==='cargo';supply.visible=false;
+      }
     }else if(s.action?.source==='floor'&&s.action.stage!=='lower'){
-      const a=s.action,g=s.pieces[a.pieceIndex],t=THREE.MathUtils.clamp(a.time/a.duration,0,1);
+      const a=s.action,g=s.pieces[a.pieceIndex];
       if(g&&g.active){
-        robot.updateMatrixWorld(true);const held=a.kind==='hatch'?heldPanel:heldCargo,end=held.getWorldPosition(new THREE.Vector3());
-        pieceVisuals[a.pieceIndex].visible=false;transferPiece.visible=true;
-        if(a.kind==='hatch'){const pose=hatchPickupPose(new THREE.Vector3(g.x,g.y,g.z),end,held.getWorldQuaternion(new THREE.Quaternion()),t);transferPiece.position.copy(pose.position);transferPiece.quaternion.copy(pose.quaternion);}
-        else{transferPiece.position.lerpVectors(new THREE.Vector3(g.x,g.y,g.z),end,t);transferPiece.rotation.set(0,r.heading,0);}
+        robot.updateMatrixWorld(true);const held=a.kind==='hatch'?heldPanel:heldCargo;
+        const sourceQuaternion=new THREE.Quaternion().setFromEuler(new THREE.Euler(g.kind==='hatch'?-Math.PI/2:g.rx||0,g.ry||0,g.rz||0));
+        const pose=intakeTransferPose(new THREE.Vector3(g.x,g.y,g.z),held.getWorldPosition(new THREE.Vector3()),sourceQuaternion,held.getWorldQuaternion(new THREE.Quaternion()),a.time/a.duration,{floorHatch:a.kind==='hatch'});
+        pieceVisuals[a.pieceIndex].visible=false;transferPiece.visible=true;transferPiece.position.copy(pose.position);transferPiece.quaternion.copy(pose.quaternion);
         transferPanel.visible=a.kind==='hatch';transferCargo.visible=a.kind==='cargo';
       }
     }
@@ -204,8 +209,9 @@ export function createScene(container,initial){
       target.material.color.set(guide.color);cargoTarget.material.color.set(guide.color);target.material.opacity=cargoTarget.material.opacity=guide.opacity;
     }else{target.material.opacity=cargoTarget.material.opacity=GUIDE_OPACITY;cargoTarget.material.color.set(status.willReject?'#ff3030':'#a6ffb1');}
     guideBacking.visible=effective==='robot'&&target.visible;guideBacking.position.copy(target.position);guideBacking.quaternion.copy(target.quaternion);
-    firstPersonPiece.visible=effective==='robot'&&!!r.held&&!(r.held==='hatch'&&placingProgress>0);firstPanel.visible=r.held==='hatch';firstCargo.visible=r.held==='cargo';
-    if(effective==='robot'&&r.held==='hatch'&&placingProgress>0){robot.updateMatrixWorld(true);transferPiece.visible=true;transferPanel.visible=true;transferCargo.visible=false;transferPiece.position.copy(heldPanel.getWorldPosition(new THREE.Vector3()));transferPiece.quaternion.copy(heldPanel.getWorldQuaternion(new THREE.Quaternion()));}
+    // Keep the held piece at the same world-space grip in every camera. A
+    // camera-attached duplicate used to pop into view at the end of intake.
+    if(effective==='robot'&&r.held){robot.updateMatrixWorld(true);const held=r.held==='hatch'?heldPanel:heldCargo;transferPiece.visible=true;transferPanel.visible=r.held==='hatch';transferCargo.visible=r.held==='cargo';transferPiece.position.copy(held.getWorldPosition(new THREE.Vector3()));transferPiece.quaternion.copy(held.getWorldQuaternion(new THREE.Quaternion()));}
     robotShadow.position.set(r.x,Math.max(0,r.y-.02)+.006,r.z);robotShadow.rotation.z=-r.heading;
     const pickup=intakeTarget(s,p);pickupGlow.visible=panelGlow.visible=false;
     if(pickup){

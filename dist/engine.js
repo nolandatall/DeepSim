@@ -153,16 +153,24 @@ export function nearestPort(s,kind=s.robot.held||s.selectedPiece,onlyEligible=fa
   const candidates=s.ports.filter(p=>validPort(p)&&p.alliance===s.alliance&&p.level===s.robot.level&&(!onlyEligible||eligible(s,p,kind)));
   return candidates.map(port=>{const anchor=portAnchor(port,kind);return {port,anchor,distance:Math.hypot(s.robot.x-anchor.x,s.robot.z-anchor.z)};}).sort((a,b)=>a.distance-b.distance)[0];
 }
+export function manualShipTarget(s,result=nearestPort(s)){
+  if(s.robot.held!=='cargo'||s.robot.level<2)return null;
+  let ship=null;
+  for(const p of s.ports){if(p.structure!=='ship'||p.alliance!==s.alliance)continue;const distance=Math.hypot(s.robot.x-p.x,s.robot.z-p.z);if(!ship||distance<ship.distance)ship={anchor:portAnchor(p,'cargo'),distance};}
+  return ship&&ship.distance<1.65&&(!result||ship.distance<result.distance)?ship:null;
+}
 export function targetStatus(s){
   if(frozen(s))return {ready:false,message:s.phase==='field-reset'?'Field reset — controls resume in a moment.':'Match complete.'};
   if(s.robot.climb)return {ready:false,message:'HAB climb in progress.'};
   if(s.assist){if(['climb','buddy'].includes(s.assist.type))return {ready:false,highlight:false,message:'Aligning to HAB climb position.'};if(s.assist.type==='station')return {ready:false,highlight:false,message:s.assist.stage==='transfer'?'Human player feeding piece…':'Aligning with loading station…'};const p=s.ports.find(p=>p.id===s.assist.portId);return {ready:false,highlight:!!p&&validPort(p),port:p,anchor:portAnchor(p,s.robot.held||s.assist.kind),distance:Math.hypot(s.robot.x-p.x,s.robot.z-p.z),willReject:s.assist.kind==='cargo'&&p.structure==='rocket'&&!cargoOpening(s,p),message:s.assist.stage==='transfer'?'Transferring game piece…':'Auto-aligning: drive to cancel.'};}
-  if(!s.robot.held)return {ready:false,highlight:false,message:s.robot.level>1?`Level ${s.robot.level} scoring is on the rockets. Collect a piece with E.`:'Collect a game piece with E.'};
+  if(!s.robot.held)return {ready:false,highlight:false,message:'Collect a game piece with E.'};
   const result=nearestPort(s);
+  // Elevator presets select rocket alignment height, not a ban on high ship shots.
+  const ship=manualShipTarget(s,result);if(ship)return {ready:false,highlight:false,manualShip:true,distance:ship.distance,anchor:ship.anchor,message:'Aim over an open cargo-ship bay; Space to release.'};
   const willReject=!!result&&s.robot.held==='cargo'&&result.port.structure==='rocket'&&!cargoOpening(s,result.port);
   if(result&&!willReject&&(s.robot.held==='hatch'?result.port.hatch:!cargoOpening(s,result.port)))return {...result,reason:'occupied',ready:false,highlight:false,message:'Bay already full · choose another bay.'};
   if(!result||!eligible(s,result.port,s.robot.held))return {...result,ready:false,highlight:false,message:'No eligible port at this height. Change level or place a hatch first.'};
-  if(result.distance>ALIGN_RANGE)return {...result,ready:false,highlight:false,message:s.robot.level>1?`L${s.robot.level}: rocket targets only. Move closer before releasing.`:'Out of reach. Move closer; releasing here will drop the piece.'};
+  if(result.distance>ALIGN_RANGE)return {...result,ready:false,highlight:false,message:s.robot.level>1?(s.robot.held==='cargo'?`Move closer to align with rocket L${s.robot.level}, or aim a manual cargo release.`:`Move closer to align with rocket L${s.robot.level}.`):'Out of reach. Move closer; releasing here will drop the piece.'};
   const a=result.anchor,r=s.robot;
   if((r.x-a.x)*a.nx+(r.z-a.z)*a.nz<.1||!clearApproach(s,a))return {...result,ready:false,highlight:false,message:'Approach the open face of the structure.'};
   return {...result,ready:true,highlight:true,willReject,message:willReject?'Rocket level full · Space to attempt a release':r.held==='cargo'&&result.port.structure==='ship'?'Press Space to shoot. Aim the robot; no auto-align.':'Press Space to align and score.'};
@@ -221,7 +229,7 @@ export function climbZone(s){
 function beginClimb(s,zone){
   const r=s.robot,side=s.alliance==='red'?-1:1,buddy=!!s.buddyArmed;
   r.pitch=0;r.roll=0;r.vy=0;
-  r.climb={time:0,duration:8,stageTime:0,fromX:r.x,fromY:r.y,fromHeading:r.heading,heading:zone.heading,targetX:side*7.51,targetY:zone.target===3?.56:.23,target:zone.target,stage:'prepare',feet:feetFor(r),buddy};
+  r.climb={time:0,duration:12,stageTime:0,fromX:r.x,fromY:r.y,fromHeading:r.heading,heading:zone.heading,targetX:side*7.51,targetY:zone.target===3?.56:.23,target:zone.target,stage:'prepare',feet:feetFor(r),buddy};
   r.vx=0;r.vz=0;r.driveVelocity=0;r.omega=0;event(s,'climb-start',{level:zone.target});
   // The carrier levels immediately at climb start. Update supported bodies
   // in that same event so the frames never move ahead of their passengers.
@@ -355,8 +363,8 @@ function updateFlights(s,dt){
     }
   }s.flights=s.flights.filter(f=>!f.done&&f.time<f.duration);
 }
-function updatePieces(s,dt){
- updateGamePieces(s,dt,profileFor(s));
+function updatePieces(s,dt,previousBodies){
+ updateGamePieces(s,dt,profileFor(s),previousBodies);
  for(const g of s.pieces)if(g.pendingScore){
   // A raised release can still fall through an upper ship opening. Only a
   // retained flight or an actual return to carpet resolves that attempt.
@@ -406,7 +414,7 @@ export function tick(s,input={},dt=1/60){
   if(s.phase==='field-reset'){
     if(!s.transitionDone)beginReset(s);s.robot.vx=0;s.robot.vz=0;s.robot.omega=0;updateFlights(s,dt);updatePieces(s,dt);return;
   }
-  const r=s.robot,p=profileFor(s);
+  const r=s.robot,p=profileFor(s),previousBodies=[r,...s.partners].map(({x,y,z,heading,pitch=0,roll=0})=>({x,y,z,heading,pitch,roll}));
   if(!(s.assist?.kind==='hatch'&&s.assist.stage==='transfer')){r.placementProgress=Math.max(0,(r.placementProgress||0)-dt/SCORING_TIMING.hatchRetract);if(!r.placementProgress)delete r.placementPortId;}
   r.massKg=s.massKg;
   for(const body of [r,...s.partners]){
@@ -444,7 +452,7 @@ export function tick(s,input={},dt=1/60){
   }
   if(s.mode==='match'&&s.phase==='sandstorm'&&!s.sandstormAwarded&&crossedHabLine(r,s.alliance)){const points=s.startingLevel===2?6:3;s.sandstormAwarded=true;s.breakdown.sandstorm+=points;s.score[s.alliance]+=points;event(s,'hab-exit',{points});announce(s,`Sandstorm bonus · +${points}`);}
   if(crossedHabLine(r,s.alliance))s.exitedHab=true;updatePartners(s,p,dt,partnerCanMove);resolveRobots(s);securePartners(s);
-  updateFlights(s,dt);updatePieces(s,dt);
+  updateFlights(s,dt);updatePieces(s,dt,previousBodies);
 }
 export const snapshot=s=>JSON.parse(JSON.stringify(s));
 export function validateReplay(data){

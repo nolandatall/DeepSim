@@ -10,7 +10,7 @@ test('low hinges deploy a visibly rearward-down ramp whose rear edge contacts th
 test('real frame bars stay below partner undersides through boarding, leveling and lifting on both drives and alliances',()=>{
  for(const profile of ['buddy-lifter','swerve-buddy'])for(const alliance of ['red','blue']){
   const s=setup(profile,alliance);deployBuddies(s);let loaded=false,leveling=false;
-  for(let frame=0;frame<1200;frame++){
+  for(let frame=0;frame<1500;frame++){
    const before=s.partners.map(b=>b.y);tick(s);if(frame===600){assert.ok(s.partners.every(b=>b.loaded));startClimb(s);}
    const segments=buddyFrameSegments(s.robot,s.buddyDeployment,s.buddyRampFold||0);
    for(let i=0;i<s.partners.length;i++){const b=s.partners[i];assert.ok(Math.abs(b.y-before[i])<.035,`vertical jump ${b.y-before[i]}`);loaded||=b.loaded;leveling||=b.loaded&&s.buddyRampFold>0&&s.buddyRampFold<1;

@@ -1,0 +1,5 @@
+DeepSim 0.9.33
+253 automated tests passed, zero failures. Reviewed all 16 sampled frames from each supplied 00.31.21 and 00.33.17 recording; private videos and extracted frames remain outside the repository.
+New tests verify exact model grip endpoints/orientation across all robot profiles, smooth arrivals, station hatch plane preservation, real held-piece visibility at all elevator heights, deliberately slower climb lift/traverse, unchanged 4-second buddy deployment, manual elevated cargo-ship releases, and spinning bumper corner pushes for tank/swerve at 30/60/120 simulation Hz.
+Browser: checked the actual setup at mobile and desktop sizes; mode choices compute to 23.04px / weight 800 at 1440px. Actual scene/engine fixture checked station cargo/hatch, floor hatch, Sandstorm world-space held piece, corner push displacement, buddy raising at 3s, traversal at 6.75s, completed L3 at 13.5s. No browser console errors. Temporary viewport reset and QA fixture removed.
+Physical cargo remains a rigid sphere with friction/restitution; real compressible shell behavior is not simulated. Static walls/feeder/rocket/ship collision regressions remain covered by the suite.

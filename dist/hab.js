@@ -31,16 +31,17 @@ export function feetFor(robot){
 }
 const approach=(a,b,amount)=>a+Math.max(-amount,Math.min(amount,b-a));
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+export const CLIMB_HANDLING={solo:{liftSeconds:3,traverseSpeed:.38},buddy:{liftSeconds:4,traverseSpeed:.28}};
 export function advanceClimb(robot,climb,dt){
   climb.time+=dt;climb.stageTime=(climb.stageTime||0)+dt;
-  const side=Math.sign(climb.targetX),clearance=climb.targetY+.12;
+  const side=Math.sign(climb.targetX),clearance=climb.targetY+.12,handling=CLIMB_HANDLING[climb.buddy?'buddy':'solo'];
   if(climb.stage==='prepare'){return;}
   if(climb.stage==='lift'){
-    const t=smooth(climb.stageTime/(climb.buddy?1.9:1.3));robot.y=climb.fromY+(clearance-climb.fromY)*t;
+    const t=smooth(climb.stageTime/handling.liftSeconds);robot.y=climb.fromY+(clearance-climb.fromY)*t;
     const angle=Math.atan2(Math.sin(climb.heading-climb.fromHeading),Math.cos(climb.heading-climb.fromHeading));robot.heading=climb.fromHeading+angle*t;
     if(t>=1){climb.stage='traverse';climb.stageTime=0;}
   }else if(climb.stage==='traverse'){
-    const nextX=approach(robot.x,climb.targetX,(climb.buddy?.58:.78)*dt);let clear=true;
+    const nextX=approach(robot.x,climb.targetX,handling.traverseSpeed*dt);let clear=true;
     for(const foot of climb.feet){
       const fx=robot.x+foot.x*Math.cos(robot.heading)+foot.z*Math.sin(robot.heading),fz=robot.z-foot.x*Math.sin(robot.heading)+foot.z*Math.cos(robot.heading);
       const target=Math.max(terrainHeight(fx,fz),terrainHeight(fx+side*.30,fz))+.025;

@@ -6,11 +6,11 @@ export function targetBearing(robot,anchor,cameraHeading){
  const sin=Math.sin(cameraHeading),cos=Math.cos(cameraHeading);
  return Math.atan2(-cos*dx+sin*dz,sin*dx+cos*dz)*180/Math.PI;
 }
-import {frozen,nearestPort,portAnchor} from './engine.js';
+import {frozen,nearestPort,portAnchor,manualShipTarget} from './engine.js';
 export function bearingTarget(state){
  if(frozen(state)||state.robot.climb)return null;
  if(state.assist){if(['station','climb','buddy'].includes(state.assist.type))return null;const p=state.ports.find(p=>p.id===state.assist.portId);return p?portAnchor(p,state.robot.held||state.assist.kind):null;}
- return state.robot.held?nearestPort(state)?.anchor||null:null;
+ if(!state.robot.held)return null;const nearest=nearestPort(state);return (manualShipTarget(state,nearest)||nearest)?.anchor||null;
 }
 // Called after the field render, with the very same interpolated robot pose
 // and newly rendered camera heading. Cache DOM references and changed values
