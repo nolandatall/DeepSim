@@ -1,4 +1,4 @@
-# DeepSim 0.9.30
+# DeepSim 0.9.31
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -409,3 +409,32 @@ Validation: 241 automated tests passed. Browser checked upright/deploying frames
 two-partner loading, the 36-point group climb and replay; a temporary actual-scene
 fixture checked mid-stroke/full-contact hatch poses, release and robot view. The
 fixture was removed before packaging. See research/v0930.
+
+
+## Slower scoring and compact internal buddy hinges (0.9.31)
+
+Hatch scoring transfers take 1.75 seconds (previously 0.62), with a continuous
+1.40-second placing stroke and a 0.50-second retraction. Rocket cargo transfer
+takes 0.85 seconds (previously 0.28). HUD progress, mechanism animation and legacy
+replay fallback share the same timing constants. Physics-based cargo-ship shots
+retain their manual aim and flight behavior.
+
+Swerve auto-align default time scales increase by about 15%, rounded to 5% UI
+steps: Swerve 115%, L2 Swerve 120%, L3 Swerve 160%, Ground Swerve 140%, and L2
+Swerve Buddy 185%. Manual speed/turn defaults and explicit saved handling overrides
+are retained; Restore robot defaults applies the new presets.
+
+The two whole rectangular buddy frames are 1.00 m wide by 0.54 m long, about 23%
+narrower and 36% shorter than 0.9.30. Fixed hinges now sit at local x ±0.34 m,
+inside the 0.76 × 0.87 m chassis perimeter, with the entire stowed frames inside
+that perimeter. Hinges clear the top of the bumpers through the outward sweep.
+The deployed frames incline gently outwards and level on the same hinges before
+lifting. Partners move inward to ±0.98 m and rest on their central undersides,
+with bumper overhang rather than needing frames as large as the entire robot.
+Shared support heights and frame collision geometry follow this single-hinge
+motion, including replay.
+
+Validation: 245 automated tests passed. Browser verified 185% default alignment,
+internal storage and partial deployment, two supported partners and a 36-point
+L3 group climb. The actual-scene scoring fixture confirmed the longer stroke
+and delayed release. See research/v0931.

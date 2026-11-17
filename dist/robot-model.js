@@ -85,8 +85,8 @@ export function createRobotModel(p,alliance,kit){
       for(const z of [-f.length/2,f.length/2])box(f.width,f.tube,f.tube,metal,side*f.width/2,0,z,platform);
       // Pins and brackets are attached at the single hinge, below the bumper;
       // neither a crossbar nor a sliding support passes through another chassis.
-      for(const z of [-.36,.36]){
-        box(.09,.018,.075,dark,side*.432,.020,z,g);
+      for(const z of [-.20,.20]){
+        box(.06,.025,.075,dark,side*.315,.205,z,g);
         const pin=cylinder(.023,.023,.09,dark,0,0,z,platform,12);pin.rotation.x=Math.PI/2;
       }
       batchStaticGeometry(platform);

@@ -1,0 +1,4 @@
+DeepSim 0.9.31
+Browser actual application: selected L2 Swerve Buddy, advanced handling showed the new 185% auto-align default. Inspected stowed frames within the chassis, full deployment, two-partner boarding, leveling and L3 lift. Results awarded 12 + 24 = 36 points. Replay inspected at partial deployment.
+Temporary actual-engine/scene fixture: at 1.0s the hatch was still held at 81.6% stroke; at 1.5s it was held at full reach with no attachment yet; at 2.0s it was attached and the intake halfway retracted. No browser console errors. Fixture removed before packaging; viewport override reset.
+245 automated tests passed, zero failed. Checks include inside-chassis stowage, full hinge sweep/bumper clearance, fixed frame dimensions, underside support and support-height changes, same manual handling, slower alignment for every swerve archetype, longer scoring/HUD progress, and removal of the oversized open-frame collision envelope.

@@ -17,9 +17,9 @@ test('hatch mechanism reaches the exact mounted plane continuously at every scor
  }}}
 });
 test('a hatch remains held until its placing stroke is complete, then the tool retracts and replay preserves the motion',()=>{
- const s=createState('high-swerve');s.rng=0;const port=s.ports.find(p=>p.alliance==='red'&&p.structure==='rocket'&&p.level===2),a=portAnchor(port);Object.assign(s.robot,{x:a.x+a.nx*.91,z:a.z+a.nz*.91,y:0,heading:Math.atan2(-a.nx,-a.nz),level:2,lift:a.y,held:'hatch'});place(s);let reached=false,frames=[];
+ const s=createState('high-swerve');s.shotSeed=1;const port=s.ports.find(p=>p.alliance==='red'&&p.structure==='rocket'&&p.level===2),a=portAnchor(port);Object.assign(s.robot,{x:a.x+a.nx*.91,z:a.z+a.nz*.91,y:0,heading:Math.atan2(-a.nx,-a.nz),level:2,lift:a.y,held:'hatch'});place(s);let reached=false,frames=[];
  for(let i=0;i<360&&s.robot.held;i++){tick(s);if(s.robot.held&&s.robot.placementProgress>=.999){reached=true;assert.equal(port.hatch,false);frames.push({time:s.elapsed,state:snapshot(s)});}}
  assert.equal(reached,true);assert.equal(port.hatch,true);assert.equal(s.robot.held,null);assert.equal(s.robot.placementProgress,1);frames.push({time:s.elapsed,state:snapshot(s)});const replay=validateReplay({format:'deepspacesim-replay-v2',frames});assert.equal(replay.frames.at(-1).state.robot.placementPortId,port.id);
  const live=createLiveView();live.capture(s);tick(s);const v=live.sample(s,.5);assert.ok(v.robot.placementProgress>s.robot.placementProgress&&v.robot.placementProgress<1);
- const sample=createReplaySampler(replay);assert.equal(sample(0,replay.frames[0].time).robot.placementProgress,1);for(let i=0;i<30;i++)tick(s);assert.equal(s.robot.placementProgress,0);assert.equal(s.robot.placementPortId,undefined);
+ const sample=createReplaySampler(replay);assert.ok(sample(0,replay.frames[0].time).robot.placementProgress>=.999);for(let i=0;i<30;i++)tick(s);assert.equal(s.robot.placementProgress,0);assert.equal(s.robot.placementPortId,undefined);
 });

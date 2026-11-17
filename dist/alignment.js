@@ -1,9 +1,9 @@
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function stop(robot){robot.vx=0;robot.vz=0;robot.driveVelocity=0;}
-function rotate(robot,heading,limit,dt,canRotate){
+function rotate(robot,heading,limit,dt,canRotate,responseScale=1){
   const error=wrap(heading-robot.heading);
-  robot.omega=clamp(error*5,-limit,limit);
+  robot.omega=clamp(error*5*responseScale,-limit,limit);
   const step=clamp(robot.omega*dt,-Math.abs(error),Math.abs(error));
   const next=wrap(robot.heading+step);
   if(canRotate(next))robot.heading=next;else robot.omega=0;
@@ -22,11 +22,11 @@ function navigateAlignment(robot,profile,assist,goal,turnScale,dt,move,timeScale
   if(assist.navigationStage==='done'){stop(robot);robot.omega=0;return true;}
   if(assist.navigationStage==='face'||distance<.045){
     assist.navigationStage='face';stop(robot);
-    if(rotate(robot,goal.heading,turn,dt,canRotate)<.035){assist.navigationStage='done';robot.omega=0;return true;}
+    if(rotate(robot,goal.heading,turn,dt,canRotate,profile.drive==='swerve'?rate:1)<.035){assist.navigationStage='done';robot.omega=0;return true;}
     return false;
   }
   if(profile.drive==='swerve'){
-    const error=rotate(robot,goal.heading,turn,dt,canRotate);
+    const error=rotate(robot,goal.heading,turn,dt,canRotate,rate);
     // Give orientation time to finish during translation, before reaching the port.
     const speed=Math.min(1.3*rate,distance*4*rate,Math.abs(error)>.10?distance*turn/Math.abs(error)*.7:1.3*rate);
     robot.vx=dx/distance*speed;robot.vz=dz/distance*speed;move(robot.vx,robot.vz,dt);return false;

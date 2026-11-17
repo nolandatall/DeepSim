@@ -1,3 +1,4 @@
+import {hatchStrokeProgress} from './scoring-timing.js';
 import {createHatchFactory} from './hatch-model.js';
 import {createCargoInstances} from './cargo-instances.js';
 import {STATION_X,STATION_Z} from './loading-stations.js';
@@ -157,7 +158,7 @@ export function createScene(container,initial){
     const placingPort=s.ports.find(port=>port.id===r.placementPortId),placingProgress=r.placementProgress||0;
     if(placingPort)poseHatchPlacement(robotModel,portAnchor(placingPort),placingProgress);
     else if(s.assist?.stage==='transfer'&&s.assist.type!=='station'){
-      if(s.assist.kind==='hatch'){const t=THREE.MathUtils.clamp(s.assist.stageTime/.48,0,1);poseHatchPlacement(robotModel,portAnchor(s.ports.find(port=>port.id===s.assist.portId)),t*t*(3-2*t));}
+      if(s.assist.kind==='hatch'){poseHatchPlacement(robotModel,portAnchor(s.ports.find(port=>port.id===s.assist.portId)),hatchStrokeProgress(s.assist.stageTime));}
       else robotModel.tool.position.z=Math.min(1,s.assist.stageTime/.5)*.12;
     }
     while(buddyVisuals.length<(s.partners||[]).length){const model=createRobotModel(PROFILES[1],s.alliance,kit);model.group.traverse(o=>o.castShadow=false);scene.add(model.group);buddyVisuals.push(model);}
