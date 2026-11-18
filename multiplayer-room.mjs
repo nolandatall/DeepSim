@@ -1,7 +1,7 @@
 import {applyDuelAction,createRoomMatch,linkMatch,PROFILES,serializeRoomMatch,tickRoomMatch} from './dist/engine.js';
 
 const STEP_MS=1000/60;
-const SNAPSHOT_INTERVAL=65;
+const SNAPSHOT_INTERVAL=90;
 const LEASE_MS=850;
 const CONNECTED_MS=8500;
 const ROOM_TTL=15*60_000;
@@ -162,6 +162,12 @@ function replace(room,player,message,now,randomHex){
 }
 
 export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)),b=>b.toString(16).padStart(2,'0')).join('')}={}){
+  function reply(room,player,receivedAt,created){
+    const sentAt=clock();
+    const result={...view(room,player,sentAt),processingMs:sentAt-receivedAt};
+    if(created)result.token=player.token;
+    return json(result);
+  }
   return async function handle(request){
     if(request.method==='GET')return json({available:true});
     if(request.method!=='POST')return error('Method unavailable.',405);
@@ -191,23 +197,26 @@ export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(c
       const player=member('1','red',message.profileId,now,randomHex);
       for(let attempt=0;attempt<3;attempt++){
         const room={code:randomHex(5).toUpperCase(),hostId:player.id,nextId:1,players:[player]};
-        if(await store.insert(room,now+ROOM_TTL))return json({...view(room,player,now),token:player.token});
+        if(await store.insert(room,now+ROOM_TTL))return reply(room,player,now,true);
       }
       return error('Could not open a room. Try again shortly.',503);
     }
     const code=typeof message.code==='string'?message.code.trim().toUpperCase():'';
     if(!/^[A-F0-9]{10}$/.test(code))return error('Enter the ten-character room code.',400);
+    const realtime=message.type==='sync'&&Array.isArray(message.commands);
     for(let attempt=0;attempt<6;attempt++){
       const saved=await store.read(code,now);
       if(!saved)return error('Room not found. Check the code with your host.',404);
       const {room,revision}=saved;
       const player=room.players.find(candidate=>candidate.token===message.token);
+      // When several drivers reach D1 together, return the committed snapshot.
+      // The next packet carries the latest steering and any unacknowledged commands.
+      if(realtime&&attempt===2)return player?reply(room,player,now):error('Your seat is no longer available.',401);
       const change=replace(room,player,message,now,randomHex);
       if(change.response)return change.response;
       if(change.dirty&&!await store.write(room,revision,now+ROOM_TTL))continue;
       if(message.type==='leave')return json({ok:true});
-      const result=view(room,change.member,now);
-      return json(change.created?{...result,token:change.member.token}:result);
+      return reply(room,change.member,now,change.created);
     }
     return error('Room is busy. Retrying may help.',409);
   };

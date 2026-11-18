@@ -16,7 +16,7 @@ export function createMultiplayerView(){
       fixedTime+=step*1000;
       history.push({at:fixedTime,input:previousInput});
       if(history.length>48)history.shift();
-      if(canPredict(prediction)&&now-receivedAt<500)predictRoomDrive(prediction,previousInput,step);
+      if(canPredict(prediction)&&now-receivedAt<700)predictRoomDrive(prediction,previousInput,step);
     }
   }
 

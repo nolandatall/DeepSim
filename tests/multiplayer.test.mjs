@@ -7,9 +7,8 @@ import {createMultiplayerView} from '../dist/multiplayer-view.js';
 import {shipCargoRest} from '../dist/ship-layout.js';
 import {bumperContact} from '../dist/robot-contacts.js';
 
-function endpoints(){
+function endpoints(store=createMemoryRoomStore()){
   let now=0;
-  const store=createMemoryRoomStore();
   const handle=createRoomAPI(store,{clock:()=>now,randomHex:size=>randomBytes(size).toString('hex')});
   async function post(body){
     const response=await handle(new Request('http://localhost/api/multiplayer',{
@@ -108,15 +107,37 @@ test('retried control commands are acknowledged once even when a response is los
   const commands=[{id:1,action:'piece-toggle'}];
   step(3100);
   assert.equal((await from(host,'sync',{seq:1,commands})).actionAck,1);
-  step(80);
+  step(100);
   const first=await from(host,'sync',{seq:2,commands});
-  step(80);
+  step(100);
   const later=await from(host,'sync',{seq:3,commands});
   assert.equal(first.state.selectedPiece,'cargo');
   assert.equal(later.state.selectedPiece,'cargo');
   const missed=(await from(host,'sync',{seq:4,commands:[{id:3,action:'level-3'}]}));
   assert.equal(missed.actionAck,1);
   assert.equal((await from(host,'sync',{seq:5,commands:[{id:2,action:'level-2'},{id:3,action:'level-3'}]})).actionAck,3);
+});
+
+test('storage contention returns a committed snapshot and leaves unaccepted commands pending',async()=>{
+  const store=createMemoryRoomStore();
+  const {write}=store;
+  let busy=false,attempts=0;
+  store.write=(...args)=>{attempts++;return busy?false:write(...args);};
+  const {post,from,step}=endpoints(store);
+  const host=await post({type:'create'});
+  await from(host,'start');
+  step(3100);
+  busy=true;attempts=0;
+  const commands=[{id:1,action:'level-2'}];
+  const waiting=await from(host,'sync',{seq:1,commands});
+  assert.equal(waiting.status,200);
+  assert.equal(waiting.actionAck,0);
+  assert.equal(waiting.state.robot.level,1);
+  assert.equal(attempts,2);
+  busy=false;
+  assert.equal((await from(host,'sync',{seq:2,commands})).actionAck,1);
+  step(100);
+  assert.equal((await from(host,'sync',{seq:3,commands})).state.robot.level,2);
 });
 
 test('local steering responds during a snapshot gap, brakes on release and leaves authority untouched',()=>{

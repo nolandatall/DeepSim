@@ -117,7 +117,7 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     }catch(error){if(current===generation)status.textContent=error.message;}
     finally{if(current===generation){setBusy(false);refreshLobby();schedule();}}
   }
-  function schedule(delay=room?.stage==='match'?Math.max(0,80-(performance.now()-lastSentAt)):550){
+  function schedule(delay=room?.stage==='match'?Math.max(0,90+Math.random()*25-(performance.now()-lastSentAt)):550){
     clearTimeout(timer);
     if(seat)timer=setTimeout(sync,delay);
   }
