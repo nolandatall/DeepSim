@@ -5,6 +5,19 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   const dialog=get('multiplayer-dialog'), entry=get('multiplayer-entry'), lobby=get('multiplayer-lobby');
   const codeField=get('multiplayer-code'), status=get('multiplayer-status'), network=get('multiplayer-network');
   const profile=get('multiplayer-profile'), alliance=get('multiplayer-alliance'), start=get('multiplayer-start');
+  // Older cached entry pages can still request this module during a rollout.
+  if(!profile||!alliance){
+    get('close-multiplayer').onclick=()=>dialog.close();
+    return {
+      open(){
+        const note=dialog.querySelector('p');
+        if(note)note.textContent='Reload DeepSim to open the new multiplayer lobby.';
+        dialog.showModal();
+      },
+      leave(){dialog.close();},
+      queue(){}
+    };
+  }
   let seat=null,room=null,actions=[],sequence=0,busy=false,timer,failedSince=0,generation=0,commandVersion=0;
   const profiles=PROFILES.filter(p=>!p.buddyCapacity);
   for(const p of profiles)profile.append(new Option(p.name,p.id));

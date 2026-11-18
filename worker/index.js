@@ -1,5 +1,5 @@
 import {createRoomAPI} from '../multiplayer-room.mjs';
-import {assets} from './generated-assets.js';
+import {assetPrefix,assets} from './generated-assets.js';
 
 export function databaseRoomStore(db){
   return {
@@ -35,9 +35,11 @@ export default {
       }
     }
     if(request.method!=='GET'&&request.method!=='HEAD')return new Response(null,{status:405});
-    const entry=Object.hasOwn(assets,path==='/'?'/index.html':path)?assets[path==='/'?'/index.html':path]:null;
+    const versioned=path.startsWith(assetPrefix);
+    const key=path==='/'?'/index.html':versioned?path.slice(assetPrefix.length-1):path;
+    const entry=Object.hasOwn(assets,key)?assets[key]:null;
     if(!entry)return new Response('Not found',{status:404});
-    const headers={'Content-Type':entry.type,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'};
+    const headers={'Content-Type':entry.type,'Cache-Control':versioned&&key!=='/index.html'?'public, max-age=31536000, immutable':'no-cache','X-Content-Type-Options':'nosniff'};
     if(request.headers.get('If-None-Match')===entry.etag)return new Response(null,{status:304,headers:{...headers,ETag:entry.etag}});
     let bytes=null;
     if(request.method==='GET'){
