@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {createMemoryRoomStore,createRoomAPI} from '../multiplayer-room.mjs';
-import {createRoomMatch,tickRoomMatch,newPiece,predictRoomDrive} from '../dist/engine.js';
+import {createRoomMatch,tickRoomMatch,newPiece,predictRoomDrive,portAnchor,targetStatus} from '../dist/engine.js';
 import {createMultiplayerView} from '../dist/multiplayer-view.js';
 import {shipCargoRest} from '../dist/ship-layout.js';
 import {bumperContact} from '../dist/robot-contacts.js';
@@ -18,6 +18,14 @@ function endpoints(store=createMemoryRoomStore()){
   }
   return {post,from:(seat,type,body={})=>post({code:seat.code,token:seat.token,type,...body}),
     step:ms=>{now+=ms;},read:code=>store.read(code,now)};
+}
+
+function putAtBay(driver,field,structure,level,distance=.91){
+  const port=field.ports.find(p=>p.structure===structure&&p.alliance===driver.alliance&&p.level===level&&!p.hatch);
+  const a=portAnchor(port);
+  Object.assign(driver.robot,{x:a.x+a.nx*distance,z:a.z+a.nz*distance,y:0,heading:Math.atan2(-a.nx,-a.nz)+.28,lift:a.y,level,held:'hatch'});
+  driver.phase='teleop';driver.elapsed=30;driver.transitionDone=true;driver.shotSeed=1;
+  return port.id;
 }
 
 test('the host can start an uneven match with open slots and no ready requirement',async()=>{
@@ -138,6 +146,68 @@ test('storage contention returns a committed snapshot and leaves unaccepted comm
   assert.equal((await from(host,'sync',{seq:2,commands})).actionAck,1);
   step(100);
   assert.equal((await from(host,'sync',{seq:3,commands})).state.robot.level,2);
+});
+
+test('a score request starts the authoritative approach in the same reply and scores on a shared rocket and ship',async()=>{
+  for(const [structure,level,alliance] of [['rocket',3,'blue'],['ship',1,'red']]){
+    const store=createMemoryRoomStore();
+    const {post,from,read,step}=endpoints(store);
+    const host=await post({type:'create'}),guest=await post({type:'join',code:host.code});
+    await from(host,'start');
+    const scorer=alliance==='blue'?guest:host, observer=scorer===host?guest:host;
+    step(33000);
+    const {room,revision}=await read(host.code);
+    const portId=putAtBay(room.match.drivers.find(d=>d.playerId===scorer.seatId),room.match.field,structure,level);
+    Object.assign(room.match.drivers[0],{phase:'teleop',elapsed:30,transitionDone:true});
+    room.simulatedAt=33000;
+    await store.write(room,revision,900000);
+
+    const input={forward:1,referenceHeading:Math.PI/2};
+    const commands=[{id:1,action:'score'}];
+    const first=await from(scorer,'sync',{seq:2,input,commands});
+    assert.equal(first.actionAck,1);
+    assert.equal(first.state.assist.portId,portId);
+    assert.equal(first.state.assist.time,0);
+    for(let i=0;i<28;i++){
+      step(100);
+      await from(scorer,'sync',{seq:i+3,input,commands});
+    }
+    const result=await from(observer,'sync',{seq:1,commands:[]});
+    assert.equal(result.state.ports.find(p=>p.id===portId).hatch,true);
+    assert.equal(result.state.score[alliance],2);
+  }
+});
+
+test('delayed steering packets cannot undo a release and delayed actions still execute',async()=>{
+  const {post,from,step,read}=endpoints();
+  const host=await post({type:'create'});
+  await from(host,'start');
+  step(3200);
+  await from(host,'sync',{seq:2,input:{},commands:[],driveEdge:true});
+  const delayed=await from(host,'sync',{seq:1,input:{forward:1},driveEdge:true,commands:[{id:1,action:'level-2'}]});
+  assert.equal(delayed.actionAck,1);
+  assert.equal(delayed.state.robot.level,2);
+  assert.equal((await read(host.code)).room.players[0].input.forward,0);
+});
+
+test('the local preview starts aligning before the reply and never attaches or scores a hatch',()=>{
+  const {drivers:[driver],field}=createRoomMatch([{id:'1',alliance:'blue',profileId:'high-swerve'}]);
+  const portId=putAtBay(driver,field,'rocket',3);
+  const state={...driver,remoteRobots:[]};
+  const view=createMultiplayerView();
+  assert.equal(targetStatus(state).ready,true);
+  view.receive(state,0);
+  view.beginScore(1,0);
+  let frame;
+  for(let now=0;now<500;now+=16)frame=view.sample(now,{},true);
+  assert.equal(frame.assist.portId,portId);
+  assert.ok(Math.abs(frame.robot.heading-state.robot.heading)>.05);
+  assert.equal(frame.robot.held,'hatch');
+  assert.equal(frame.ports.find(p=>p.id===portId).hatch,false);
+  assert.equal(frame.score.blue,0);
+  view.receive({...state,elapsed:30.5},500,{actionAck:1});
+  assert.equal(view.scorePending(),false);
+  assert.equal(view.sample(516,{},true).assist,null);
 });
 
 test('local steering responds during a snapshot gap, brakes on release and leaves authority untouched',()=>{

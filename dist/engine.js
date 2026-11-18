@@ -182,7 +182,16 @@ function clearApproach(s,anchor){
   for(let i=1;i<=20;i++){const t=i/20;if(blocked(s.robot.x+(x-s.robot.x)*t,s.robot.z+(z-s.robot.z)*t))return false;}
   return true;
 }
-export function place(s){
+function scoreApproach(s,status){
+  return {portId:status.port.id,kind:s.robot.held,stage:'approach',time:0,stageTime:0,liftDistance:Math.abs(status.anchor.y-s.robot.y-s.robot.lift)};
+}
+export function predictScoreApproach(s){
+  if(s.assist||s.action||s.robot.climb||frozen(s))return null;
+  const status=targetStatus(s);
+  if(!status.ready||s.robot.held==='cargo'&&status.port.structure==='ship')return null;
+  return scoreApproach(s,status);
+}
+export function place(s,{keepMissedHatch=false}={}){
   if(frozen(s)||s.action||s.robot.climb)return 'Robot is busy or stopped.';
   if(s.assist){s.assist=null;return 'Auto-alignment cancelled.';}
   const status=targetStatus(s);if(status.reason==='occupied')return status.message;
@@ -191,8 +200,8 @@ export function place(s){
     else s.action={type:'shoot',kind:'cargo',source:'ship-shot',portId:status.port.id,time:0,duration:.12,stage:'raise'};
     return 'Cargo shot — aim with the robot.';
   }
-  if(!status.ready){if(s.robot.held){const kind=s.robot.held,g=drop(s);if(kind==='cargo'&&g){g.pendingScore=true;g.sourceAlliance=s.alliance;g.sourceId=s.playerId;return 'Cargo released.';}event(s,'miss',{reason:status.message});return 'Placement missed — the piece fell to the field.';}return status.message;}
-  s.assist={portId:status.port.id,kind:s.robot.held,stage:'approach',time:0,stageTime:0,liftDistance:Math.abs(status.anchor.y-s.robot.y-s.robot.lift)};
+  if(!status.ready){if(s.robot.held){const kind=s.robot.held;if(kind==='hatch'&&keepMissedHatch)return status.message;const g=drop(s);if(kind==='cargo'&&g){g.pendingScore=true;g.sourceAlliance=s.alliance;g.sourceId=s.playerId;return 'Cargo released.';}event(s,'miss',{reason:status.message});return 'Placement missed — the piece fell to the field.';}return status.message;}
+  s.assist=scoreApproach(s,status);
   return 'Auto-align engaged. Drive to cancel.';
 }
 function fireShipCargo(s,portId){s.flights.push({...launchShipCargo(s.robot,portId),sourceAlliance:s.alliance,sourceId:s.playerId});s.robot.held=null;s.action=null;event(s,'cargo-shot',{portId,physics:true});}
@@ -276,6 +285,12 @@ function scorePiece(s,p,kind){
   }
   event(s,'score',{piece:kind,portId:p.id,points});announce(s,`${kind==='hatch'?'Hatch attached':'Cargo retained'} · +${points}`);
 }
+function aimAtScorePort(s,a,anchor,p,dt){
+  const r=s.robot,height=anchor.y-r.y;
+  const aligned=stepAlignment(r,p,a,{x:anchor.x+anchor.nx*.91,z:anchor.z+anchor.nz*.91,heading:Math.atan2(-anchor.nx,-anchor.nz)},s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1);
+  updateLift(r,p,height,dt);
+  return aligned&&Math.abs(r.lift-height)<.025;
+}
 function updateAssist(s,dt){
   if(['climb','buddy'].includes(s.assist.type)){
     const a=s.assist;a.time+=dt;
@@ -290,9 +305,7 @@ function updateAssist(s,dt){
   const a=s.assist,r=s.robot,p=profileFor(s),port=s.ports.find(p=>p.id===a.portId),anchor=portAnchor(port,a.kind);
   if(!eligible(s,port,a.kind)){s.assist=null;r.vx=0;r.vz=0;r.driveVelocity=0;announce(s,'Bay already full · choose another bay.');return;}
   a.time+=dt;if(a.time>10){s.assist=null;announce(s,'Auto-align timed out. Approach from the port’s open face.');return;}
-  const aligned=stepAlignment(r,p,a,{x:anchor.x+anchor.nx*.91,z:anchor.z+anchor.nz*.91,heading:Math.atan2(-anchor.nx,-anchor.nz)},s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1);
-  const height=anchor.y-r.y;updateLift(r,p,height,dt);
-  if(aligned&&Math.abs(r.lift-height)<.025){
+  if(aimAtScorePort(s,a,anchor,p,dt)){
     a.stage='transfer';a.stageTime+=dt;r.vx=0;r.vz=0;r.driveVelocity=0;
     if(a.kind==='hatch'){r.placementPortId=port.id;r.placementProgress=hatchStrokeProgress(a.stageTime);}
     if(a.stageTime>=SCORING_TIMING[a.kind]){
@@ -463,12 +476,21 @@ function manualDrive(s,p,input,dt){
   if(!assemblyFits(s,r)||(robotBlocked(r.x,r.z,r.heading)&&robotOverlap(r.x,r.z,r.heading)>=robotOverlap(r.x,r.z,oldHeading)-1e-8)||heldCargoBlocked(r,r.x,r.z,r.heading)||!habDriveAllowed(s,r,{...r,heading:oldHeading})||!canTraverse({...r,heading:oldHeading},r)){r.heading=oldHeading;r.omega=0;}
   moveRobot(s,r.vx,r.vz,dt);
 }
-// Predict only local drivetrain motion. The room owns robot impacts, mechanisms and scoring.
+// Predict local poses. Only the room can attach a hatch, release a shot or award points.
 export function predictRoomDrive(s,input,dt){
   const r=s.robot;
-  if(frozen(s)||r.climb||s.assist)return;
+  if(frozen(s)||r.climb||s.assist?.type)return;
   const previous={...r};
-  manualDrive(s,profileFor(s),input,dt);
+  const p=profileFor(s);
+  if(s.assist){
+    const a=s.assist,port=s.ports.find(port=>port.id===a.portId);
+    if(!port||a.stage!=='approach')return;
+    a.time+=dt;
+    aimAtScorePort(s,a,portAnchor(port,a.kind),p,dt);
+  }else{
+    manualDrive(s,p,input,dt);
+    if(s.action?.type==='shoot')updateLift(r,p,1.04-r.y,dt);
+  }
   for(const other of s.remoteRobots){
     const contact=bumperContact(r,other);
     if(contact&&contact.depth>(bumperContact(previous,other)?.depth||0)+1e-5){
@@ -587,7 +609,7 @@ export function tickRoomMatch(drivers,inputs,dt=1/60){
 }
 export function applyDuelAction(driver,action){
   if(frozen(driver))return;
-  const commands={intake:collect,score:place,drop,climb:startClimb,'climb-mode':cycleClimbMode};
+  const commands={intake:collect,score:s=>place(s,{keepMissedHatch:true}),drop,climb:startClimb,'climb-mode':cycleClimbMode};
   if(Object.hasOwn(commands,action)){
     const message=commands[action](driver);
     if(typeof message==='string')announce(driver,message);

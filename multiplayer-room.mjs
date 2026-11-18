@@ -53,33 +53,53 @@ function normalizeInput(input={}){
 function moveInput(input){
   return !!(input.forward||input.strafe||input.turn);
 }
+const steeringChanged=(a,b,threshold)=>['forward','strafe','turn'].some(key=>Math.abs((a[key]||0)-(b[key]||0))>threshold);
 function acceptInput(player,message,now){
   if(!Number.isSafeInteger(message.seq)||message.seq<=player.seq)return false;
   const input=normalizeInput(message.input);
   const actions=Array.isArray(message.actions)?message.actions.slice(0,8).filter(action=>ACTIONS.has(action)):[];
-  let ack=player.actionAck||0;
-  if(Array.isArray(message.commands))for(const command of message.commands.slice(0,8)){
-    if(actions.length>=8-player.actions.length)break;
-    if(!command||command.id!==ack+1||!ACTIONS.has(command.action))continue;
-    actions.push(command.action);
-    ack=command.id;
-  }
-  const changed=['forward','strafe','turn'].some(key=>Math.abs((player.input[key]||0)-input[key])>.025);
+  const changed=steeringChanged(player.input,input,.025);
   const moving=moveInput(input);
   const headingDelta=input.referenceHeading-(player.input.referenceHeading||0);
   const rotated=moving&&Math.abs(Math.atan2(Math.sin(headingDelta),Math.cos(headingDelta)))>.06;
-  if(!actions.length&&!changed&&!rotated&&now-player.seen<(moving?300:2500))return false;
+  if(message.driveEdge!==true&&!actions.length&&!changed&&!rotated&&now-player.seen<(moving?300:2500))return false;
   player.seq=message.seq;
   player.seen=now;
   player.input=input;
-  player.actionAck=ack;
+  if(player.assistInput&&steeringChanged(player.assistInput,input,.08))delete player.assistInput;
   player.actions.push(...actions.slice(0,8-player.actions.length));
   return true;
 }
-function advance(room,now){
+function pendingCommands(player,message){
+  if(!Array.isArray(message.commands))return [];
+  const commands=[];
+  let expected=(player.actionAck||0)+1;
+  for(const command of message.commands.slice(0,8)){
+    if(!command||command.id!==expected||!ACTIONS.has(command.action))continue;
+    commands.push(command);expected++;
+  }
+  return commands;
+}
+function applyCommands(room,player,commands,now){
+  const {field,drivers}=room.match;
+  linkMatch(field,drivers);
+  const driver=drivers.find(driver=>driver.playerId===player.id);
+  for(const {id,action} of commands){
+    const existingAssist=driver.assist;
+    applyDuelAction(driver,action);
+    if(action==='score'&&driver.assist!==existingAssist){
+      delete player.assistInput;
+      if(driver.assist&&moveInput(player.input))player.assistInput=player.input;
+    }
+    player.actionAck=id;
+  }
+  player.seen=now;
+  room.match=serializeRoomMatch(room.match);
+}
+function advance(room,now,urgent){
   const {field,drivers}=room.match;
   const elapsed=now-room.simulatedAt;
-  if(elapsed<SNAPSHOT_INTERVAL)return false;
+  if(elapsed<(urgent?STEP_MS:SNAPSHOT_INTERVAL))return false;
   // Room requests are the clock source on the hosted Worker. Bound work after
   // a network gap and account for the gap on the same server-owned clock.
   const ticks=Math.min(20,Math.floor(elapsed/STEP_MS));
@@ -95,7 +115,8 @@ function advance(room,now){
   for(const driver of drivers){
     const player=room.players.find(member=>member.id===driver.playerId);
     if(!player)continue;
-    if(now-player.seen<LEASE_MS)inputs[player.id]=player.input;
+    if(!driver.assist)delete player.assistInput;
+    if(now-player.seen<LEASE_MS&&!player.assistInput)inputs[player.id]=player.input;
     for(const action of player.actions)applyDuelAction(driver,action);
     player.actions=[];
   }
@@ -146,14 +167,19 @@ function replace(room,player,message,now,randomHex){
         // A departed driver stays eligible to rejoin from the same tab.
         player.seen=now-CONNECTED_MS;
         player.input={};
+        delete player.assistInput;
         player.actions=[];
       }else room.players=room.players.filter(p=>p!==player);
       return {member:player,dirty:true};
     case 'sync': {
       let dirty=false;
       if(current==='match'&&now>=room.startsAt){
-        dirty=advance(room,now);
-        if(stage(room)==='match')dirty=acceptInput(player,message,now)||dirty;
+        const commands=pendingCommands(player,message);
+        dirty=advance(room,now,commands.length>0);
+        if(stage(room)==='match'){
+          dirty=acceptInput(player,message,now)||dirty;
+          if(commands.length){applyCommands(room,player,commands,now);dirty=true;}
+        }
       }else if(now-player.seen>=2500){player.seen=now;dirty=true;}
       return {member:player,dirty};
     }
@@ -162,9 +188,9 @@ function replace(room,player,message,now,randomHex){
 }
 
 export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)),b=>b.toString(16).padStart(2,'0')).join('')}={}){
-  function reply(room,player,receivedAt,created){
+  function reply(room,player,receivedAt,created,revision=0){
     const sentAt=clock();
-    const result={...view(room,player,sentAt),processingMs:sentAt-receivedAt};
+    const result={...view(room,player,sentAt),revision,processingMs:sentAt-receivedAt};
     if(created)result.token=player.token;
     return json(result);
   }
@@ -211,12 +237,12 @@ export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(c
       const player=room.players.find(candidate=>candidate.token===message.token);
       // When several drivers reach D1 together, return the committed snapshot.
       // The next packet carries the latest steering and any unacknowledged commands.
-      if(realtime&&attempt===2)return player?reply(room,player,now):error('Your seat is no longer available.',401);
+      if(realtime&&attempt===2)return player?reply(room,player,now,false,revision):error('Your seat is no longer available.',401);
       const change=replace(room,player,message,now,randomHex);
       if(change.response)return change.response;
       if(change.dirty&&!await store.write(room,revision,now+ROOM_TTL))continue;
       if(message.type==='leave')return json({ok:true});
-      return reply(room,change.member,now,change.created);
+      return reply(room,change.member,now,change.created,revision+Number(!!change.dirty));
     }
     return error('Room is busy. Retrying may help.',409);
   };

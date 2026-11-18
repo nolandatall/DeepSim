@@ -129,10 +129,14 @@ const multiplayer=createMultiplayerClient({
       networkView.reset();
     }
     state=room.state;onlineCountdown=room.countdown;
-    networkView.receive(state,performance.now(),{rtt:Math.max(0,rtt-(room.processingMs||0)),age:room.snapshotAgeMs});
+    networkView.receive(state,performance.now(),{rtt:Math.max(0,rtt-(room.processingMs||0)),age:room.snapshotAgeMs,actionAck:room.actionAck});
     if(first){setScreen('game');$('viewport').focus();}
     if(!first&&oldPhase!==state.phase){playCue('phase',settings.get().volume);if(oldPhase==='sandstorm')cameraMode='follow';}
-    if(state.noticeId!==lastNoticeId){lastNoticeId=state.noticeId;feedback(state.notice);}
+    if(state.noticeId!==lastNoticeId){
+      lastNoticeId=state.noticeId;
+      if(/^(Out of reach|Move closer to align|No eligible port|Approach the open face|Auto-align timed out)/.test(state.notice))toast(state.notice.replace('; releasing here will drop the piece.','.'));
+      else feedback(state.notice);
+    }
     if(room.stage==='finished'&&screen!=='results'){
       $('exit-dialog').close();$('pause-dialog').close();pauseActive=false;setScreen('results');
     }
@@ -148,7 +152,7 @@ const multiplayer=createMultiplayerClient({
 });
 $('multiplayer-button').addEventListener('click',()=>multiplayer.open(selectedProfile));
 function feedback(message){if(!message)return;if(/Hatch attached|Cargo retained|HAB level.*reached|Sandstorm bonus/.test(message))playCue('success',settings.get().volume);else if(/Placement missed|Not scored|Cargo fell out/.test(message))playCue('miss',settings.get().volume);if(/Sandstorm bonus/.test(message))toast(message,'success');else if(/Hatch attached/.test(message))toast('Hatch scored','success');else if(/Cargo retained/.test(message))toast('Cargo scored','success');else if(/HAB level.*reached/.test(message))toast('Climb successful','success');else if(/Placement missed|Cargo fell out|Not scored/i.test(message))toast('Not scored','miss');else if(/Bay already full/.test(message))toast('Bay already full','miss');else if(/climb.*unavailable|climb.*timed out/i.test(message))toast(message);}
-function act(action,onlineAction){if(screen!=='game'||replay||pauseActive||starting())return;if(online){if(onlineAction)multiplayer.queue(onlineAction);return;}const message=action();if(typeof message==='string')feedback(message);capture(true);updateUI();}
+function act(action,onlineAction){if(screen!=='game'||replay||pauseActive||starting())return;if(online){const id=onlineAction&&multiplayer.queue(onlineAction);if(id&&onlineAction==='score'){networkView.beginScore(id,performance.now());updateUI();}return;}const message=action();if(typeof message==='string')feedback(message);capture(true);updateUI();}
 $('collect-button').addEventListener('click',()=>act(()=>collect(state),'intake'));$('place-button').addEventListener('click',()=>act(()=>place(state),'score'));$('climb-button').addEventListener('click',()=>act(()=>startClimb(state),'climb'));
 $('buddy-button').addEventListener('click',()=>act(()=>deployBuddies(state)));
 $('climb-mode').addEventListener('click',()=>{act(()=>cycleClimbMode(state),'climb-mode');$('viewport').focus();});
@@ -176,9 +180,9 @@ window.addEventListener('keydown',e=>{
   performAction(code);
 });
 function performAction(code){if(screen!=='game'||replay||pauseActive||settings.isOpen())return;if(code==='Tab'){if(state.phase!=='sandstorm')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}if(code==='Backquote'){restart();return;}if(starting()||frozen(state))return;
-  if(code==='KeyE')act(()=>collect(state));if(code==='Space')act(()=>place(state));if(code==='KeyQ')act(()=>drop(state),'drop');if(code==='KeyH')act(()=>startClimb(state));
+  if(code==='KeyE')act(()=>collect(state),'intake');if(code==='Space')act(()=>place(state),'score');if(code==='KeyQ')act(()=>drop(state),'drop');if(code==='KeyH')act(()=>startClimb(state),'climb');
   if(code==='KeyB')act(()=>deployBuddies(state));
-  if(code==='KeyC')act(()=>cycleClimbMode(state));
+  if(code==='KeyC')act(()=>cycleClimbMode(state),'climb-mode');
   if(code==='KeyK')act(()=>selectPiece(state.selectedPiece==='hatch'?'cargo':'hatch'),'piece-toggle');
   if(code.startsWith('Digit'))act(()=>changeLevel(state,Number(code.at(-1))),'level-'+code.at(-1));
 }
@@ -273,6 +277,7 @@ function updateUI(){
   document.querySelectorAll('[data-piece]').forEach(b=>{const active=b.dataset.piece===s.selectedPiece;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||stopped||p.hatchOnly&&b.dataset.piece==='cargo';});
   document.querySelectorAll('[data-level]').forEach(b=>{const active=Number(b.dataset.level)===r.level;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||stopped||Number(b.dataset.level)>p.maxLevel;});
   $('target-hint').textContent=r.climb?'Climbing…':s.action?.type==='shoot'?'Raising intake to shoot…':['climb','buddy'].includes(s.assist?.type)?'Aligning to HAB…':s.assist?'Aligning…':!r.held?pickup?'E · intake '+(pickup.type==='floor'?'floor ':'station ')+pickup.kind:'E · intake a game piece':status.ready?(r.held==='cargo'&&status.port?.structure==='ship'?'Space · shoot cargo':'Space · align & score'):status.reason==='occupied'?'Bay full · choose another':status.manualShip?'Space · release into cargo bay':r.level>1?`Move closer to rocket L${r.level}`:'Move closer to a scoring bay';$('target-hint').title=status.message;
+  if(online&&networkView.scorePending())$('target-hint').textContent='Scoring request…';
   $('target-name').textContent=(status.highlight||status.reason==='occupied')&&status.port?portLabel(status.port,r.held||s.selectedPiece):s.assist?.type==='station'?'Loading station · fixed intake height':status.manualShip?`Cargo ship · manual release from L${r.level}`:r.level>1?`Elevator L${r.level}`:'';
   const mechanism=mechanismProgress(s,p),progressPanel=$('lift-status').closest('.lift-progress');
   progressPanel.hidden=!mechanism.visible;progressPanel.classList.toggle('moving',mechanism.visible);progressPanel.classList.toggle('intaking',mechanism.intaking);progressPanel.classList.toggle('aligning',!!mechanism.aligning);$('lift-status').textContent=mechanism.label;$('lift-height').value=mechanism.value;$('lift-fill').style.width=mechanism.progress*100+'%';
