@@ -103,12 +103,13 @@ function touchesRobot(g,r){
   const x=dx*cos-dz*sin,z=dx*sin+dz*cos,y=g.y-r.y;
   return Math.hypot(x-clamp(x,-.43,.43),y-clamp(y,.025,.175),z-clamp(z,-.49,.49))<R+.015;
 }
-export function updateGamePieces(s,dt,profile,previousBodies){
+export function updateGamePieces(s,dt,profile,previousBodies,drivers){
   for(const g of s.pieces)if(g.active&&g.release)advanceShipSpill(g,dt);
   // Sleep the staged pile until a robot, intake, or loose cargo disturbs it.
-  const free=s.pieces.filter(g=>g.active&&g.kind==='cargo'&&!g.staged),robots=[s.robot,...(s.partners||[])];
+  const free=s.pieces.filter(g=>g.active&&g.kind==='cargo'&&!g.staged),robots=drivers?drivers.map(driver=>driver.robot):[s.robot,...(s.partners||[])];
+  const acquiring=new Set((drivers||[s]).map(driver=>driver.action?.pieceIndex));
   const wake=new Set(s.pieces.filter((g,i)=>g.active&&g.staged&&(
-    robots.some(r=>touchesRobot(g,r))||s.action?.pieceIndex===i||
+    robots.some(r=>touchesRobot(g,r))||acquiring.has(i)||
     free.some(b=>Math.hypot(b.x-g.x,b.y-g.y,b.z-g.z)<2*R+Math.hypot(b.vx,b.vy,b.vz)*dt)
   )).map(g=>g.depotId));
   for(const g of s.pieces)if(wake.has(g.depotId))g.staged=false;
@@ -117,15 +118,15 @@ export function updateGamePieces(s,dt,profile,previousBodies){
     // Sweep the actual accepted motion, including impact yaw. A cancelled turn
     // must not impart its requested motor speed to the ball.
     const velocity=previousBodies&&dt>0?{vx:(r.x-start.x)/dt,vy:(r.y-start.y)/dt,vz:(r.z-start.z)/dt,omega:yaw/dt}:{vx:r.vx||0,vy:r.vy||0,vz:r.vz||0,omega:angularVelocity(r)};
-    return {r,start,yaw,velocity,pose:{...r},boxes:robotCargoBoxes(r,i?{maxLevel:1,model:'scoop'}:profile)};
+    return {r,start,yaw,velocity,pose:{...r},boxes:robotCargoBoxes(r,drivers?profile(drivers[i]):i?{maxLevel:1,model:'scoop'}:profile)};
   });
-  const balls=s.pieces.filter(g=>g.active&&!g.staged&&!g.release&&g.kind==='cargo'&&s.action?.pieceIndex!==s.pieces.indexOf(g)),steps=Math.max(1,Math.ceil(dt*180)),step=dt/steps;
+  const balls=s.pieces.filter((g,i)=>g.active&&!g.staged&&!g.release&&g.kind==='cargo'&&!acquiring.has(i)),steps=Math.max(1,Math.ceil(dt*180)),step=dt/steps;
   for(let sub=0;sub<steps;sub++){
     const t=(sub+1)/steps;
     for(const body of bodies){const {r,start,pose}=body;pose.x=start.x+(r.x-start.x)*t;pose.y=start.y+(r.y-start.y)*t;pose.z=start.z+(r.z-start.z)*t;pose.heading=start.heading+body.yaw*t;pose.pitch=(start.pitch||0)+((r.pitch||0)-(start.pitch||0))*t;pose.roll=(start.roll||0)+((r.roll||0)-(start.roll||0))*t;body.frame=robotCargoFrame(pose);}
     for(const g of balls){if(!g.active)continue;g.grounded=false;g.vy-=9.81*step;g.vx*=Math.exp(-step*.025);g.vz*=Math.exp(-step*.025);g.x+=g.vx*step;g.y+=g.vy*step;g.z+=g.vz*step;}
     for(let iteration=0;iteration<2;iteration++){
-      for(const g of balls){if(!g.active)continue;environment(g,step,s);const bay=looseShipEntry(s,g);if(bay){g.active=false;s.flights.push({kind:'cargo',physics:'ship',fromLoose:true,x:g.x,y:g.y,z:g.z,vx:g.vx,vy:g.vy,vz:g.vz,time:0,duration:2.5,portId:bay.id,enteredPortId:bay.id});continue;}for(const body of bodies)robotContact(g,body,step);}
+      for(const g of balls){if(!g.active)continue;environment(g,step,s);const bay=looseShipEntry(s,g,!!drivers);if(bay){g.active=false;s.flights.push({kind:'cargo',physics:'ship',fromLoose:true,x:g.x,y:g.y,z:g.z,vx:g.vx,vy:g.vy,vz:g.vz,time:0,duration:2.5,portId:bay.id,enteredPortId:bay.id});continue;}for(const body of bodies)robotContact(g,body,step);}
       ballPairs(balls,step);
       // Positional correction by robots or other cargo must never be the last
       // operation: reassert the static enclosure after every contact pass.
@@ -140,5 +141,5 @@ export function updateGamePieces(s,dt,profile,previousBodies){
       g.rx=(g.rx||0)+(g.wx||0)*step;g.ry=(g.ry||0)+(g.wy||0)*step;g.rz=(g.rz||0)+(g.wz||0)*step;g.spin=Math.hypot(g.rx,g.rz);
     }
   }
-  updateHatchPanels(s,dt);
+  updateHatchPanels(s,dt,acquiring);
 }

@@ -34,6 +34,8 @@ export const PROFILES=[
 ];
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const multiplayerDrivers=new WeakMap();
+const scoringDriver=(state,alliance)=>(state.alliance===alliance?state:multiplayerDrivers.get(state)?.find(driver=>driver.alliance===alliance))||state;
 const approach=(a,b,amount)=>a+clamp(b-a,-amount,amount);
 export const profileFor=s=>PROFILES.find(p=>p.id===s.profileId)||PROFILES[0];
 export const portAnchor=(p,kind='hatch')=>kind==='cargo'&&p.structure==='rocket'?{x:Math.sign(p.x)*2.44+Math.sign(p.nx)*.025,z:Math.sign(p.z)*3.55-Math.sign(p.z)*.52,nx:0,nz:-Math.sign(p.z),y:.70+(p.level-1)*.71}:{x:p.x,z:p.z,nx:p.nx,nz:p.nz,y:kind==='cargo'?1.04:p.structure==='ship'?.48:.48+(p.level-1)*.71};
@@ -189,18 +191,21 @@ export function place(s){
     else s.action={type:'shoot',kind:'cargo',source:'ship-shot',portId:status.port.id,time:0,duration:.12,stage:'raise'};
     return 'Cargo shot — aim with the robot.';
   }
-  if(!status.ready){if(s.robot.held){const kind=s.robot.held,g=drop(s);if(kind==='cargo'&&g){g.pendingScore=true;return 'Cargo released.';}event(s,'miss',{reason:status.message});return 'Placement missed — the piece fell to the field.';}return status.message;}
+  if(!status.ready){if(s.robot.held){const kind=s.robot.held,g=drop(s);if(kind==='cargo'&&g){g.pendingScore=true;g.sourceAlliance=s.alliance;g.sourceId=s.playerId;return 'Cargo released.';}event(s,'miss',{reason:status.message});return 'Placement missed — the piece fell to the field.';}return status.message;}
   s.assist={portId:status.port.id,kind:s.robot.held,stage:'approach',time:0,stageTime:0,liftDistance:Math.abs(status.anchor.y-s.robot.y-s.robot.lift)};
   return 'Auto-align engaged. Drive to cancel.';
 }
-function fireShipCargo(s,portId){s.flights.push(launchShipCargo(s.robot,portId));s.robot.held=null;s.action=null;event(s,'cargo-shot',{portId,physics:true});}
+function fireShipCargo(s,portId){s.flights.push({...launchShipCargo(s.robot,portId),sourceAlliance:s.alliance,sourceId:s.playerId});s.robot.held=null;s.action=null;event(s,'cargo-shot',{portId,physics:true});}
 export function collect(s){
   const r=s.robot,p=profileFor(s);
   if(frozen(s)||s.assist||s.action||r.climb)return 'Robot is busy or stopped.';
   if(r.held)return 'One piece at a time. Press Q to drop.';
   if(s.selectedPiece==='cargo'&&p.hatchOnly)return 'This robot carries hatch panels only.';
   const target=intakeTarget(s,p);
-  if(target?.type==='floor'){s.action={type:'collect',kind:target.kind,time:0,duration:.62,stage:'lower',fromLift:r.lift,source:'floor',pieceIndex:target.pieceIndex};return 'Intaking floor piece…';}
+  if(target?.type==='floor'){
+    const drivers=multiplayerDrivers.get(s);
+    if(drivers?.some(driver=>driver!==s&&driver.action?.pieceIndex===target.pieceIndex))return 'The other robot is intaking this piece.';
+    s.action={type:'collect',kind:target.kind,time:0,duration:.62,stage:'lower',fromLift:r.lift,source:'floor',pieceIndex:target.pieceIndex};return 'Intaking floor piece…';}
   if(target?.type==='station'){s.assist={type:'station',kind:target.kind,stationZ:target.stationZ,time:0,stage:'approach',stageTime:0};return 'Aligning with the human player station…';}
   if(s.selectedPiece==='hatch'&&!p.floorHatch)return 'This intake cannot retrieve flat hatches. Use a loading station or choose a ground-intake robot.';
   return 'Move the intake near floor cargo or your loading station, then press E.';
@@ -261,6 +266,7 @@ export function deployBuddies(s){
 }
 function scorePiece(s,p,kind){
   if(p[kind])return false;
+  s=scoringDriver(s,p.alliance);
   const points=kind==='hatch'?2:3;
   p[kind]=true;p.cooldown=0;s.score[p.alliance]+=points;if(p.alliance===s.alliance){s.scored[kind]++;s.breakdown.pieces+=points;}
   if(kind==='cargo')p.cargoScored=true;
@@ -309,7 +315,7 @@ function updateAssist(s,dt){
         const goal=accurate?(port.structure==='ship'?shipCargoRest(port):{x:anchor.x-anchor.nx*depth,y:anchor.y-.04,z:anchor.z-anchor.nz*depth}):{x:anchor.x+anchor.nx*.34+anchor.nz*.24,y:.18+r.y,z:anchor.z+anchor.nz*.34-anchor.nx*.24};
         const final=accurate&&port.structure==='rocket'?(destination.hatch?rocketRest(destination):rocketExit(destination)):goal;
         event(s,'cargo-route',{intendedPortId:port.id,destinationPortId:destination.id,opposite:destination.id!==port.id,accurate});
-        s.flights.push({kind:'cargo',accurate,...start,entryDuration:duration,entry:goal,destination:final,intendedPortId:port.id,vx:(goal.x-start.x)/duration,vy:(goal.y-start.y+4.905*duration*duration)/duration,vz:(goal.z-start.z)/duration,time:0,duration:duration+(accurate&&port.structure==='rocket'?.45:0),portId:destination.id});r.held=null;
+        s.flights.push({kind:'cargo',sourceAlliance:s.alliance,sourceId:s.playerId,accurate,...start,entryDuration:duration,entry:goal,destination:final,intendedPortId:port.id,vx:(goal.x-start.x)/duration,vy:(goal.y-start.y+4.905*duration*duration)/duration,vz:(goal.z-start.z)/duration,time:0,duration:duration+(accurate&&port.structure==='rocket'?.45:0),portId:destination.id});r.held=null;
       }s.assist=null;
     }
   }else{a.stageTime=0;a.stage='approach';}
@@ -334,14 +340,15 @@ function updateStationAssist(s,dt){
 }
 function updateFlights(s,dt){
   for(const f of s.flights){
+    const shooter=multiplayerDrivers.get(s)?.find(driver=>driver.playerId===f.sourceId)||scoringDriver(s,f.sourceAlliance);
     if(f.physics==='ship'){
       const outcome=stepShipCargo(s,f,dt);if(!outcome)continue;f.done=true;
-      if(outcome.type==='retained'&&!outcome.port.cargo)scorePiece(s,outcome.port,'cargo');
+      if(outcome.type==='retained'&&!outcome.port.cargo)scorePiece(shooter,outcome.port,'cargo');
       else{
         const p=outcome.port,g=outcome.type==='rollout'?newPiece('cargo',p.x+p.nx*.23,p.z+p.nz*.23,.48):newPiece('cargo',f.x,f.z,Math.max(CARGO_RADIUS,f.y));
         g.vx=p?p.nx*.35:f.vx;g.vz=p?p.nz*.35:f.vz;g.vy=Math.min(0,f.vy);addPiece(s,g);
-        if(outcome.type==='loose')g.pendingScore=true;
-        else{event(s,'cargo-physical-miss',{portId:f.portId});announce(s,'Not scored');}
+        if(outcome.type==='loose'){g.pendingScore=true;g.sourceAlliance=f.sourceAlliance;g.sourceId=f.sourceId;}
+        else{event(shooter,'cargo-physical-miss',{portId:f.portId});announce(shooter,'Not scored');}
       }
       continue;
     }
@@ -352,24 +359,25 @@ function updateFlights(s,dt){
     }else{f.x+=f.vx*dt;f.y+=f.vy*dt;f.z+=f.vz*dt;f.vy-=9.81*dt;}
     if(f.time>=f.duration){
       const p=s.ports.find(p=>p.id===f.portId);
-      if(f.accurate!==false&&p&&!p.cargo&&(p.hatch||(p.structure==='ship'&&s.phase==='sandstorm')))scorePiece(s,p,'cargo');
+      if(f.accurate!==false&&p&&!p.cargo&&(p.hatch||(p.structure==='ship'&&s.phase==='sandstorm')))scorePiece(shooter,p,'cargo');
       else{
         // Start beyond the chosen face, so enclosure contact cannot shove the
         // rejected ball back through the center or out of the intended face.
         const out=f.accurate===false?{x:f.x,y:f.y,z:f.z}:p?.structure==='rocket'?rocketExit(p):{x:f.x,z:f.z,y:f.y};
         const g=newPiece('cargo',out.x,out.z,out.y);g.vx=f.accurate===false?f.vx*.55:p?.nx*.9||f.vx*.25;g.vz=f.accurate===false?f.vz*.55:p?.nz*.9||f.vz*.25;g.vy=f.accurate===false?f.vy:0;addPiece(s,g);
-        event(s,f.accurate===false?'mechanism-miss':'cargo-rollout',{piece:'cargo',portId:f.portId,intendedPortId:f.intendedPortId||f.portId});announce(s,'Not scored');
+        event(shooter,f.accurate===false?'mechanism-miss':'cargo-rollout',{piece:'cargo',portId:f.portId,intendedPortId:f.intendedPortId||f.portId});announce(shooter,'Not scored');
       }
     }
-  }s.flights=s.flights.filter(f=>!f.done&&f.time<f.duration);
+  }
+  for(let i=s.flights.length-1;i>=0;i--)if(s.flights[i].done||s.flights[i].time>=s.flights[i].duration)s.flights.splice(i,1);
 }
-function updatePieces(s,dt,previousBodies){
- updateGamePieces(s,dt,profileFor(s),previousBodies);
+function updatePieces(s,dt,previousBodies,drivers){
+ updateGamePieces(s,dt,drivers?profileFor:profileFor(s),previousBodies,drivers);
  for(const g of s.pieces)if(g.pendingScore){
   // A raised release can still fall through an upper ship opening. Only a
   // retained flight or an actual return to carpet resolves that attempt.
   if(!g.active)delete g.pendingScore;
-  else if(g.y<=CARGO_RADIUS+.015||g.grounded&&Math.hypot(g.vx,g.vy,g.vz)<.025){delete g.pendingScore;event(s,'cargo-physical-miss');announce(s,'Not scored');}
+  else if(g.y<=CARGO_RADIUS+.015||g.grounded&&Math.hypot(g.vx,g.vy,g.vz)<.025){delete g.pendingScore;const shooter=multiplayerDrivers.get(s)?.find(driver=>driver.playerId===g.sourceId)||scoringDriver(s,g.sourceAlliance);event(shooter,'cargo-physical-miss');announce(shooter,'Not scored');}
  }
 }
 function updateClimb(s,dt){
@@ -377,10 +385,34 @@ function updateClimb(s,dt){
   if(c.stage==='prepare'&&r.lift+r.y>=.73&&(!c.buddy||s.buddyRampFold>=.999)){c.stage='lift';c.stageTime=0;}
   if(advanceClimb(r,c,dt)){if(c.buddy)s.buddyRaised=true;event(s,'climb-complete',{level:c.target,buddy:c.buddy});announce(s,`HAB level ${c.target} reached${c.buddy?' with both partners supported':''}.`);r.climb=null;}
 }
+function stopForReset(s){
+  s.transitionDone=true;
+  for(const robot of [s.robot,...s.partners]){
+    robot.vx=0;robot.vz=0;robot.omega=0;robot.impactOmega=0;
+  }
+  s.robot.driveVelocity=0;s.robot.liftVelocity=0;
+}
 function beginReset(s){
-  s.transitionDone=true;s.robot.vx=0;s.robot.vz=0;s.robot.omega=0;s.robot.impactOmega=0;for(const partner of s.partners){partner.omega=0;partner.impactOmega=0;partner.vx=0;partner.vz=0;}s.robot.driveVelocity=0;s.robot.liftVelocity=0;
+  stopForReset(s);
   // At Sandstorm's end uncovered cargo-ship bays tip and release their cargo.
-  for(const p of s.ports)if(p.structure==='ship'&&p.cargo&&!p.hatch){const points=p.presetCargo&&!p.cargoScored?0:3;p.cargo=false;s.score[p.alliance]-=points;if(p.alliance===s.alliance){if(p.presetCargo)s.breakdown.preset-=points;else {s.breakdown.pieces-=points;s.scored.cargo=Math.max(0,s.scored.cargo-1);}}p.presetCargo=false;p.cargoScored=false;addPiece(s,beginShipSpill(p));event(s,'cargo-spill',{portId:p.id,points:-points});}
+  for(const port of s.ports){
+    if(port.structure!=='ship'||!port.cargo||port.hatch)continue;
+    const points=port.presetCargo&&!port.cargoScored?0:3;
+    const owner=scoringDriver(s,port.alliance);
+    s.score[port.alliance]-=points;
+    if(port.alliance===owner.alliance){
+      if(port.presetCargo)owner.breakdown.preset-=points;
+      else{
+        owner.breakdown.pieces-=points;
+        owner.scored.cargo=Math.max(0,owner.scored.cargo-1);
+      }
+    }
+    port.cargo=false;
+    port.presetCargo=false;
+    port.cargoScored=false;
+    addPiece(s,beginShipSpill(port));
+    event(owner,'cargo-spill',{portId:port.id,points:-points});
+  }
   announce(s,'Field reset · 3 seconds · robots stopped');
 }
 function settleMatch(s,dt){
@@ -393,6 +425,10 @@ function settleMatch(s,dt){
   }
   if(s.elapsed>=s.habEvaluationAt-1e-8)return false;
   s.phase='settling';
+  coastRobot(s,dt);resolveRobots(s);updateFlights(s,dt);updatePieces(s,dt);return true;
+}
+function coastRobot(s,dt){
+  const r=s.robot;
   // Disable powered climbing/steering. The deployed lift holds its physical
   // pose; it must not finish a climb or retract low supports after the horn.
   if(!r.climb){r.vx*=Math.exp(-dt*12);r.vz*=Math.exp(-dt*12);moveRobot(s,r.vx,r.vz,dt);}
@@ -400,10 +436,10 @@ function settleMatch(s,dt){
   r.omega=0;r.liftVelocity=0;
   for(const body of [r,...s.partners])if(body!==r&&!body.loaded){body.omega=0;body.vx=(body.vx||0)*Math.exp(-dt*10);body.vz=(body.vz||0)*Math.exp(-dt*10);const x=body.x+body.vx*dt,z=body.z+body.vz*dt;if(partnerCanMove(body,x,z)){body.x=x;body.z=z;}else{body.vx=0;body.vz=0;}}
   for(const body of [r,...s.partners])if(!(body===r?r.climb:body.loaded))stepImpactRotation(body,dt,heading=>partnerCanMove(body,body.x,body.z,heading));
-  updatePartners(s,profileFor(s),0,partnerCanMove);resolveRobots(s);updateFlights(s,dt);updatePieces(s,dt);return true;
+  updatePartners(s,profileFor(s),0,partnerCanMove);
 }
 function finish(s){
-  const level=habLevel(s),points=s.exitedHab?[0,3,6,12][level]:0,buddy=buddyBonus(s);s.breakdown.hab=points;s.breakdown.buddy=buddy;s.habPoints??={red:0,blue:0};s.habPoints[s.alliance]=points+buddy;s.score[s.alliance]+=points+buddy;s.mode='finished';s.phase='finished';s.robot.vx=0;s.robot.vz=0;
+  const level=habLevel(s),points=s.exitedHab?[0,3,6,12][level]:0,buddy=buddyBonus(s);s.breakdown.hab=points;s.breakdown.buddy=buddy;s.habPoints??={red:0,blue:0};s.habPoints[s.alliance]=(multiplayerDrivers.has(s)?s.habPoints[s.alliance]:0)+points+buddy;s.score[s.alliance]+=points+buddy;s.mode='finished';s.phase='finished';s.robot.vx=0;s.robot.vz=0;
   s.robot.driveVelocity=0;s.robot.liftVelocity=0;s.rankingPoints=rankingPoints(s);event(s,'match-end',{habLevel:level,habPoints:points});announce(s,`Match complete · HAB +${points}`);
 }
 export function finishPractice(s){if(s.mode==='sandbox'){s.matchType='practice';finish(s);}}
@@ -414,7 +450,14 @@ export function tick(s,input={},dt=1/60){
   if(s.phase==='field-reset'){
     if(!s.transitionDone)beginReset(s);s.robot.vx=0;s.robot.vz=0;s.robot.omega=0;updateFlights(s,dt);updatePieces(s,dt);return;
   }
-  const r=s.robot,p=profileFor(s),previousBodies=[r,...s.partners].map(({x,y,z,heading,pitch=0,roll=0})=>({x,y,z,heading,pitch,roll}));
+  const previousBodies=[s.robot,...s.partners].map(bodyPose);
+  for(const port of s.ports)port.cooldown=Math.max(0,port.cooldown-dt);
+  advanceRobot(s,input,dt);
+  updateFlights(s,dt);updatePieces(s,dt,previousBodies);
+}
+function bodyPose({x,y,z,heading,pitch=0,roll=0}){return {x,y,z,heading,pitch,roll};}
+function advanceRobot(s,input,dt){
+  const r=s.robot,p=profileFor(s);
   if(!(s.assist?.kind==='hatch'&&s.assist.stage==='transfer')){r.placementProgress=Math.max(0,(r.placementProgress||0)-dt/SCORING_TIMING.hatchRetract);if(!r.placementProgress)delete r.placementPortId;}
   r.massKg=s.massKg;
   for(const body of [r,...s.partners]){
@@ -422,7 +465,6 @@ export function tick(s,input={},dt=1/60){
    if(held)body.impactOmega=0;
    else stepImpactRotation(body,dt,heading=>partnerCanMove(body,body.x,body.z,heading)&&(body!==r||habDriveAllowed(s,{...r,heading})),{driven:body===r});
   }
-  for(const port of s.ports)port.cooldown=Math.max(0,port.cooldown-dt);
   const manual=Math.abs(input.forward||0)+Math.abs(input.strafe||0)+Math.abs(input.turn||0)>.01;
   if(manual&&s.assist){const transferring=s.assist.type!=='station'&&s.assist.stage==='transfer'&&s.assist.stageTime>.25;s.assist=null;if(transferring)drop(s);announce(s,transferring?'Transfer interrupted — piece dropped.':'Manual control — auto-align cancelled.');}
   if(r.climb)updateClimb(s,dt);
@@ -452,7 +494,92 @@ export function tick(s,input={},dt=1/60){
   }
   if(s.mode==='match'&&s.phase==='sandstorm'&&!s.sandstormAwarded&&crossedHabLine(r,s.alliance)){const points=s.startingLevel===2?6:3;s.sandstormAwarded=true;s.breakdown.sandstorm+=points;s.score[s.alliance]+=points;event(s,'hab-exit',{points});announce(s,`Sandstorm bonus · +${points}`);}
   if(crossedHabLine(r,s.alliance))s.exitedHab=true;updatePartners(s,p,dt,partnerCanMove);resolveRobots(s);securePartners(s);
-  updateFlights(s,dt);updatePieces(s,dt,previousBodies);
+}
+// Every driver owns a robot and mechanism state. The room contains one field.
+const sharedKeys=['ports','pieces','score','flights','habPoints'];
+export function linkMatch(field,drivers){
+  for(const driver of drivers){
+    Object.assign(driver,field);
+    multiplayerDrivers.set(driver,drivers);
+  }
+  return drivers;
+}
+export function createRoomMatch(players){
+  const lanes={red:0,blue:0};
+  const drivers=players.map(player=>{
+    const side=player.alliance==='red'?-1:1;
+    const z=[-1.1,0,1.1][lanes[player.alliance]++];
+    const driver=createState(player.profileId,player.alliance,undefined,'match',{
+      matchType:'playoff',startPose:{x:side*6.46,z,heading:-side*Math.PI/2}
+    });
+    driver.playerId=player.id;
+    driver.partners=[];
+    return driver;
+  });
+  const field=Object.fromEntries(sharedKeys.map(key=>[key,drivers[0][key]]));
+  linkMatch(field,drivers);
+  return {field,drivers};
+}
+export function serializeRoomMatch({field,drivers}){
+  return {field,drivers:drivers.map(driver=>{
+    const copy={...driver,events:[]};
+    for(const key of sharedKeys)delete copy[key];
+    return copy;
+  })};
+}
+export function tickRoomMatch(drivers,inputs,dt=1/60){
+  const world=drivers[0];
+  if(world.mode==='finished')return;
+  world.elapsed+=dt;
+  const phase=phaseAt(world);
+  for(const driver of drivers){
+    driver.elapsed=world.elapsed;
+    driver.phase=phase;
+    driver.matchTime=Math.min(150,world.elapsed-Math.min(3,Math.max(0,world.elapsed-15)));
+  }
+  const previous=drivers.map(driver=>bodyPose(driver.robot));
+  if(phase!=='sandstorm'&&!world.transitionDone){
+    beginReset(world);
+    for(const driver of drivers.slice(1)){stopForReset(driver);announce(driver,world.notice);}
+  }
+  if(phase==='finished'||phase==='settling'){
+    if(!world.habEvaluationAt){
+      for(const driver of drivers){
+        driver.habEvaluationAt=158;
+        driver.assist=null;
+        driver.action=null;
+        announce(driver,'Time expired · assessing final position');
+      }
+    }
+    if(world.elapsed>=158-1e-8){
+      for(const driver of drivers){driver.elapsed=158;finish(driver);}
+      return;
+    }
+    for(const driver of drivers){driver.phase='settling';coastRobot(driver,dt);}
+  }else if(phase!=='field-reset'){
+    for(const port of world.ports)port.cooldown=Math.max(0,port.cooldown-dt);
+    for(const driver of drivers)advanceRobot(driver,inputs[driver.playerId]||{},dt);
+  }
+  if(phase!=='field-reset')resolveRobotContacts(drivers.map(driver=>driver.robot),{
+    canMove:(robot,x,z)=>partnerCanMove(robot,x,z)&&habDriveAllowed(drivers.find(driver=>driver.robot===robot),{...robot,x,z}),
+    locked:robot=>!!robot.climb
+  });
+  updateFlights(world,dt);
+  updatePieces(world,dt,previous,drivers);
+}
+export function applyDuelAction(driver,action){
+  if(frozen(driver))return;
+  const commands={intake:collect,score:place,drop,climb:startClimb,'climb-mode':cycleClimbMode};
+  if(Object.hasOwn(commands,action)){
+    const message=commands[action](driver);
+    if(typeof message==='string')announce(driver,message);
+  }else if(['level-1','level-2','level-3'].includes(action)){
+    changeLevel(driver,Number(action.at(-1)));
+  }else if(['piece-hatch','piece-cargo','piece-toggle'].includes(action)){
+    const piece=action==='piece-toggle'?(driver.selectedPiece==='hatch'?'cargo':'hatch'):action.slice(6);
+    if(piece==='cargo'&&profileFor(driver).hatchOnly)announce(driver,'This robot only handles hatch panels.');
+    else driver.selectedPiece=piece;
+  }
 }
 export const snapshot=s=>JSON.parse(JSON.stringify(s));
 export function validateReplay(data){

@@ -57,11 +57,11 @@ export function shipCargoContacts(s,g,dt,boxContact,contact){
 }
 // Loose cargo dropped from a raised elevator may fall through the real upper
 // opening. Hand it to the same bay flight/scoring path as a normal shot.
-export function looseShipEntry(s,g){
+export function looseShipEntry(s,g,allAlliances=false){
  const contained=containedShipPort(s,g);if(contained)return contained;
  if(g.y<.80||g.y>T-R||g.vy>0||Math.abs(g.x)>F||Math.abs(g.z)>W)return null;
  return s.ports.find(p=>{
-  if(p.structure!=='ship'||p.alliance!==s.alliance||p.cargo||s.flights.some(f=>f.enteredPortId===p.id))return false;
+  if(p.structure!=='ship'||(!allAlliances&&p.alliance!==s.alliance)||p.cargo||s.flights.some(f=>f.enteredPortId===p.id))return false;
   const b=shipBayBounds(p),margin=R+.016;
   if(g.x<b.x0+margin||g.x>b.x1-margin||g.z<b.z0+margin||g.z>b.z1-margin)return false;
   return p.nx?Math.abs(g.x)>RF+R:Math.abs(g.z)>RW+R;

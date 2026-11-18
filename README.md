@@ -1,4 +1,4 @@
-# DeepSim 0.9.34
+# DeepSim 0.9.36
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -8,17 +8,24 @@ Drag the robot icon in either starting-position preview to choose a legal L1 or 
 
 Double-click **Open DeepSim.command**. Keep its Terminal window open while playing. The launcher opens http://localhost:4173 in your browser. Press Control-C in that Terminal window to stop the server. If macOS opens the launcher as text, open Terminal in this folder and run `zsh 'Open DeepSim.command'`.
 
-The launcher uses an installed Node.js, or the existing Codex Node runtime on this Mac. On another computer, install Node.js from https://nodejs.org first. No package installation or build is required. The simulator runs locally; this launcher does not create a multiplayer server.
+The launcher uses an installed Node.js, or the existing Codex Node runtime on this Mac. On another computer, install Node.js from https://nodejs.org first. No package installation or build is required. The launcher serves singleplayer and private multiplayer rooms on this computer.
 
-## Hosting
+## Play a private multiplayer match
 
-Public Site: https://deepspacesim-training.aceticisle1.chatgpt.site/
+1. Open [DeepSim](https://deepspacesim-training.aceticisle1.chatgpt.site/) and select **Multiplayer → Create room**.
+2. Share the room code. Each player opens DeepSim in their browser and enters it under **Join room**.
+3. Choose a robot and alliance. Each side has three seats. The host can start with the connected roster, including uneven teams or a solo practice match.
+4. The game uses the usual DeepSim driver controls. The match clock continues while a driver has a menu open or disconnects.
 
-Source synchronization and publication use the supported Sites workflow for project `appgprj_6af6075667d08191bd3ef9d31b6b9954`. Local launchers serve the same static files.
+The local launcher remains available. To host on a local network, run `npm run start:lan` and use the same printed LAN address on each computer.
+
+The public build runs on the existing Sites origin, with the browser assets served alongside the room API. Room state is stored in D1 and versioned writes prevent overlapping requests from replacing each other's work. Players send inputs, and the server advances the shared physics using its own clock. Browser rendering interpolates server snapshots. This release supports up to six human drivers with standard robot handling. Buddy platforms and multiplayer replay capture are future work.
+
+Publish future builds using the existing Sites project and the Worker build from `npm run build`. Install the build dependency with `npm ci` when needed. Preserve the `DB` binding and applied migrations.
 
 ## Verification
 
-Run `npm test` or `node --test tests/*.test.mjs` from this folder. The current suite has 260 passing tests. Latest browser checks and screenshots are in `research/v0934/`; earlier release evidence remains in the versioned research folders.
+Run `npm test` or `node --test tests/*.test.mjs` from this folder. The suite includes multiplayer room, shared scoring and robot-contact checks. Earlier browser checks and screenshots are in `research/v0934/`; earlier release evidence remains in the versioned research folders.
 
 The supplied official game animation was reviewed around 0:39–0:44 for depot layout and 1:20–1:25 for cargo release. The cargo-ship model uses simplified geometry. Existing replay bay IDs remain compatible, but older recorded robot paths may not line up with the revised bay positions.
 

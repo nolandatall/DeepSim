@@ -1,0 +1,34 @@
+#multiplayer-dialog { width: min(35rem, calc(100vw - 2rem)); }
+#multiplayer-dialog h2 { margin-bottom: 1rem; }
+#multiplayer-dialog label, #multiplayer-dialog p { font-size: .95rem; line-height: 1.5; }
+#multiplayer-dialog label { display: block; margin-bottom: .45rem; }
+#multiplayer-create { margin: .9rem 0 1.1rem; }
+.multiplayer-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: .55rem; }
+.multiplayer-room, .multiplayer-roster {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .7rem;
+  margin-bottom: .9rem;
+}
+.multiplayer-room strong { display: block; color: #ffd371; font: bold 1.4rem monospace; letter-spacing: .12em; }
+.multiplayer-roster > div { display: grid; gap: .35rem; background: #1a2949; border-left: .2rem solid #ed4053; border-radius: .35rem; padding: .75rem; }
+.multiplayer-roster > div + div { border-color: #428dff; }
+.multiplayer-roster span, #multiplayer-seat { font-size: .85rem; color: #b7c6e5; }
+#multiplayer-code, #multiplayer-profile {
+  min-width: 0; max-width: 100%; font-size: 1rem; padding: .65rem; border: 1px solid #6e87b0;
+  border-radius: .35rem; background: #18264a; color: #fff;
+}
+#multiplayer-code { flex: 1 1 10rem; text-transform: uppercase; }
+#multiplayer-profile { margin-bottom: .85rem; }
+#multiplayer-status { color: #ffd371; margin-top: .8rem; }
+#multiplayer-status:empty { display: none; }
+#multiplayer-connection { max-width: 17rem; color: #ffd371; font-size: .8rem; }
+
+.multiplayer-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.multiplayer-roster ul { list-style: none; padding: 0; margin: 0; }
+.multiplayer-roster li { font-size: .9rem; padding: .35rem 0; color: #d2def5; }
+.multiplayer-roster li + li { border-top: 1px solid #526484; }
+.multiplayer-roster .open-seat { color: #a9b8d4; }
+.multiplayer-choices { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; }
+#multiplayer-alliance { margin-bottom: .85rem; max-width: 100%; padding: .65rem; color: #fff; background: #18264a; border: 1px solid #6e87b0; border-radius: .35rem; }
+#multiplayer-start-note { margin-bottom: .7rem; }

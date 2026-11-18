@@ -10,4 +10,4 @@ if [[ ! -x "$sim_node" ]]; then
   exit 1
 fi
 print 'DeepSim is running. Keep this window open while you play. Press Control-C to stop.'
-SIM_OPEN_BROWSER=1 "$sim_node" server.mjs
+SIM_OPEN_BROWSER=1 "$sim_node" server.mjs "$@"

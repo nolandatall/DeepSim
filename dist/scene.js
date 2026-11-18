@@ -126,7 +126,7 @@ export function createScene(container,initial){
   let renderFps=60,pixelRatio=Math.min(devicePixelRatio,1.15),qualityTime=0,frameCount=0;
   const kit={mat,metal,dark,red,blue,box,cylinder,hatch,cargo,ink};
   let robotModel,robot,carriage,heldPanel,heldCargo,transferPiece,profileId='',allianceId='';
-  const buddyVisuals=[];
+  const buddyVisuals=[],opponentModels=new Map();
   function buildRobot(s){
     if(robot)scene.remove(robot);
     robotModel=createRobotModel(profileFor(s),s.alliance,kit);robot=robotModel.group;carriage=robotModel.carriage;heldPanel=robotModel.heldPanel;heldCargo=robotModel.heldCargo;scene.add(robot);
@@ -163,6 +163,25 @@ export function createScene(container,initial){
     }
     while(buddyVisuals.length<(s.partners||[]).length){const model=createRobotModel(PROFILES[1],s.alliance,kit);model.group.traverse(o=>o.castShadow=false);scene.add(model.group);buddyVisuals.push(model);}
     buddyVisuals.forEach((model,i)=>{const partner=s.partners?.[i];model.group.visible=!!partner;if(partner)poseRobot(model,{...partner,lift:.31,held:null,climb:null},PROFILES[1],{selected:false});});
+    const activeOpponents=new Set((s.remoteRobots||[]).map(robot=>robot.id+':'+robot.alliance+':'+robot.profileId));
+    for(const [key,model] of opponentModels)if(!activeOpponents.has(key)){
+      scene.remove(model.group);
+      opponentModels.delete(key);
+    }
+    for(const opponent of s.remoteRobots||[]){
+      const key=opponent.id+':'+opponent.alliance+':'+opponent.profileId;
+      let model=opponentModels.get(key);
+      if(!model){
+        model=createRobotModel(profileFor(opponent),opponent.alliance,kit);
+        model.group.traverse(mesh=>mesh.castShadow=false);
+        scene.add(model.group);
+        opponentModels.set(key,model);
+      }
+      model.group.visible=true;
+      poseRobot(model,opponent,profileFor(opponent),{selected:false,dt});
+      const port=s.ports.find(candidate=>candidate.id===opponent.placementPortId);
+      if(port)poseHatchPlacement(model,portAnchor(port),opponent.placementProgress||0);
+    }
     while(pieceVisuals.length<s.pieces.length)pieceVisuals.push(null);
     for(let i=0;i<pieceVisuals.length;i++){
       const g=s.pieces[i];if(!g){if(pieceVisuals[i])pieceVisuals[i].visible=false;continue;}

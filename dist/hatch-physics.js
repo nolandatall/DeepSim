@@ -28,8 +28,8 @@ function shipContact(g){
   const faces=[[g.x+2.68,-1,0],[2.68-g.x,1,0],[g.z+.71,0,-1],[.71-g.z,0,1]].sort((a,b)=>a[0]-b[0]);
   const [depth,nx,nz]=faces[0];rebound(g,nx,nz,R+depth);
 }
-export function updateHatchPanels(s,dt){
-  const panels=s.pieces.filter((g,i)=>g.active&&g.kind==='hatch'&&s.action?.pieceIndex!==i);
+export function updateHatchPanels(s,dt,acquiring=new Set([s.action?.pieceIndex])){
+  const panels=s.pieces.filter((g,i)=>g.active&&g.kind==='hatch'&&!acquiring.has(i));
   const speed=Math.max(0,...panels.map(g=>Math.hypot(g.vx,g.vz)));
   const steps=Math.max(1,Math.ceil(dt*180),Math.ceil(dt*speed/(R*.45))),step=dt/steps;
   for(let sub=0;sub<steps;sub++)for(const g of panels){
