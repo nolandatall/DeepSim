@@ -15,10 +15,12 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
         dialog.showModal();
       },
       leave(){dialog.close();},
-      queue(){}
+      queue(){},
+      wake(){}
     };
   }
-  let seat=null,room=null,actions=[],sequence=0,busy=false,timer,failedSince=0,generation=0,commandVersion=0;
+  let seat=null,room=null,actions=[],sequence=0,actionId=0,busy=false,timer,failedSince=0,generation=0,syncing=null;
+  let lastInput={},lastSentAt=0;
   const profiles=PROFILES.filter(p=>!p.buddyCapacity);
   for(const p of profiles)profile.append(new Option(p.name,p.id));
   profile.value='high-swerve';
@@ -71,14 +73,14 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     start.hidden=!room.host;
     start.disabled=busy||!canStart();
   }
-  function accept(next){
+  function accept(next,rtt=0){
     if(next.stage==='abandoned'){leave(false);status.textContent='The other player closed the room.';onEnd('The other player closed the room.');return;}
     room=next;
     if(next.state){
       if(dialog.open)dialog.close();
       const disconnected=next.roster.some(player=>player.id!==next.seatId&&!player.connected);
       onConnection(disconnected&&next.stage==='match'?'A player disconnected · match clock running':'');
-      onMatch(next);
+      onMatch(next,rtt);
     }else refreshLobby();
   }
   async function open(defaultProfile){
@@ -99,7 +101,7 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   }
   async function command(body){
     if(busy)return;
-    ++commandVersion;
+    syncing=null;
     setBusy(true);
     clearTimeout(timer);
     const current=generation;
@@ -110,29 +112,30 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
         if(next.token)request({type:'leave',code:next.code,token:next.token}).catch(()=>{});
         return;
       }
-      if(next.token){seat={code:next.code,token:next.token};sequence=0;}
+      if(next.token){seat={code:next.code,token:next.token};sequence=actionId=0;}
       accept(next);
     }catch(error){if(current===generation)status.textContent=error.message;}
     finally{if(current===generation){setBusy(false);refreshLobby();schedule();}}
   }
-  function schedule(delay=room?.stage==='match'?110:550){
+  function schedule(delay=room?.stage==='match'?Math.max(0,80-(performance.now()-lastSentAt)):550){
     clearTimeout(timer);
     if(seat)timer=setTimeout(sync,delay);
   }
   async function sync(){
-    if(!seat||busy)return;
-    const current=generation;
-    const version=commandVersion;
-    const pending=actions.splice(0,8);
+    if(!seat||busy||syncing)return;
+    const current=syncing=Symbol();
+    const sentAt=lastSentAt=performance.now();
+    lastInput=input();
+    let retry;
     try{
-      const next=await request({...seat,type:'sync',seq:++sequence,input:input(),actions:pending});
-      if(current!==generation||version!==commandVersion)return;
+      const next=await request({...seat,type:'sync',seq:++sequence,input:lastInput,commands:actions.slice(0,8)});
+      if(current!==syncing)return;
+      actions=actions.filter(action=>action.id>next.actionAck);
       if(failedSince)status.textContent='';
       failedSince=0;
-      accept(next);
-      schedule();
+      accept(next,performance.now()-sentAt);
     }catch(error){
-      if(current!==generation||version!==commandVersion)return;
+      if(current!==syncing)return;
       failedSince||=Date.now();
       if(error.status===404||error.status===401||Date.now()-failedSince>15000){
         leave(false);
@@ -141,12 +144,15 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
       }else{
         onConnection('Reconnecting to room…');
         if(dialog.open)status.textContent='Reconnecting to room…';
-        schedule(350);
+        retry=error.status===409?100:350;
       }
+    }finally{
+      if(current===syncing){syncing=null;schedule(retry);}
     }
   }
   function leave(notify=true){
     ++generation;
+    syncing=null;
     clearTimeout(timer);
     const oldSeat=seat;
     actions=[];seat=null;room=null;failedSince=0;
@@ -167,7 +173,17 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   get('close-multiplayer').onclick=()=>leave();
   get('multiplayer-leave').onclick=()=>leave();
   dialog.addEventListener('cancel',event=>{event.preventDefault();leave();});
-  return {open,leave,queue(action){
-    if(room?.stage==='match'&&room.countdown===0&&!failedSince&&actions.length<8)actions.push(action);
+  const live=()=>room?.stage==='match'&&room.countdown===0&&!failedSince;
+  return {open,leave,wake(){
+    if(!live()||syncing||busy)return;
+    const command=input();
+    if(['forward','strafe','turn'].some(key=>Math.abs((command[key]||0)-(lastInput[key]||0))>.06)){
+      clearTimeout(timer);
+      sync();
+    }
+  },queue(action){
+    if(!live()||actions.length>=8)return;
+    actions.push({id:++actionId,action});
+    if(!syncing)schedule(0);
   }};
 }

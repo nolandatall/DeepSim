@@ -1,4 +1,4 @@
-# DeepSim 0.9.37
+# DeepSim 0.9.38
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -19,7 +19,7 @@ The launcher uses an installed Node.js, or the existing Codex Node runtime on th
 
 The local launcher remains available. To host on a local network, run `npm run start:lan` and use the same printed LAN address on each computer.
 
-The public build runs on the existing Sites origin, with the browser assets served alongside the room API. Room state is stored in D1 and versioned writes prevent overlapping requests from replacing each other's work. Players send inputs, and the server advances the shared physics using its own clock. Browser rendering interpolates server snapshots. This release supports up to six human drivers with standard robot handling. Buddy platforms and multiplayer replay capture are future work.
+The public build runs on the existing Sites origin, with the browser assets served alongside the room API. Room state is stored in D1 and versioned writes prevent overlapping requests from replacing each other's work. The server simulates the shared field, collisions and scoring on its own clock. The browser predicts local driving at 60 Hz and corrects it from server snapshots. Other robots and moving pieces use buffered interpolation. Input changes can trigger an immediate request, and action IDs let the client safely retry unacknowledged button presses. This release supports up to six human drivers with standard robot handling. Buddy platforms and multiplayer replay capture are future work.
 
 Publish future builds using the existing Sites project and the Worker build from `npm run build`. Install the build dependency with `npm ci` when needed. Preserve the `DB` binding and applied migrations.
 

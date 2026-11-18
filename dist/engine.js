@@ -1,5 +1,5 @@
 import {SCORING_TIMING,hatchStrokeProgress} from './scoring-timing.js';
-import {resolveRobotContacts,stepImpactRotation,robotInertia} from './robot-contacts.js';
+import {bumperContact,resolveRobotContacts,stepImpactRotation,robotInertia} from './robot-contacts.js';
 import {supportedPartner,BUDDY_CRAWL_SPEED,BUDDY_DECK,buddyDeckHeight,BUDDY_FRAME,buddyWorld,deckSlot,buddySweepBlocked,buddyFrameSegments} from './buddy-platforms.js';
 import {loadingStationOverlap,loadingStationBlocked,STATION_APPROACH_X} from './loading-stations.js';
 import {normalizeHandling} from './handling-presets.js';
@@ -456,6 +456,27 @@ export function tick(s,input={},dt=1/60){
   updateFlights(s,dt);updatePieces(s,dt,previousBodies);
 }
 function bodyPose({x,y,z,heading,pitch=0,roll=0}){return {x,y,z,heading,pitch,roll};}
+function manualDrive(s,p,input,dt){
+  const r=s.robot,oldHeading=r.heading;
+  updateDrive(r,p,input,s.speedScale,s.turnScale||1,s.acceleration||12,s.driveFrame,dt);
+  if(s.buddyDeployment>.02){const delta=wrap(r.heading-oldHeading);r.heading=oldHeading+clamp(delta,-.35*dt,.35*dt);r.omega=clamp(r.omega,-.35,.35);}
+  if(!assemblyFits(s,r)||(robotBlocked(r.x,r.z,r.heading)&&robotOverlap(r.x,r.z,r.heading)>=robotOverlap(r.x,r.z,oldHeading)-1e-8)||heldCargoBlocked(r,r.x,r.z,r.heading)||!habDriveAllowed(s,r,{...r,heading:oldHeading})||!canTraverse({...r,heading:oldHeading},r)){r.heading=oldHeading;r.omega=0;}
+  moveRobot(s,r.vx,r.vz,dt);
+}
+// Predict only local drivetrain motion. The room owns robot impacts, mechanisms and scoring.
+export function predictRoomDrive(s,input,dt){
+  const r=s.robot;
+  if(frozen(s)||r.climb||s.assist)return;
+  const previous={...r};
+  manualDrive(s,profileFor(s),input,dt);
+  for(const other of s.remoteRobots){
+    const contact=bumperContact(r,other);
+    if(contact&&contact.depth>(bumperContact(previous,other)?.depth||0)+1e-5){
+      Object.assign(r,previous,{vx:0,vz:0,omega:0,driveVelocity:0});
+      break;
+    }
+  }
+}
 function advanceRobot(s,input,dt){
   const r=s.robot,p=profileFor(s);
   if(!(s.assist?.kind==='hatch'&&s.assist.stage==='transfer')){r.placementProgress=Math.max(0,(r.placementProgress||0)-dt/SCORING_TIMING.hatchRetract);if(!r.placementProgress)delete r.placementPortId;}
@@ -471,10 +492,7 @@ function advanceRobot(s,input,dt){
   else if(s.assist)updateAssist(s,dt);
   else if(s.buddyRaised||s.buddyUnloading){r.vx=0;r.vz=0;r.driveVelocity=0;r.omega=0;}
   else{
-    const oldHeading=r.heading;updateDrive(r,p,input,s.speedScale,s.turnScale||1,s.acceleration||12,s.driveFrame,dt);
-    if(s.buddyDeployment>.02){const delta=wrap(r.heading-oldHeading);r.heading=oldHeading+clamp(delta,-.35*dt,.35*dt);r.omega=clamp(r.omega,-.35,.35);}
-    if(!assemblyFits(s,r)||(robotBlocked(r.x,r.z,r.heading)&&robotOverlap(r.x,r.z,r.heading)>=robotOverlap(r.x,r.z,oldHeading)-1e-8)||heldCargoBlocked(r,r.x,r.z,r.heading)||!habDriveAllowed(s,r,{...r,heading:oldHeading})||!canTraverse({...r,heading:oldHeading},r)){r.heading=oldHeading;r.omega=0;}
-    moveRobot(s,r.vx,r.vz,dt);
+    manualDrive(s,p,input,dt);
     const desiredLift=s.action?.type==='shoot'?1.04-r.y:s.action?.source==='floor'?(s.action.kind==='hatch'?(s.action.stage==='lower'?.12:.33):.19):.48+(r.level-1)*.71;updateLift(r,p,desiredLift,dt);
   }
   if(s.action?.source==='floor'&&!floorPickupReach(r,s.pieces[s.action.pieceIndex])){

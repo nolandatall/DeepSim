@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {createMemoryRoomStore,createRoomAPI} from '../multiplayer-room.mjs';
-import {createRoomMatch,tickRoomMatch,newPiece} from '../dist/engine.js';
+import {createRoomMatch,tickRoomMatch,newPiece,predictRoomDrive} from '../dist/engine.js';
+import {createMultiplayerView} from '../dist/multiplayer-view.js';
 import {shipCargoRest} from '../dist/ship-layout.js';
 import {bumperContact} from '../dist/robot-contacts.js';
 
@@ -98,6 +99,64 @@ test('server-side input expires while the remaining drivers can keep the match g
     await from(host,'sync',{seq:index+2});
   }
   assert.equal((await from(host,'sync',{seq:16})).state.remoteRobots[0].vx,0);
+});
+
+test('retried control commands are acknowledged once even when a response is lost',async()=>{
+  const {post,from,step}=endpoints();
+  const host=await post({type:'create'});
+  await from(host,'start');
+  const commands=[{id:1,action:'piece-toggle'}];
+  step(3100);
+  assert.equal((await from(host,'sync',{seq:1,commands})).actionAck,1);
+  step(80);
+  const first=await from(host,'sync',{seq:2,commands});
+  step(80);
+  const later=await from(host,'sync',{seq:3,commands});
+  assert.equal(first.state.selectedPiece,'cargo');
+  assert.equal(later.state.selectedPiece,'cargo');
+  const missed=(await from(host,'sync',{seq:4,commands:[{id:3,action:'level-3'}]}));
+  assert.equal(missed.actionAck,1);
+  assert.equal((await from(host,'sync',{seq:5,commands:[{id:2,action:'level-2'},{id:3,action:'level-3'}]})).actionAck,3);
+});
+
+test('local steering responds during a snapshot gap, brakes on release and leaves authority untouched',()=>{
+  const {drivers:[server]}=createRoomMatch([{id:'1',alliance:'red',profileId:'high-swerve'}]);
+  const state={...server,elapsed:23,phase:'teleop',remoteRobots:[]};
+  Object.assign(state.robot,{x:-4,z:2,y:0,vx:0,vz:0});
+  const view=createMultiplayerView();
+  view.receive(state,0);
+  for(let now=0;now<200;now+=10)view.sample(now,{forward:1,referenceHeading:Math.PI/2},true);
+  const moving=view.sample(200,{},true).robot.x;
+  assert.ok(moving>state.robot.x+.13);
+  for(let now=210;now<=440;now+=10)view.sample(now,{},true);
+  const stopped=view.sample(440,{},true).robot.x;
+  assert.ok(stopped>moving);
+  assert.equal(view.sample(470,{},true).robot.x,stopped);
+  assert.equal(state.robot.x,-4);
+  assert.deepEqual(state.score,{red:0,blue:0});
+  view.receive({...state,elapsed:23.5,phase:'field-reset'},500,{rtt:200,age:50});
+  assert.equal(view.sample(550,{forward:1},true).phase,'field-reset');
+  view.reset();
+  view.receive(state,1000);
+  assert.equal(view.sample(1000,{},false).robot.x,-4);
+});
+
+test('remote robots interpolate across irregular updates and local prediction does not drive through them',()=>{
+  const {drivers:[server]}=createRoomMatch([{id:'1',alliance:'red',profileId:'high-swerve'}]);
+  Object.assign(server.robot,{x:-4,z:2,y:0,heading:Math.PI/2,vx:0,vz:0});
+  const other={...server.robot,id:'2',x:-3,z:2};
+  const state={...server,elapsed:30,phase:'teleop',remoteRobots:[other]};
+  const command={forward:1,referenceHeading:Math.PI/2};
+  for(let i=0;i<40;i++)predictRoomDrive(state,command,1/60);
+  assert.ok(state.robot.x<other.x-.98);
+  assert.equal(other.x,-3);
+  const view=createMultiplayerView();
+  view.receive(state,0);
+  for(let now=0;now<240;now+=10)view.sample(now,{},false);
+  view.receive({...state,elapsed:30.24,remoteRobots:[{...other,x:-2.4}]},240,{rtt:210});
+  const at=[];
+  for(let now=250;now<=340;now+=10)at.push(view.sample(now,{},false).remoteRobots[0].x);
+  assert.ok(at.every((x,i)=>x>-3&&x<-2.4&&(!i||x>at[i-1])));
 });
 
 test('alliance scores accumulate from a single field and all team HAB climbs',()=>{

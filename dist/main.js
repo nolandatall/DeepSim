@@ -22,13 +22,14 @@ import {createStartPicker} from './start-picker.js';
 import {DriverInput} from './input.js';
 import {createScene} from './scene.js';
 import {createMultiplayerClient} from './multiplayer.js';
+import {createMultiplayerView} from './multiplayer-view.js';
 let rememberedSetup=loadSetupPreferences();
 const $=id=>document.getElementById(id),input=new DriverInput(),handlingPresets=createHandlingPresets(PROFILES,rememberedSetup.handling),countdown=createMatchCountdown();
 const settings=createSettings({onSave:applySettings,onOpen:()=>input.clear(),onClose:()=>{input.clear();(pauseActive?$('pause-resume'):$('viewport')).focus();}});
 let padPrevious=new Set(),lastHintKeys=null;
 const liveView=createLiveView(),pacer=createFramePacer(),visualChanged=createVisualChangeTracker();
-const networkView=createLiveView();
-let online=false,onlineCountdown=0,onlineReceived=0,onlineInput={};
+const networkView=createMultiplayerView();
+let online=false,onlineCountdown=0,onlineInput={};
 const countdownRemaining=()=>online?onlineCountdown:countdown.remaining;
 const starting=()=>countdownRemaining()>0;
 const targetIndicator=createTargetIndicator($('target-bearing'),$('target-distance'));
@@ -117,17 +118,18 @@ function openControls(){input.clear();syncHandlingLabels();$('controls-dialog').
 $('settings-button').addEventListener('click',()=>settings.open());$('menu-settings').addEventListener('click',()=>settings.open());
 $('controls-button').addEventListener('click',openControls);$('close-controls').addEventListener('click',()=>$('controls-dialog').close());
 const multiplayer=createMultiplayerClient({
-  input:()=>screen==='game'&&!pauseActive&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open?onlineInput:{},
-  onMatch(room){
+  input:()=>onlineControlsActive()?onlineInput:{},
+  onMatch(room,rtt){
     const first=!online;
     const oldPhase=state.phase;
     if(first){
       online=true;hasSession=true;sessionMode='match';pauseActive=false;replay=null;
       frames=[];sessionId='';lastNoticeId=0;onlineInput={};cameraMode=settings.get().defaultCamera;
       scene?.resetOverview();
+      networkView.reset();
     }
-    networkView.capture(first?room.state:state);
-    state=room.state;onlineCountdown=room.countdown;onlineReceived=performance.now();
+    state=room.state;onlineCountdown=room.countdown;
+    networkView.receive(state,performance.now(),{rtt,age:room.snapshotAgeMs});
     if(first){setScreen('game');$('viewport').focus();}
     if(!first&&oldPhase!==state.phase){playCue('phase',settings.get().volume);if(oldPhase==='sandstorm')cameraMode='follow';}
     if(state.noticeId!==lastNoticeId){lastNoticeId=state.noticeId;feedback(state.notice);}
@@ -312,6 +314,7 @@ function readController(){
  padPrevious=pressed;return active&&!replay?sample:{forward:0,strafe:0,turn:0};
 }
 function combinedInput(pad){const keys=input.sample();let forward=Math.max(-1,Math.min(1,keys.forward+pad.forward)),strafe=Math.max(-1,Math.min(1,keys.strafe+pad.strafe)),n=Math.max(1,Math.hypot(forward,strafe));return {forward:forward/n,strafe:strafe/n,turn:Math.max(-1,Math.min(1,keys.turn+pad.turn))};}
+function onlineControlsActive(){return screen==='game'&&!pauseActive&&!starting()&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open;}
 const touchControls=document.createElement('div');touchControls.className='touch-controls';touchControls.hidden=true;touchControls.setAttribute('aria-label','Touch driver controls');
 const touchButton=(code,label)=>`<button type="button" data-touch="${code}" aria-label="${label}">${label}</button>`;
 touchControls.innerHTML='<div class="touch-pad">'+[['KeyJ','↶'],['KeyW','↑'],['KeyL','↷'],['KeyA','←'],['KeyS','↓'],['KeyD','→']].map(([c,l])=>touchButton(c,l)).join('')+'</div><div class="touch-actions">'+[['KeyE','Intake'],['Space','Score'],['KeyK','Piece'],['KeyQ','Drop'],['KeyH','Climb'],['KeyC','L2/L3'],['Tab','Camera'],['Digit1','Low'],['Digit2','Mid'],['Digit3','High']].map(([c,l])=>touchButton(c,l)).join('')+'</div>';
@@ -327,7 +330,7 @@ updateHangar();updateUI();let previous=performance.now(),lastRenderAt=0,accumula
 function frame(now){
   const delta=Math.min((now-previous)/1000,.1);previous=now;if(!document.hidden)pacer.observe(now);
   const pad=readController();
-  if(online){onlineInput={...combinedInput(pad),referenceHeading:scene?.driveHeading()};accumulator=0;}
+  if(online){onlineInput={...combinedInput(pad),referenceHeading:scene?.driveHeading()};multiplayer.wake();accumulator=0;}
   else if(replay){if(replayPlaying&&!settings.isOpen()&&!$('controls-dialog').open){replayClock=Math.min(replay.frames.at(-1).time,replayClock+delta*replaySpeed);while(replayIndex<replay.frames.length-1&&replay.frames[replayIndex+1].time<=replayClock)replayIndex++;if(replayIndex===replay.frames.length-1)replayPlaying=false;}replayVisual=replaySampler(replayIndex,replayClock);accumulator=0;}
   else if(screen==='game'&&!pauseActive&&!document.hidden&&!$('controls-dialog').open&&!$('multiplayer-dialog').open&&!$('exit-dialog').open&&!settings.isOpen()){
     if(countdown.active){accumulator=0;liveView.reset();if(countdown.step(delta)){playCue('phase',settings.get().volume);updateUI();}}
@@ -337,7 +340,7 @@ function frame(now){
     }
   }else {accumulator=0;liveView.reset();}
   const smoothing=screen==='game'&&!replay&&!pauseActive&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('multiplayer-dialog').open&&!$('exit-dialog').open&&!document.hidden;
-  const visual=online?networkView.sample(state,(now-onlineReceived)/120,{acrossSnapshots:true}):smoothing?liveView.sample(state,accumulator*60):visibleState();
+  const visual=online?networkView.sample(now,onlineInput,onlineControlsActive()):smoothing?liveView.sample(state,accumulator*60):visibleState();
   if(visualChanged(visual,screen,cameraMode,scene?.revision(),innerWidth,innerHeight))settleUntil=now+550;
   const cap=settings.get().fpsCap;if(!document.hidden&&now<settleUntil&&pacer.due(now,cap)){
     const renderDelta=Math.min(.1,(now-lastRenderAt)/1000||delta);

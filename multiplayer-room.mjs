@@ -1,7 +1,7 @@
 import {applyDuelAction,createRoomMatch,linkMatch,PROFILES,serializeRoomMatch,tickRoomMatch} from './dist/engine.js';
 
 const STEP_MS=1000/60;
-const SNAPSHOT_INTERVAL=105;
+const SNAPSHOT_INTERVAL=65;
 const LEASE_MS=850;
 const CONNECTED_MS=8500;
 const ROOM_TTL=15*60_000;
@@ -15,7 +15,7 @@ const error=(message,status)=>json({error:message},status);
 
 function member(id,alliance,profileId,now,randomHex){
   return {id,alliance,profileId:allowedProfiles.has(profileId)?profileId:'high-swerve',
-    token:randomHex(24),seen:now,seq:0,input:{},actions:[]};
+    token:randomHex(24),seen:now,seq:0,actionAck:0,input:{},actions:[]};
 }
 function pruneLobby(room,now){
   room.players=room.players.filter(p=>p.id===room.hostId||now-p.seen<30_000);
@@ -30,7 +30,8 @@ function view(room,member,now){
     code:room.code,seatId:member.id,alliance:member.alliance,host:member.id===room.hostId,
     roster:room.players.map(({id,alliance,profileId,seen})=>({id,alliance,profileId,connected:now-seen<CONNECTED_MS})),
     countdown:room.match?Math.max(0,(room.startsAt-now)/1000):0,
-    stage:stage(room)
+    stage:stage(room),actionAck:member.actionAck||0,
+    snapshotAgeMs:room.match?Math.max(0,now-room.simulatedAt):0
   };
   if(room.match){
     const {field,drivers}=room.match;
@@ -56,13 +57,22 @@ function acceptInput(player,message,now){
   if(!Number.isSafeInteger(message.seq)||message.seq<=player.seq)return false;
   const input=normalizeInput(message.input);
   const actions=Array.isArray(message.actions)?message.actions.slice(0,8).filter(action=>ACTIONS.has(action)):[];
+  let ack=player.actionAck||0;
+  if(Array.isArray(message.commands))for(const command of message.commands.slice(0,8)){
+    if(actions.length>=8-player.actions.length)break;
+    if(!command||command.id!==ack+1||!ACTIONS.has(command.action))continue;
+    actions.push(command.action);
+    ack=command.id;
+  }
   const changed=['forward','strafe','turn'].some(key=>Math.abs((player.input[key]||0)-input[key])>.025);
   const moving=moveInput(input);
-  const rotated=moving&&Math.abs(input.referenceHeading-(player.input.referenceHeading||0))>.12;
+  const headingDelta=input.referenceHeading-(player.input.referenceHeading||0);
+  const rotated=moving&&Math.abs(Math.atan2(Math.sin(headingDelta),Math.cos(headingDelta)))>.06;
   if(!actions.length&&!changed&&!rotated&&now-player.seen<(moving?300:2500))return false;
   player.seq=message.seq;
   player.seen=now;
   player.input=input;
+  player.actionAck=ack;
   player.actions.push(...actions.slice(0,8-player.actions.length));
   return true;
 }

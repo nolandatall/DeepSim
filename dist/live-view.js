@@ -21,7 +21,7 @@ export function createLiveView(){
   blend(view,previous,s,['buddyDeployment','buddyRampFold'],t);
   for(const [key,keys] of poseLists){
    const now=s[key]||[],out=view[key];out.length=now.length;
-   for(let i=0;i<now.length;i++){const a=previous[key][i],b=now[i];assignExact(out[i]??={},b);if(a&&a.kind===b.kind&&a.active===b.active&&a.portId===b.portId&&a.id===b.id&&Math.hypot(a.x-b.x,a.z-b.z)<.5)blend(out[i],a,b,keys,t);}
+   for(let i=0;i<now.length;i++){const a=previous[key][i],b=now[i];assignExact(out[i]??={},b);if(a&&a.kind===b.kind&&a.active===b.active&&a.portId===b.portId&&a.id===b.id&&Math.hypot(a.x-b.x,a.z-b.z)<(acrossSnapshots?1.5:.5))blend(out[i],a,b,keys,t);}
   }
   if(s.robot.climb){assignExact(climb,s.robot.climb);copyList(feet,s.robot.climb.feet||[]);climb.feet=feet;robot.climb=climb;if(previous.robot.climb?.stage===climb.stage){blend(climb,beforeClimb,s.robot.climb,['time','stageTime'],t);for(let i=0;i<feet.length;i++)blend(feet[i],beforeFeet[i],s.robot.climb.feet[i],['y'],t);}}
   for(const [key,out] of [['assist',assist],['action',action]])if(s[key]){assignExact(out,s[key]);view[key]=out;const a=previous[key],b=s[key];if(a&&a.type===b.type&&a.stage===b.stage&&a.portId===b.portId&&a.pieceIndex===b.pieceIndex)blend(out,a,b,['time','stageTime'],t);}
