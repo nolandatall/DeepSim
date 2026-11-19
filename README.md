@@ -1,4 +1,4 @@
-# DeepSim 0.9.45
+# DeepSim 0.9.46
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -20,6 +20,8 @@ The launcher uses an installed Node.js, or the existing Codex Node runtime on th
 The local launcher remains available. To host on a local network, run `npm run start:lan` and use the same printed LAN address on each computer.
 
 DeepSim attempts a WebRTC direct connection in the lobby. When all joined players connect, the host browser runs one shared 60 Hz simulation in a worker and sends roughly 25 snapshots a second. The HUD reads **Direct connection** during these matches. The host tab must stay open. If a browser or network blocks the connection, the whole room uses **Server connection** so everyone can still join the same match. Direct matches discover an available network path using Cloudflare STUN. The hosted room API handles lobby membership and signaling.
+
+The host can choose **Connection → Server** to use the hosted match from the start. Server matches work over HTTPS across networks. Each driver writes to a separate input mailbox, while one server request stream advances the shared field and publishes snapshots. Other drivers can take over the clock if that stream stops. Only changed state is sent back to readers.
 
 The public build runs on the existing Sites origin, with the browser assets served alongside the room API. Room state is stored in D1 and versioned writes prevent overlapping requests from replacing each other's work. The server simulates the shared field, collisions and scoring on its own clock. The browser predicts local driving and the scoring approach at 60 Hz, and uses buffered interpolation for other robots and moving pieces. Key transitions and actions can send a priority request alongside the regular updates. The response acknowledges each processed action and includes the resulting state, so retries and out-of-order responses do not replay button presses or overwrite newer steering. Drive input held when scoring starts is ignored until the driver changes it or the approach finishes. An out-of-range multiplayer hatch attempt keeps the panel in the intake. This release supports up to six human drivers with standard robot handling. Buddy platforms and multiplayer replay capture are future work.
 

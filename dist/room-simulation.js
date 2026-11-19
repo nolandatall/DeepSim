@@ -24,7 +24,7 @@ export function view(room,member,now){
     const own=drivers.find(driver=>driver.playerId===member.id);
     if(own){
       result.state={...own,...field,events:[],remoteRobots:drivers.filter(driver=>driver!==own).map(driver=>({
-        ...driver.robot,alliance:driver.alliance,profileId:driver.profileId,id:driver.playerId
+        ...driver.robot,alliance:driver.alliance,profileId:driver.profileId,id:driver.playerId,intakingPiece:driver.action?.pieceIndex
       }))};
     }
   }

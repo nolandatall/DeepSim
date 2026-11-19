@@ -21,8 +21,9 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     };
   }
   let seat=null,room=null,actions=[],sequence=0,actionId=0,busy=false,timer,failedSince=0,generation=0;
-  const inFlight={regular:null,urgent:null};
-  let lastInput={},lastSentAt=0,lastSuccessAt=0,lastCommandSent=0;
+  const inFlight={regular:null,extra:null,urgent:null};
+  let lastInput={},lastSentAt=0,lastSuccessAt=0,lastCommandSent=0,lastMailboxAt=0,serverTimer;
+  const transport=get('multiplayer-transport');
   let direct,waitingForLinks=false;
   function openDirect(){
     direct=createDirectRoom({signal:(peerId,sdp)=>request({...seat,type:'signal',peerId,sdp}),
@@ -84,15 +85,25 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
       &&room.roster.filter(p=>p.alliance===option.value).length>=3;
     get('multiplayer-start-note').textContent=room.host?'Start with whoever is here. Teams can be uneven.':'The host can start whenever your group is ready.';
     start.hidden=!room.host;
+    if(transport)get('multiplayer-transport-choice').hidden=!room.host;
     start.disabled=busy||!canStart();
   }
   function accept(next,rtt=0,fromDirect=false){
     if(!fromDirect&&room?.transport==='direct'&&next.stage!=='abandoned')return;
     if(!fromDirect&&room?.revision>next.revision)return;
     if(next.stage==='abandoned'){leave(false);status.textContent='The other player closed the room.';onEnd('The other player closed the room.');return;}
+    if(next.unchanged)next.state=room?.state;
     const sameFrame=room?.state&&room.revision===next.revision&&room.countdown===next.countdown;
     if(next.state&&!fromDirect&&room?.stage==='lobby')direct.close();
     room=next;
+    if(next.transport==='server'&&next.stage==='match'&&!serverTimer){
+      clearTimeout(timer);
+      serverTimer=setInterval(()=>{
+        if(!inFlight.regular)sync();
+        else if(!inFlight.extra)sync('extra');
+      },55);
+    }
+    if(next.stage==='finished'&&serverTimer){clearInterval(serverTimer);serverTimer=null;}
     if(next.transport==='direct'&&!fromDirect){
       clearTimeout(timer);
       direct.start(next);
@@ -123,36 +134,43 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   }
   async function command(body){
     if(busy)return;
-    inFlight.regular=inFlight.urgent=null;
+    inFlight.regular=inFlight.extra=inFlight.urgent=null;
     setBusy(true);
     clearTimeout(timer);
     const current=generation;
     status.textContent='';
     try{
-      const next=await request({...seat,direct:direct.supported,...body});
+      const next=await request({...seat,direct:direct.supported,server:true,...body});
       if(current!==generation){
         if(next.token)request({type:'leave',code:next.code,token:next.token}).catch(()=>{});
         return;
       }
-      if(next.token){seat={code:next.code,token:next.token};sequence=actionId=lastCommandSent=0;}
+      if(next.token){seat={code:next.code,token:next.token};sequence=actionId=lastCommandSent=lastMailboxAt=0;if(transport)transport.value='auto';}
       accept(next);
     }catch(error){if(current===generation)status.textContent=error.message;}
     finally{if(current===generation){setBusy(false);refreshLobby();schedule();}}
   }
   function schedule(delay=room?.stage==='match'?Math.max(0,90+Math.random()*25-(performance.now()-lastSentAt)):room?.directSeats?290:550){
     clearTimeout(timer);
-    if(seat&&room?.transport!=='direct')timer=setTimeout(sync,delay);
+    if(seat&&!room?.transport)timer=setTimeout(sync,delay);
   }
   async function sync(lane='regular',driveEdge=false){
     if(!seat||busy||inFlight[lane])return;
     const current=inFlight[lane]=Symbol();
     const sentAt=lastSentAt=performance.now();
-    lastInput=input();
+    const currentInput=input(),server=room?.transport==='server';
     const commands=actions.slice(0,8);
-    lastCommandSent=Math.max(lastCommandSent,commands.at(-1)?.id||0);
+    let body={...seat,type:'server-sync',knownRevision:room?.state?room.revision:undefined};
+    if(!server||driveEdge||commands.length||sentAt-lastMailboxAt>=210||steeringChanged(currentInput,lastInput,.07)){
+      lastInput=currentInput;
+      lastMailboxAt=sentAt;
+      lastCommandSent=Math.max(lastCommandSent,commands.at(-1)?.id||0);
+      const packet={seq:++sequence,input:lastInput,commands};
+      body=server?{...body,packet}:{...seat,type:'sync',...packet,driveEdge};
+    }
     let retry;
     try{
-      const next=await request({...seat,type:'sync',seq:++sequence,input:lastInput,commands,driveEdge});
+      const next=await request(body);
       if(current!==inFlight[lane])return;
       lastSuccessAt=performance.now();
       actions=actions.filter(action=>action.id>(next.actionAck||0));
@@ -187,8 +205,9 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   }
   function leave(notify=true){
     ++generation;
-    inFlight.regular=inFlight.urgent=null;
+    inFlight.regular=inFlight.extra=inFlight.urgent=null;
     clearTimeout(timer);
+    clearInterval(serverTimer);serverTimer=null;
     const oldSeat=seat;
     actions=[];seat=null;room=null;failedSince=0;
     waitingForLinks=false;
@@ -211,9 +230,10 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     const current=generation;
     waitingForLinks=true;
     try{
+      const useServer=transport?.value==='server';
       // A guest can finish joining before the host's next lobby poll.
       // Use the current roster before choosing the match transport.
-      if(direct.supported){
+      if(direct.supported&&!useServer){
         try{
           const latest=await request({...seat,type:'sync'});
           if(current===generation)accept(latest);
@@ -221,23 +241,27 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
       }
       const deadline=performance.now()+6000;
       let peers=direct.readyPeers();
-      while(current===generation&&canStart()&&direct.supported&&room.directSeats&&
+      while(current===generation&&canStart()&&!useServer&&direct.supported&&room.directSeats&&
         room.roster.some(player=>player.id!==room.seatId&&player.connected&&room.directSeats.includes(player.id)&&!peers.includes(player.id))&&performance.now()<deadline){
         status.textContent='Opening direct connections…';
         await new Promise(resolve=>setTimeout(resolve,120));
         peers=direct.readyPeers();
       }
-      if(current===generation&&canStart())await command({type:'start',directPeers:direct.supported?peers:undefined});
+      if(current===generation&&canStart())await command({type:'start',useServer,directPeers:direct.supported?peers:undefined});
     }finally{if(current===generation)waitingForLinks=false;}
   };
   get('close-multiplayer').onclick=()=>leave();
   get('multiplayer-leave').onclick=()=>leave();
   dialog.addEventListener('cancel',event=>{event.preventDefault();leave();});
   const live=()=>room?.stage==='match'&&room.countdown===0&&!failedSince;
+  const steeringChanged=(a,b,threshold)=>['forward','strafe','turn','referenceHeading'].some(key=>{
+    if(key==='referenceHeading'&&!a.forward&&!a.strafe)return false;
+    return Math.abs((a[key]||0)-(b[key]||0))>threshold;
+  });
   return {open,leave,wake(){
     if(!live()||busy)return;
     const command=input();
-    if(['forward','strafe','turn'].some(key=>Math.abs((command[key]||0)-(lastInput[key]||0))>.08))dispatch(true);
+    if(steeringChanged(command,lastInput,.08))dispatch(true);
   },queue(action){
     if(!live()||actions.length>=8)return;
     const id=++actionId;

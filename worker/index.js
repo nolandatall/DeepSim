@@ -18,6 +18,25 @@ export function databaseRoomStore(db){
       const updated=await db.prepare('UPDATE multiplayer_rooms SET revision=revision+1, expires_at=?, payload=? WHERE code=? AND revision=?')
         .bind(expires,JSON.stringify(room),room.code,revision).run();
       return updated.meta.changes===1;
+    },
+    async exchange(code,token,now,packet){
+      const read=db.prepare(`SELECT revision,payload,
+        (SELECT json_group_array(json_object('id',i.seat_id,'at',i.received_at,'packet',json(i.packet)))
+         FROM multiplayer_inputs i WHERE i.room_code=r.code) AS inbox
+        FROM multiplayer_rooms r WHERE r.code=? AND r.expires_at>?`).bind(code,now);
+      let row;
+      if(packet){
+        const input=db.prepare(`INSERT INTO multiplayer_inputs(room_code,seat_id,seq,received_at,packet)
+          SELECT r.code,json_extract(p.value,'$.id'),?,?,?
+          FROM multiplayer_rooms r,json_each(r.payload,'$.players') p
+          WHERE r.code=? AND r.expires_at>? AND json_extract(r.payload,'$.transport')='server'
+            AND json_extract(p.value,'$.token')=? AND coalesce(json_extract(p.value,'$.left'),0)=0
+          ON CONFLICT(room_code,seat_id) DO UPDATE SET seq=excluded.seq,received_at=excluded.received_at,packet=excluded.packet
+            WHERE excluded.seq>multiplayer_inputs.seq`).bind(packet.seq,now,JSON.stringify(packet),code,now,token);
+        const [,result]=await db.batch([input,read]);
+        [row]=result.results;
+      }else row=await read.first();
+      return row?{revision:row.revision,room:JSON.parse(row.payload),inbox:JSON.parse(row.inbox)}:null;
     }
   };
 }

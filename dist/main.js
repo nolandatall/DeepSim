@@ -129,7 +129,7 @@ const multiplayer=createMultiplayerClient({
       networkView.reset();
     }
     state=room.state;onlineCountdown=room.countdown;directHost=room.transport==='direct'&&room.host;
-    networkView.receive(state,performance.now(),{rtt:Math.max(0,rtt-(room.processingMs||0)),age:room.snapshotAgeMs,actionAck:room.actionAck,fast:room.transport==='direct',host:directHost});
+    networkView.receive(state,performance.now(),{rtt:Math.max(0,rtt-(room.processingMs||0)),age:room.snapshotAgeMs,actionAck:room.actionAck,fast:room.transport==='direct'||room.transport==='server',host:directHost});
     if(first){setScreen('game');$('viewport').focus();}
     if(!first&&oldPhase!==state.phase){playCue('phase',settings.get().volume);if(oldPhase==='sandstorm')cameraMode='follow';}
     if(state.noticeId!==lastNoticeId){

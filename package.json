@@ -1,6 +1,6 @@
 {
   "name": "deepsim",
-  "version": "0.9.45",
+  "version": "0.9.46",
   "private": true,
   "type": "module",
   "scripts": {

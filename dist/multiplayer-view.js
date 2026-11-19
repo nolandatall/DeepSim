@@ -1,6 +1,7 @@
-import {clamp,keepRoomBumpersApart,predictRoomDrive,predictScoreApproach,wrap} from './engine.js';
+import {clamp,keepRoomBumpersApart,predictRoomDrive,predictScoreApproach,profileFor,wrap} from './engine.js';
 import {createLiveView} from './live-view.js';
 import {hatchStrokeProgress,SCORING_TIMING} from './scoring-timing.js';
+import {clearRenderedCargo} from './cargo-physics.js';
 
 const step=1/60;
 const poseKeys=['x','y','z','heading','pitch','roll','lift'];
@@ -20,7 +21,7 @@ function extendPoseBack(pose,seconds){
 export function createMultiplayerView(){
   const live=createLiveView(),correction={},lastPose={},history=[],snapshots=[];
   let prediction,authority,previousInput={},fixedTime,previousFrame,receivedAt,viewTime,interval,spacing,jitter,snapshotKey,localLift,direct,localHost;
-  const lastCargo=[],lastPeers=[];
+  const lastCargo=[],lastPeers=[],displayedCargo=[];
   let pendingScore=null;
 
   function capturePrediction(){
@@ -50,6 +51,43 @@ export function createMultiplayerView(){
 
   function predictedPose(key,now){
     return blendPose(key,lastPose,prediction.robot,clamp((now-fixedTime)/(step*1000),0,1));
+  }
+
+  function drawCargo(buffered,robot,alpha,frameMs){
+    for(let index=0;index<buffered.pieces.length;index++){
+      const pose=buffered.pieces[index],cargo=prediction.pieces[index],base=lastCargo[index];
+      const old=displayedCargo[index];
+      if(cargo?.kind==='cargo'&&cargo.active&&pose.id===cargo.id){
+        const distance=Math.hypot(cargo.x-robot.x,cargo.z-robot.z);
+        const weight=1-clamp((distance-(cargo.localPush?1.30:.97))/.64,0,1);
+        if(weight>0){
+          const bufferedPose={...pose};
+          Object.assign(pose,cargo,{staged:weight>.5?cargo.staged:bufferedPose.staged});
+          for(const key of ['x','y','z','rx','ry','rz']){
+            const from=bufferedPose[key]||0,target=base&&base.id===cargo.id?blendPose(key,base,cargo,alpha):cargo[key]||0;
+            pose[key]=from+(target-from)*weight;
+          }
+        }
+      }
+      if(!pose.active||pose.kind!=='cargo'){displayedCargo[index]=null;continue;}
+      if(!cargo?.active&&old&&Math.hypot(old.x-robot.x,old.z-robot.z)<1){pose.active=false;displayedCargo[index]=null;continue;}
+      if(old&&old.id===pose.id){
+        const dx=pose.x-old.x,dy=pose.y-old.y,dz=pose.z-old.z,distance=Math.hypot(dx,dy,dz);
+        const speed=Math.max(3.4,Math.hypot(pose.vx||0,pose.vy||0,pose.vz||0),old.speed||0);
+        const limit=.005+frameMs/1000*speed*1.55;
+        if(distance>limit){const t=limit/distance;pose.x=old.x+dx*t;pose.y=old.y+dy*t;pose.z=old.z+dz*t;}
+      }
+    }
+    const bodies=[{robot,profile:profileFor(authority)},...buffered.remoteRobots.map(peer=>({robot:peer,profile:profileFor(peer)}))];
+    const ignored=new Set([authority.action?.pieceIndex,...authority.remoteRobots.map(peer=>peer.intakingPiece)]);
+    clearRenderedCargo(buffered,bodies,ignored);
+    keepRoomBumpersApart(authority,robot,buffered.remoteRobots);
+    for(let index=0;index<buffered.pieces.length;index++){
+      const g=buffered.pieces[index];
+      if(g.active&&g.kind==='cargo')Object.assign(displayedCargo[index]??={},
+        {x:g.x,y:g.y,z:g.z,id:g.id,speed:Math.hypot(g.vx||0,g.vy||0,g.vz||0)});
+    }
+    displayedCargo.length=buffered.pieces.length;
   }
 
   function receive(state,now,{rtt=0,age=0,actionAck=0,fast=false,host=false}={}){
@@ -157,15 +195,7 @@ export function createMultiplayerView(){
           if(peer.id===confirmed?.id)for(const key of bumperPoseKeys)peer[key]=confirmed[key];
         }
       }
-      for(let index=0;index<prediction.pieces.length;index++){
-        const cargo=prediction.pieces[index],base=lastCargo[index];
-        const pose=buffered.pieces[index];
-        if(cargo.kind!=='cargo'||!cargo.active||!pose)continue;
-        const near=Math.hypot(cargo.x-robot.x,cargo.z-robot.z)<1.02;
-        if(!cargo.localPush&&!near)continue;
-        Object.assign(pose,cargo);
-        for(const key of ['x','y','z','rx','ry','rz'])pose[key]=(base[key]||0)+((cargo[key]||0)-(base[key]||0))*alpha;
-      }
+      drawCargo(buffered,robot,alpha,frameMs);
       const ahead=clamp((now-receivedAt)/1000,0,direct?.05:.10);
       let assist=prediction.assist,action=authority.action;
       if(assist?.stage==='transfer'&&assist.kind){
@@ -187,7 +217,7 @@ export function createMultiplayerView(){
     if(approach)prediction.assist={...approach};
   },scorePending:()=>!!pendingScore,reset(){
     authority=prediction=snapshotKey=null;
-    snapshots.length=history.length=lastCargo.length=lastPeers.length=0;
+    snapshots.length=history.length=lastCargo.length=lastPeers.length=displayedCargo.length=0;
     previousInput={};
     pendingScore=null;
     live.reset();

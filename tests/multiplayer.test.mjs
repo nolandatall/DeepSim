@@ -114,6 +114,40 @@ test('mixed capability rooms still run on the hosted server',async()=>{
   assert.equal(started.state.remoteRobots.length,1);
 });
 
+test('server mailboxes authenticate input, preserve newest steering, and let another seat take over the room clock',async()=>{
+  const {post,from,step,read}=endpoints();
+  const host=await post({type:'create',server:true,direct:true});
+  const guest=await post({type:'join',code:host.code,server:true,direct:true});
+  const start=await from(host,'start',{useServer:true});
+  assert.equal(start.transport,'server');
+  step(3100);
+  const first=await from(host,'server-sync');
+  const token=host.token;
+  assert.equal((await from(guest,'server-sync',{token:'invalid',packet:{seq:100,input:{turn:1}}})).status,401);
+  step(40);
+  await from(guest,'server-sync',{packet:{seq:4,input:{},commands:[{id:1,action:'level-2'}]}});
+  await from(guest,'server-sync',{packet:{seq:3,input:{forward:1,referenceHeading:-Math.PI/2}}});
+  const stored=await read(host.code);
+  assert.equal(stored.revision,first.revision);
+  assert.equal(stored.room.clockSeat,host.seatId);
+  assert.equal(stored.inbox.get(guest.seatId).packet.seq,4);
+  step(60);
+  const current=await from(host,'server-sync',{token});
+  assert.equal(current.state.remoteRobots[0].level,2);
+  assert.equal(current.state.remoteRobots[0].vx,0);
+  const same=await from(guest,'server-sync',{knownRevision:current.revision});
+  assert.equal(same.unchanged,true);
+  assert.equal(same.state,undefined);
+  assert.equal(same.actionAck,1);
+  await from(host,'leave');
+  step(180);
+  const takeover=await from(guest,'server-sync',{packet:{seq:5,input:{turn:1}}});
+  assert.equal(takeover.status,200);
+  assert.equal(takeover.roster.find(p=>p.id===host.seatId).connected,false);
+  assert.ok(takeover.state.elapsed>current.state.elapsed);
+  assert.equal((await read(host.code)).room.clockSeat,guest.seatId);
+});
+
 test('a host can start alone and change alliances before launch',async()=>{
   const {post,from}=endpoints();
   const host=await post({type:'create'});
@@ -343,6 +377,28 @@ test('cargo moves with the locally predicted bumper between snapshots without mu
   assert.ok(drawn.pieces[0].x-drawn.robot.x>.645);
   assert.equal(state.pieces[0].x,-3.345);
   assert.equal(state.pieces[0].vx,0);
+});
+
+test('a corrected cargo snapshot blends back into place without jumping through a visible bumper',()=>{
+  const {drivers:[driver]}=createRoomMatch([{id:'1',alliance:'red',profileId:'high-swerve'}]);
+  const state={...driver,elapsed:23,phase:'teleop',remoteRobots:[]};
+  Object.assign(state.robot,{x:-4,z:2,y:0,heading:Math.PI/2,held:null,vx:0,vz:0});
+  state.pieces=[newPiece('cargo',-3.05,2)];
+  const view=createMultiplayerView();
+  view.receive(state,0,{fast:true});
+  for(let frame=0;frame<=5;frame++)view.sample(frame*8.333,{},true);
+  const corrected={...state,elapsed:23.05,pieces:[newPiece('cargo',-3.34,2)]};
+  view.receive(corrected,42,{fast:true});
+  let previous=-3.05;
+  for(let index=6;index<27;index++){
+    const current=view.sample(index*8.333,{},true);
+    const cargo=current.pieces[0];
+    assert.ok(Math.abs(cargo.x-previous)<.065,JSON.stringify({index,previous,cargo,robot:current.robot}));
+    assert.ok(cargo.x-current.robot.x>.643);
+    previous=cargo.x;
+  }
+  assert.ok(previous<-3.25);
+  assert.equal(corrected.pieces[0].x,-3.34);
 });
 
 test('automatic multiplayer rendering limits Retina pixel cost and scales down during sustained slowness',()=>{

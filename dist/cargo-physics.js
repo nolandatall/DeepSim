@@ -104,30 +104,36 @@ function touchesRobot(g,r){
   return Math.hypot(x-clamp(x,-.43,.43),y-clamp(y,.025,.175),z-clamp(z,-.49,.49))<R+.015;
 }
 
-// Local presentation predicts the same bumper impulse and field constraints.
-// The shared simulation still owns piece possession, scoring, and the real ball state.
+// The preview uses the same swept contacts and ball-to-ball solver as the room.
+// Keep it local, and leave capture/scoring transitions to the room.
 export function previewCargoPush(s,start,profile,dt){
-  const r=s.robot,frame=robotCargoFrame(r),boxes=robotCargoBoxes(r,profile);
-  const velocity={vx:(r.x-start.x)/dt,vy:(r.y-start.y)/dt,vz:(r.z-start.z)/dt,
-    omega:Math.atan2(Math.sin(r.heading-start.heading),Math.cos(r.heading-start.heading))/dt};
-  const body={r,pose:r,frame,boxes,velocity};
-  for(let index=0;index<s.pieces.length;index++){
-    const g=s.pieces[index];
-    if(!g.active||g.kind!=='cargo'||g.release||s.action?.pieceIndex===index||Math.abs(g.x-r.x)>1.65||Math.abs(g.z-r.z)>1.65)continue;
-    const hit=boxes.some(box=>sphereBoxContact(frame.point(g),box,R));
-    if(!hit&&!g.localPush)continue;
-    g.localPush=true;
-    g.staged=false;
-    g.x+=g.vx*dt;g.z+=g.vz*dt;g.y+=g.vy*dt;g.vy-=9.81*dt;
-    robotContact(g,body,dt);
-    environment(g,dt,s);
-    yieldPinchedRobot(g,body);
-    g.vx*=Math.exp(-1.4*dt);g.vz*=Math.exp(-1.4*dt);
-    g.rx=(g.rx||0)+(g.wx||0)*dt;g.ry=(g.ry||0)+(g.wy||0)*dt;g.rz=(g.rz||0)+(g.wz||0)*dt;
+  const r=s.robot;
+  const pieces=s.pieces.filter((g,i)=>g.active&&g.kind==='cargo'&&!g.release&&s.action?.pieceIndex!==i&&Math.hypot(g.x-r.x,g.z-r.z)<2);
+  if(!pieces.length)return;
+  for(const g of pieces)g.localPush=true;
+  updateGamePieces({...s,pieces,action:null,partners:[]},dt,profile,[start],null,{preview:true});
+}
+
+// The rendered bumper can differ from the predicted one after reconciliation.
+// Give its visible geometry the last contact check, without altering game state.
+export function clearRenderedCargo(s,robots,ignored){
+  const candidates=s.pieces.filter((g,i)=>g.active&&g.kind==='cargo'&&!ignored.has(i));
+  if(!candidates.length)return;
+  for(const {robot:r,profile} of robots){
+    const near=candidates.filter(g=>Math.abs(g.x-r.x)<1.4&&Math.abs(g.z-r.z)<1.4&&Math.abs(g.y-r.y)<r.lift+.5);
+    if(!near.length)continue;
+    const frame=robotCargoFrame(r),boxes=robotCargoBoxes(r,profile);
+    const body={r,pose:r,frame,boxes,velocity:{vx:0,vy:0,vz:0,omega:0}};
+    for(const g of near){
+      if(!boxes.some(box=>sphereBoxContact(frame.point(g),box,R)))continue;
+      robotContact(g,body,0);
+      environment(g,0,s);
+      yieldPinchedRobot(g,body);
+    }
   }
 }
 
-export function updateGamePieces(s,dt,profile,previousBodies,drivers){
+export function updateGamePieces(s,dt,profile,previousBodies,drivers,{preview=false}={}){
   for(const g of s.pieces)if(g.active&&g.release)advanceShipSpill(g,dt);
   // Sleep the staged pile until a robot, intake, or loose cargo disturbs it.
   const free=s.pieces.filter(g=>g.active&&g.kind==='cargo'&&!g.staged),robots=drivers?drivers.map(driver=>driver.robot):[s.robot,...(s.partners||[])];
@@ -150,7 +156,7 @@ export function updateGamePieces(s,dt,profile,previousBodies,drivers){
     for(const body of bodies){const {r,start,pose}=body;pose.x=start.x+(r.x-start.x)*t;pose.y=start.y+(r.y-start.y)*t;pose.z=start.z+(r.z-start.z)*t;pose.heading=start.heading+body.yaw*t;pose.pitch=(start.pitch||0)+((r.pitch||0)-(start.pitch||0))*t;pose.roll=(start.roll||0)+((r.roll||0)-(start.roll||0))*t;body.frame=robotCargoFrame(pose);}
     for(const g of balls){if(!g.active)continue;g.grounded=false;g.vy-=9.81*step;g.vx*=Math.exp(-step*.025);g.vz*=Math.exp(-step*.025);g.x+=g.vx*step;g.y+=g.vy*step;g.z+=g.vz*step;}
     for(let iteration=0;iteration<2;iteration++){
-      for(const g of balls){if(!g.active)continue;environment(g,step,s);const bay=looseShipEntry(s,g,!!drivers);if(bay){g.active=false;s.flights.push({kind:'cargo',physics:'ship',fromLoose:true,x:g.x,y:g.y,z:g.z,vx:g.vx,vy:g.vy,vz:g.vz,time:0,duration:2.5,portId:bay.id,enteredPortId:bay.id});continue;}for(const body of bodies)robotContact(g,body,step);}
+      for(const g of balls){if(!g.active)continue;environment(g,step,s);const bay=!preview&&looseShipEntry(s,g,!!drivers);if(bay){g.active=false;s.flights.push({kind:'cargo',physics:'ship',fromLoose:true,x:g.x,y:g.y,z:g.z,vx:g.vx,vy:g.vy,vz:g.vz,time:0,duration:2.5,portId:bay.id,enteredPortId:bay.id});continue;}for(const body of bodies)robotContact(g,body,step);}
       ballPairs(balls,step);
       // Positional correction by robots or other cargo must never be the last
       // operation: reassert the static enclosure after every contact pass.
@@ -165,5 +171,5 @@ export function updateGamePieces(s,dt,profile,previousBodies,drivers){
       g.rx=(g.rx||0)+(g.wx||0)*step;g.ry=(g.ry||0)+(g.wy||0)*step;g.rz=(g.rz||0)+(g.wz||0)*step;g.spin=Math.hypot(g.rx,g.rz);
     }
   }
-  updateHatchPanels(s,dt,acquiring);
+  if(!preview)updateHatchPanels(s,dt,acquiring);
 }

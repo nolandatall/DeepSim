@@ -151,7 +151,11 @@ function resolveRobots(s){
   locked:r=>r===s.robot?!!r.climb||s.buddyUnloading||s.buddyRaised:!!r.loaded
  });
 }
-function addPiece(s,p){const index=s.pieces.findIndex(p=>!p.active);if(index>=0)s.pieces[index]=p;else if(s.pieces.length<120)s.pieces.push(p);}
+function addPiece(s,p){
+ const index=s.pieces.findIndex(p=>!p.active);
+ if(index>=0){p.id=(s.pieces[index].id||0)+1;s.pieces[index]=p;}
+ else if(s.pieces.length<120)s.pieces.push(p);
+}
 export const ALIGN_RANGE=1.05;
 const cargoFull=(s,p)=>!!p&&(p.cargo||s.flights.some(f=>f.portId===p.id));
 function cargoOpening(s,p){
