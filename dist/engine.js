@@ -393,10 +393,14 @@ function updatePieces(s,dt,previousBodies,drivers){
   else if(g.y<=CARGO_RADIUS+.015||g.grounded&&Math.hypot(g.vx,g.vy,g.vz)<.025){delete g.pendingScore;const shooter=multiplayerDrivers.get(s)?.find(driver=>driver.playerId===g.sourceId)||scoringDriver(s,g.sourceAlliance);event(shooter,'cargo-physical-miss');announce(shooter,'Not scored');}
  }
 }
-function updateClimb(s,dt){
+function updateClimbPose(s,dt){
   const r=s.robot,c=r.climb;updateLift(r,profileFor(s),Math.max(.76-r.y,.48),dt);
   if(c.stage==='prepare'&&r.lift+r.y>=.73&&(!c.buddy||s.buddyRampFold>=.999)){c.stage='lift';c.stageTime=0;}
-  if(advanceClimb(r,c,dt)){if(c.buddy)s.buddyRaised=true;event(s,'climb-complete',{level:c.target,buddy:c.buddy});announce(s,`HAB level ${c.target} reached${c.buddy?' with both partners supported':''}.`);r.climb=null;}
+  return advanceClimb(r,c,dt);
+}
+function updateClimb(s,dt){
+  const r=s.robot,c=r.climb;
+  if(updateClimbPose(s,dt)){if(c.buddy)s.buddyRaised=true;event(s,'climb-complete',{level:c.target,buddy:c.buddy});announce(s,`HAB level ${c.target} reached${c.buddy?' with both partners supported':''}.`);r.climb=null;}
 }
 function stopForReset(s){
   s.transitionDone=true;
@@ -479,7 +483,11 @@ function manualDrive(s,p,input,dt){
 // Predict local poses. Only the room can attach a hatch, release a shot or award points.
 export function predictRoomDrive(s,input,dt){
   const r=s.robot;
-  if(frozen(s)||r.climb||s.assist?.type)return;
+  if(frozen(s)||s.assist?.type)return;
+  if(r.climb){
+    if(!s.predictedClimbDone)s.predictedClimbDone=updateClimbPose(s,dt);
+    return;
+  }
   const previous={...r};
   const p=profileFor(s);
   if(s.assist){

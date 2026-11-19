@@ -102,7 +102,7 @@ function advance(room,now,urgent){
   if(elapsed<(urgent?STEP_MS:SNAPSHOT_INTERVAL))return false;
   // Room requests are the clock source on the hosted Worker. Bound work after
   // a network gap and account for the gap on the same server-owned clock.
-  const ticks=Math.min(20,Math.floor(elapsed/STEP_MS));
+  const ticks=Math.min(45,Math.floor(elapsed/STEP_MS));
   const skipped=Math.max(0,elapsed-ticks*STEP_MS-STEP_MS);
   const world=drivers[0];
   if(skipped>0){
@@ -116,11 +116,15 @@ function advance(room,now,urgent){
     const player=room.players.find(member=>member.id===driver.playerId);
     if(!player)continue;
     if(!driver.assist)delete player.assistInput;
-    if(now-player.seen<LEASE_MS&&!player.assistInput)inputs[player.id]=player.input;
+    if(!player.assistInput)inputs[player.id]=player.input;
     for(const action of player.actions)applyDuelAction(driver,action);
     player.actions=[];
   }
-  for(let index=0;index<ticks;index++)tickRoomMatch(drivers,inputs);
+  for(let index=0;index<ticks;index++){
+    const tickAt=room.simulatedAt+(index+1)*STEP_MS;
+    for(const player of room.players)if(tickAt-player.seen>=LEASE_MS)delete inputs[player.id];
+    tickRoomMatch(drivers,inputs);
+  }
   room.simulatedAt+=ticks*STEP_MS;
   room.match=serializeRoomMatch(room.match);
   return true;

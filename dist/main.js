@@ -349,7 +349,7 @@ function frame(now){
   if(visualChanged(visual,screen,cameraMode,scene?.revision(),innerWidth,innerHeight))settleUntil=now+550;
   const cap=settings.get().fpsCap;if(!document.hidden&&now<settleUntil&&pacer.due(now,cap)){
     const renderDelta=Math.min(.1,(now-lastRenderAt)/1000||delta);
-    scene?.render(visual,{cameraMode,screen,dt:renderDelta,replayView:!!replay,settings:settings.get(),refreshHz:pacer.refreshHz()});
+    scene?.render(visual,{cameraMode,screen,dt:renderDelta,replayView:!!replay,settings:settings.get(),refreshHz:pacer.refreshHz(),multiplayer:online&&screen==='game'});
     targetIndicator.update(visual,scene?.driveHeading(),renderDelta);lastRenderAt=now;
   }uiElapsed+=delta;if(uiElapsed>.1){updateUI();uiElapsed=0;}requestAnimationFrame(frame);
 }requestAnimationFrame(frame);

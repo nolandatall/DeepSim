@@ -19,6 +19,7 @@ import {FIELD,CARGO_RADIUS,profileFor,portAnchor,targetStatus,PROFILES,climbZone
 import {createIllustratedMaterials} from './ink.js';
 import {createCargoShip,createCargoShipBridge} from './ship-model.js';
 import {createRobotModel,poseRobot,poseHatchPlacement} from './robot-model.js';
+import {createMultiplayerQuality} from './multiplayer-quality.js';
 
 export function createScene(container,initial){
   const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -122,7 +123,8 @@ export function createScene(container,initial){
   scene.add(camera);
   const pickupGlow=new THREE.Mesh(new THREE.SphereGeometry(CARGO_RADIUS*1.04,18,12),new THREE.MeshBasicMaterial({color:'#39ff14',transparent:true,opacity:.85,depthWrite:false}));scene.add(pickupGlow);
   const panelGlow=new THREE.Mesh(hatch.geometry,new THREE.MeshBasicMaterial({color:'#39ff14',transparent:true,opacity:.85,side:THREE.DoubleSide,depthWrite:false}));scene.add(panelGlow);
-  let lastResolution='auto';
+  let lastResolution='auto',wasOnlineAuto=false;
+  const multiplayerQuality=createMultiplayerQuality();
   let renderFps=60,pixelRatio=Math.min(devicePixelRatio,1.15),qualityTime=0,frameCount=0;
   const kit={mat,metal,dark,red,blue,box,cylinder,hatch,cargo,ink};
   let robotModel,robot,carriage,heldPanel,heldCargo,transferPiece,profileId='',allianceId='';
@@ -148,11 +150,18 @@ export function createScene(container,initial){
     for(let i=0;i<11;i++){const d=(low+high)/2;camera.position.copy(targetPoint).addScaledVector(dir,d);camera.lookAt(targetPoint);camera.updateMatrixWorld();const fits=fitPoints.every(p=>{const v=p.clone().project(camera);return v.x>-.95&&v.x<.95-2*reserve&&Math.abs(v.y)<.82;});if(fits)high=d;else low=d;}
     return {position:targetPoint.clone().addScaledVector(dir,high*(screen==='menu'?.86:1)),target:targetPoint};
   }
-  function render(s,{cameraMode='overview',screen='game',dt=1/60,replayView=false,settings={},refreshHz=60}={}){
+  function render(s,{cameraMode='overview',screen='game',dt=1/60,replayView=false,settings={},refreshHz=60,multiplayer=false}={}){
     if(profileId!==s.profileId||allianceId!==s.alliance)buildRobot(s);
     const r=s.robot,p=profileFor(s);
     if(renderer.shadowMap.enabled!==(settings.shadows!==false)){renderer.shadowMap.enabled=settings.shadows!==false;renderer.shadowMap.needsUpdate=true;}
-    if(settings.resolution==='auto'&&lastResolution!=='auto'){pixelRatio=Math.min(devicePixelRatio,1.15);renderer.setPixelRatio(pixelRatio);}lastResolution=settings.resolution||'auto';
+    const onlineAuto=multiplayer&&(!settings.resolution||settings.resolution==='auto');
+    if(onlineAuto){
+      const ratio=multiplayerQuality.sample({width:container.clientWidth,height:container.clientHeight,deviceScale:devicePixelRatio,hertz:Math.min(settings.fpsCap||refreshHz,refreshHz),dt});
+      if(Math.abs(ratio-pixelRatio)>.01){pixelRatio=ratio;renderer.setPixelRatio(pixelRatio);}
+    }else if(wasOnlineAuto||settings.resolution==='auto'&&lastResolution!=='auto'){
+      multiplayerQuality.reset();pixelRatio=Math.min(devicePixelRatio,1.15);renderer.setPixelRatio(pixelRatio);
+    }
+    wasOnlineAuto=onlineAuto;lastResolution=settings.resolution||'auto';
     if(settings.resolution&&settings.resolution!=='auto'&&Math.abs(pixelRatio-Number(settings.resolution))>.01){pixelRatio=Number(settings.resolution);renderer.setPixelRatio(pixelRatio);}
     poseRobot(robotModel,r,p,{partners:s.partners||[],deployment:s.buddyDeployment||0,rampFold:s.buddyRampFold||0,intaking:!!s.action||s.assist?.type==='station',dt});
     const placingPort=s.ports.find(port=>port.id===r.placementPortId),placingProgress=r.placementProgress||0;
@@ -261,7 +270,7 @@ export function createScene(container,initial){
     // Adapt the pixel budget after sustained slow render frames, without
     // changing game speed, collision steps, or control response.
     renderFps+=(1/Math.max(.001,dt)-renderFps)*.08;qualityTime+=dt;frameCount++;
-    if((!settings.resolution||settings.resolution==='auto')&&qualityTime>1.5&&frameCount>25){const next=renderFps<Math.min(settings.fpsCap||refreshHz,refreshHz)*.75?Math.max(.75,pixelRatio-.15):renderFps>Math.min(settings.fpsCap||refreshHz,refreshHz)*.95?Math.min(Math.min(devicePixelRatio,1.15),pixelRatio+.05):pixelRatio;if(Math.abs(next-pixelRatio)>.01){pixelRatio=next;renderer.setPixelRatio(pixelRatio);}qualityTime=0;frameCount=0;}
+    if(!onlineAuto&&(!settings.resolution||settings.resolution==='auto')&&qualityTime>1.5&&frameCount>25){const next=renderFps<Math.min(settings.fpsCap||refreshHz,refreshHz)*.75?Math.max(.75,pixelRatio-.15):renderFps>Math.min(settings.fpsCap||refreshHz,refreshHz)*.95?Math.min(Math.min(devicePixelRatio,1.15),pixelRatio+.05):pixelRatio;if(Math.abs(next-pixelRatio)>.01){pixelRatio=next;renderer.setPixelRatio(pixelRatio);}qualityTime=0;frameCount=0;}
     renderer.render(scene,camera);
   }
   function thumbnails(profiles){

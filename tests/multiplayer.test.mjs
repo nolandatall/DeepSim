@@ -4,6 +4,7 @@ import {randomBytes} from 'node:crypto';
 import {createMemoryRoomStore,createRoomAPI} from '../multiplayer-room.mjs';
 import {createRoomMatch,tickRoomMatch,newPiece,predictRoomDrive,portAnchor,targetStatus} from '../dist/engine.js';
 import {createMultiplayerView} from '../dist/multiplayer-view.js';
+import {createMultiplayerQuality} from '../dist/multiplayer-quality.js';
 import {shipCargoRest} from '../dist/ship-layout.js';
 import {bumperContact} from '../dist/robot-contacts.js';
 
@@ -106,6 +107,18 @@ test('server-side input expires while the remaining drivers can keep the match g
     await from(host,'sync',{seq:index+2});
   }
   assert.equal((await from(host,'sync',{seq:16})).state.remoteRobots[0].vx,0);
+});
+
+test('the room catches up through a long poll gap without dropping time or expiring earlier valid steering',async()=>{
+  const {post,from,step}=endpoints();
+  const host=await post({type:'create'});
+  await from(host,'start');
+  step(3100);
+  const start=await from(host,'sync',{seq:1,input:{forward:1,referenceHeading:Math.PI/2}});
+  step(650);
+  const after=await from(host,'sync',{seq:2,input:{forward:1,referenceHeading:Math.PI/2}});
+  assert.ok(Math.abs(after.state.elapsed-start.state.elapsed-.65)<.018);
+  assert.ok(after.state.robot.x-start.state.robot.x>1);
 });
 
 test('retried control commands are acknowledged once even when a response is lost',async()=>{
@@ -230,6 +243,27 @@ test('local steering responds during a snapshot gap, brakes on release and leave
   view.reset();
   view.receive(state,1000);
   assert.equal(view.sample(1000,{},false).robot.x,-4);
+});
+
+test('120 Hz frames get distinct smoothly spaced local poses between 60 Hz physics steps',()=>{
+  const {drivers:[driver]}=createRoomMatch([{id:'1',alliance:'red',profileId:'high-swerve'}]);
+  const state={...driver,elapsed:23,phase:'teleop',remoteRobots:[]};
+  Object.assign(state.robot,{x:-5,z:2,y:0,vx:2.368,vz:0});
+  const view=createMultiplayerView(), command={forward:1,referenceHeading:Math.PI/2};
+  view.receive(state,0);
+  const xs=Array.from({length:28},(_,i)=>view.sample(i*1000/120,command,true).robot.x);
+  for(let i=4;i<xs.length;i++)assert.ok(Math.abs(xs[i]-xs[i-1]-2.368/120)<1e-6);
+});
+
+test('automatic multiplayer rendering limits Retina pixel cost and scales down during sustained slowness',()=>{
+  const quality=createMultiplayerQuality();
+  const display={width:1470,height:956,deviceScale:2,hertz:120};
+  const initial=quality.sample({...display,dt:1/120});
+  assert.ok(initial<.9);
+  for(let index=0;index<12;index++)quality.sample({...display,dt:1/60});
+  assert.ok(quality.sample({...display,dt:1/120})<initial*.9);
+  quality.reset();
+  assert.equal(quality.sample({...display,dt:1/120}),initial);
 });
 
 test('remote robots interpolate across irregular updates and local prediction does not drive through them',()=>{
