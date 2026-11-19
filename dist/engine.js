@@ -129,6 +129,8 @@ function partnerCanMove(r,x,z,heading=r.heading){
  return (!robotBlocked(x,z,heading)||robotOverlap(x,z,heading)<robotOverlap(r.x,r.z,r.heading)-1e-8)&&canTraverse(r,candidate);
 }
 const roomImpactDamping=9.5;
+const diagonal=Math.SQRT1_2;
+const pivotDirections=[[1,0],[-1,0],[0,1],[0,-1],[diagonal,diagonal],[-diagonal,diagonal],[diagonal,-diagonal],[-diagonal,-diagonal]];
 function roomContactRules(stateFor){
  return {
   canMove:(r,x,z)=>partnerCanMove(r,x,z)&&habDriveAllowed(stateFor(r),{...r,x,z},r),
@@ -499,13 +501,32 @@ function manualDrive(s,p,input,dt){
   if(!assemblyFits(s,r)||(robotBlocked(r.x,r.z,r.heading)&&robotOverlap(r.x,r.z,r.heading)>=robotOverlap(r.x,r.z,oldHeading)-1e-8)||heldCargoBlocked(r,r.x,r.z,r.heading)||!habDriveAllowed(s,r,{...r,heading:oldHeading})||!canTraverse({...r,heading:oldHeading},r)){r.heading=oldHeading;r.omega=0;}
   moveRobot(s,r.vx,r.vz,dt);
 }
-function impactTurn(s,r,dt,driven,passiveDamping){
-  stepImpactRotation(r,dt,heading=>partnerCanMove(r,r.x,r.z,heading)&&(r!==s.robot||habDriveAllowed(s,{...r,heading})),{driven,passiveDamping});
+function impactTurn(s,r,dt,{driven,room=false}){
+  stepImpactRotation(r,dt,heading=>{
+    const fits=(x,z)=>partnerCanMove(r,x,z,heading)&&(r!==s.robot||habDriveAllowed(s,{...r,x,z,heading}));
+    if(fits(r.x,r.z))return true;
+    if(!room)return false;
+    // When a corner sweeps into a wall or HAB riser, the center can shift
+    // just far enough to pivot around that contact instead of losing all yaw.
+    let clearance=Math.min(.05,.68*Math.abs(wrap(heading-r.heading))+.002),direction;
+    for(const [dx,dz] of pivotDirections){
+      if(!fits(r.x+dx*clearance,r.z+dz*clearance))continue;
+      let lo=0,hi=clearance;
+      for(let i=0;i<6;i++){
+        const mid=(lo+hi)/2;
+        if(fits(r.x+dx*mid,r.z+dz*mid))hi=mid;else lo=mid;
+      }
+      clearance=hi;direction=[dx,dz];
+    }
+    if(!direction)return false;
+    r.x+=direction[0]*clearance;r.z+=direction[1]*clearance;
+    return true;
+  },{driven,passiveDamping:room?roomImpactDamping:7});
 }
 function previewPeerMotion(peer,dt){
   if(peer.climb)return;
   const s={mode:'match',alliance:peer.alliance,robot:peer};
-  impactTurn(s,peer,dt,Math.abs(peer.omega||0)>.15,roomImpactDamping);
+  impactTurn(s,peer,dt,{driven:Math.abs(peer.omega||0)>.15,room:true});
   const heading=wrap(peer.heading+(peer.omega||0)*dt);
   if(partnerCanMove(peer,peer.x,peer.z,heading)&&habDriveAllowed(s,{...peer,heading}))peer.heading=heading;
   const x=peer.x+(peer.vx||0)*dt,z=peer.z+(peer.vz||0)*dt;
@@ -521,7 +542,7 @@ export function predictRoomDrive(s,input,dt){
   }
   const previous={...r};
   const p=profileFor(s);
-  impactTurn(s,r,dt,Math.abs(input.turn||0)>.08,roomImpactDamping);
+  impactTurn(s,r,dt,{driven:Math.abs(input.turn||0)>.08,room:true});
   if(s.assist){
     const a=s.assist;
     if(a.stage!=='approach')return;
@@ -560,7 +581,7 @@ function advanceRobot(s,input,dt){
    if(held)body.impactOmega=0;
    else{
     const roomDriver=body===r&&multiplayerDrivers.has(s);
-    impactTurn(s,body,dt,body===r&&(!roomDriver||Math.abs(input.turn||0)>.08),roomDriver?roomImpactDamping:7);
+    impactTurn(s,body,dt,{driven:body===r&&(!roomDriver||Math.abs(input.turn||0)>.08),room:roomDriver});
    }
   }
   const manual=Math.abs(input.forward||0)+Math.abs(input.strafe||0)+Math.abs(input.turn||0)>.01;

@@ -443,3 +443,28 @@ test('equal-mass multiplayer corner hits retain visible yaw and straight impacts
   assert.ok(straight.displacement>.066&&straight.displacement<.079);
   assert.ok(Math.abs(straight.yaw)<1e-8);
 });
+
+test('off-center pushes pivot an idle robot against either HAB riser without lifting it onto the next level',()=>{
+  for(const side of [-1,1])for(const offset of [0,-.36,.36]){
+    const defender=side===1?'blue':'red',attacker=side===1?'red':'blue';
+    const {drivers:[a,b],field}=createRoomMatch([
+      {id:'1',alliance:attacker,profileId:'high-swerve'},{id:'2',alliance:defender,profileId:'high-swerve'}
+    ]);
+    field.pieces.length=0;
+    a.elapsed=20;a.transitionDone=true;
+    Object.assign(a.robot,{x:side*5.16,z:-1.10+offset,y:0,heading:side*Math.PI/2,held:null});
+    const initialHeading=-side*Math.PI/2;
+    Object.assign(b.robot,{x:side*6.46,z:-1.10,y:.08,heading:initialHeading});
+    for(let i=0;i<72;i++){
+      tickRoomMatch([a,b],{1:{forward:1,referenceHeading:side*Math.PI/2}});
+      assert.ok(b.robot.y<.105,'the bumper push cannot lift the defender onto the riser');
+      assert.ok(Math.abs(b.robot.x)<6.505,'the bumper cannot move through the riser');
+      assert.equal(bumperContact(a.robot,b.robot),null);
+    }
+    const turn=b.robot.heading-initialHeading;
+    if(offset){
+      assert.ok(turn*side*Math.sign(offset)>.45,'off-center hits pivot in the direction of the impact torque');
+      assert.ok(Math.abs(b.robot.x)<6.40,'the robot shifts toward the field as the corner pivots');
+    }else assert.ok(Math.abs(turn)<1e-8,'a centered push creates no yaw');
+  }
+});
