@@ -16,7 +16,7 @@ import {rankingPoints} from './match-results.js';
 import {terrainHeight,supportHeight,platformLevel,feetFor,advanceClimb,canTraverse,groundPose,habDriveAllowed,crossedHabLine} from './hab.js';
 import {applyShipPresets} from './ship-presets.js';
 import {resolveStart} from './starts.js';
-import {updateGamePieces} from './cargo-physics.js';
+import {previewCargoPush,updateGamePieces} from './cargo-physics.js';
 import {makePartners,togglePartners,updatePartners,securePartners,buddyBonus} from './buddy.js';
 export {terrainHeight} from './hab.js';
 export const FIELD={length:16.46,width:8.23};
@@ -333,9 +333,8 @@ function updateAssist(s,dt){
     }
   }else{a.stageTime=0;a.stage='approach';}
 }
-function updateStationAssist(s,dt){
+function aimAtStation(s,dt){
   const a=s.assist,r=s.robot,p=profileFor(s),side=s.alliance==='red'?-1:1;
-  a.time+=dt;if(a.time>10){s.assist=null;announce(s,'Station alignment timed out. Approach from the open field.');return;}
   const canRotate=heading=>(!robotBlocked(r.x,r.z,heading)||robotOverlap(r.x,r.z,heading)<robotOverlap(r.x,r.z,r.heading)-1e-8);
   // A tank pinned against the shelf needs room for its corners before turning.
   // Back along the current wheel direction until every heading clears the frame.
@@ -346,7 +345,13 @@ function updateStationAssist(s,dt){
   }
   const aligned=stepAlignment(r,p,a,{x:side*STATION_APPROACH_X,z:a.stationZ,heading:side*Math.PI/2},s.turnScale||1,dt,(vx,vz,step)=>moveRobot(s,vx,vz,step),s.alignTimeScale||1,canRotate);
   const height=(a.kind==='cargo'?.93:.48)-r.y;updateLift(r,p,height,dt);
-  if(aligned&&Math.abs(r.lift-height)<.025){
+  return aligned&&Math.abs(r.lift-height)<.025;
+}
+function updateStationAssist(s,dt){
+  const a=s.assist,r=s.robot;
+  a.time+=dt;
+  if(a.time>10){s.assist=null;announce(s,'Station alignment timed out. Approach from the open field.');return;}
+  if(aimAtStation(s,dt)){
     a.stage='transfer';a.stageTime+=dt;r.vx=0;r.vz=0;r.driveVelocity=0;
     if(a.stageTime>=.65){r.held=a.kind;event(s,'collect',{piece:a.kind,source:'station'});announce(s,`${a.kind==='hatch'?'Hatch panel':'Cargo'} collected from human player station`);s.assist=null;}
   }else{a.stage='approach';a.stageTime=0;}
@@ -483,7 +488,7 @@ function manualDrive(s,p,input,dt){
 // Predict local poses. Only the room can attach a hatch, release a shot or award points.
 export function predictRoomDrive(s,input,dt){
   const r=s.robot;
-  if(frozen(s)||s.assist?.type)return;
+  if(frozen(s)||s.assist?.type&&s.assist.type!=='station')return;
   if(r.climb){
     if(!s.predictedClimbDone)s.predictedClimbDone=updateClimbPose(s,dt);
     return;
@@ -491,10 +496,14 @@ export function predictRoomDrive(s,input,dt){
   const previous={...r};
   const p=profileFor(s);
   if(s.assist){
-    const a=s.assist,port=s.ports.find(port=>port.id===a.portId);
-    if(!port||a.stage!=='approach')return;
+    const a=s.assist;
+    if(a.stage!=='approach')return;
     a.time+=dt;
-    aimAtScorePort(s,a,portAnchor(port,a.kind),p,dt);
+    if(a.type==='station')aimAtStation(s,dt);
+    else{
+      const port=s.ports.find(port=>port.id===a.portId);
+      if(port)aimAtScorePort(s,a,portAnchor(port,a.kind),p,dt);
+    }
   }else{
     manualDrive(s,p,input,dt);
     if(s.action?.type==='shoot')updateLift(r,p,1.04-r.y,dt);
@@ -506,6 +515,7 @@ export function predictRoomDrive(s,input,dt){
       break;
     }
   }
+  if(s.predictCargo)previewCargoPush(s,previous,p,dt);
 }
 function advanceRobot(s,input,dt){
   const r=s.robot,p=profileFor(s);

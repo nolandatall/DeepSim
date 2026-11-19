@@ -103,6 +103,30 @@ function touchesRobot(g,r){
   const x=dx*cos-dz*sin,z=dx*sin+dz*cos,y=g.y-r.y;
   return Math.hypot(x-clamp(x,-.43,.43),y-clamp(y,.025,.175),z-clamp(z,-.49,.49))<R+.015;
 }
+
+// Local presentation predicts the same bumper impulse and field constraints.
+// The shared simulation still owns piece possession, scoring, and the real ball state.
+export function previewCargoPush(s,start,profile,dt){
+  const r=s.robot,frame=robotCargoFrame(r),boxes=robotCargoBoxes(r,profile);
+  const velocity={vx:(r.x-start.x)/dt,vy:(r.y-start.y)/dt,vz:(r.z-start.z)/dt,
+    omega:Math.atan2(Math.sin(r.heading-start.heading),Math.cos(r.heading-start.heading))/dt};
+  const body={r,pose:r,frame,boxes,velocity};
+  for(let index=0;index<s.pieces.length;index++){
+    const g=s.pieces[index];
+    if(!g.active||g.kind!=='cargo'||g.release||s.action?.pieceIndex===index||Math.abs(g.x-r.x)>1.65||Math.abs(g.z-r.z)>1.65)continue;
+    const hit=boxes.some(box=>sphereBoxContact(frame.point(g),box,R));
+    if(!hit&&!g.localPush)continue;
+    g.localPush=true;
+    g.staged=false;
+    g.x+=g.vx*dt;g.z+=g.vz*dt;g.y+=g.vy*dt;g.vy-=9.81*dt;
+    robotContact(g,body,dt);
+    environment(g,dt,s);
+    yieldPinchedRobot(g,body);
+    g.vx*=Math.exp(-1.4*dt);g.vz*=Math.exp(-1.4*dt);
+    g.rx=(g.rx||0)+(g.wx||0)*dt;g.ry=(g.ry||0)+(g.wy||0)*dt;g.rz=(g.rz||0)+(g.wz||0)*dt;
+  }
+}
+
 export function updateGamePieces(s,dt,profile,previousBodies,drivers){
   for(const g of s.pieces)if(g.active&&g.release)advanceShipSpill(g,dt);
   // Sleep the staged pile until a robot, intake, or loose cargo disturbs it.

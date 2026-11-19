@@ -1,4 +1,5 @@
 import {PROFILES} from './engine.js';
+import {createDirectRoom} from './direct-room.js';
 
 export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   const get=id=>document.getElementById(id);
@@ -22,6 +23,17 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   let seat=null,room=null,actions=[],sequence=0,actionId=0,busy=false,timer,failedSince=0,generation=0;
   const inFlight={regular:null,urgent:null};
   let lastInput={},lastSentAt=0,lastSuccessAt=0,lastCommandSent=0;
+  let direct,waitingForLinks=false;
+  function openDirect(){
+    direct=createDirectRoom({signal:(peerId,sdp)=>request({...seat,type:'signal',peerId,sdp}),
+      controls:()=>({input:input(),commands:actions.slice(0,8)}),
+      onFrame(next){
+        if(room?.transport!=='direct')return;
+        actions=actions.filter(action=>action.id>next.actionAck);
+        accept(next,0,true);
+      },onLost(){leave();onEnd('The direct link to the match closed.');}});
+  }
+  openDirect();
   const profiles=PROFILES.filter(p=>!p.buddyCapacity);
   for(const p of profiles)profile.append(new Option(p.name,p.id));
   profile.value='high-swerve';
@@ -74,17 +86,24 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     start.hidden=!room.host;
     start.disabled=busy||!canStart();
   }
-  function accept(next,rtt=0){
-    if(room?.revision>next.revision)return;
+  function accept(next,rtt=0,fromDirect=false){
+    if(!fromDirect&&room?.transport==='direct'&&next.stage!=='abandoned')return;
+    if(!fromDirect&&room?.revision>next.revision)return;
     if(next.stage==='abandoned'){leave(false);status.textContent='The other player closed the room.';onEnd('The other player closed the room.');return;}
     const sameFrame=room?.state&&room.revision===next.revision&&room.countdown===next.countdown;
+    if(next.state&&!fromDirect&&room?.stage==='lobby')direct.close();
     room=next;
+    if(next.transport==='direct'&&!fromDirect){
+      clearTimeout(timer);
+      direct.start(next);
+      return;
+    }
     if(next.state){
       if(dialog.open)dialog.close();
       const disconnected=next.roster.some(player=>player.id!==next.seatId&&!player.connected);
-      onConnection(disconnected&&next.stage==='match'?'A player disconnected · match clock running':'');
+      onConnection(disconnected&&next.stage==='match'?'A player disconnected · match clock running':fromDirect?'Direct connection':'Server connection');
       if(!sameFrame)onMatch(next,rtt);
-    }else refreshLobby();
+    }else{direct.pollLobby(next);refreshLobby();}
   }
   async function open(defaultProfile){
     if(profiles.some(p=>p.id===defaultProfile))profile.value=defaultProfile;
@@ -110,7 +129,7 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     const current=generation;
     status.textContent='';
     try{
-      const next=await request({...seat,...body});
+      const next=await request({...seat,direct:direct.supported,...body});
       if(current!==generation){
         if(next.token)request({type:'leave',code:next.code,token:next.token}).catch(()=>{});
         return;
@@ -120,9 +139,9 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     }catch(error){if(current===generation)status.textContent=error.message;}
     finally{if(current===generation){setBusy(false);refreshLobby();schedule();}}
   }
-  function schedule(delay=room?.stage==='match'?Math.max(0,90+Math.random()*25-(performance.now()-lastSentAt)):550){
+  function schedule(delay=room?.stage==='match'?Math.max(0,90+Math.random()*25-(performance.now()-lastSentAt)):room?.directSeats?290:550){
     clearTimeout(timer);
-    if(seat)timer=setTimeout(sync,delay);
+    if(seat&&room?.transport!=='direct')timer=setTimeout(sync,delay);
   }
   async function sync(lane='regular',driveEdge=false){
     if(!seat||busy||inFlight[lane])return;
@@ -162,6 +181,7 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   }
   function dispatch(driveEdge=false){
     if(!live()||busy)return;
+    if(room.transport==='direct'){lastInput=input();direct.sendInput();return;}
     if(!inFlight.regular){clearTimeout(timer);sync('regular',driveEdge);}
     else if(!inFlight.urgent)sync('urgent',driveEdge);
   }
@@ -171,6 +191,8 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     clearTimeout(timer);
     const oldSeat=seat;
     actions=[];seat=null;room=null;failedSince=0;
+    waitingForLinks=false;
+    direct.close();openDirect();
     setBusy(false);refreshLobby();
     if(dialog.open)dialog.close();
     onConnection('');
@@ -184,7 +206,21 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   const configure=()=>command({type:'configure',alliance:alliance.value,profileId:profile.value});
   alliance.onchange=configure;
   profile.onchange=configure;
-  start.onclick=()=>command({type:'start'});
+  start.onclick=async()=>{
+    if(waitingForLinks||!canStart())return;
+    const current=generation,deadline=performance.now()+4000;
+    waitingForLinks=true;
+    try{
+      let peers=direct.readyPeers();
+      while(current===generation&&canStart()&&direct.supported&&room.directSeats&&
+        room.roster.some(player=>player.id!==room.seatId&&player.connected&&room.directSeats.includes(player.id)&&!peers.includes(player.id))&&performance.now()<deadline){
+        status.textContent='Opening direct connections…';
+        await new Promise(resolve=>setTimeout(resolve,120));
+        peers=direct.readyPeers();
+      }
+      if(current===generation&&canStart())await command({type:'start',directPeers:direct.supported?peers:undefined});
+    }finally{if(current===generation)waitingForLinks=false;}
+  };
   get('close-multiplayer').onclick=()=>leave();
   get('multiplayer-leave').onclick=()=>leave();
   dialog.addEventListener('cancel',event=>{event.preventDefault();leave();});

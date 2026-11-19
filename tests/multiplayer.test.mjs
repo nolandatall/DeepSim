@@ -81,6 +81,39 @@ test('concurrent joins fill exactly six nonoverlapping starts and enforce the pe
   for(let i=0;i<robots.length;i++)for(let j=i+1;j<robots.length;j++)assert.equal(bumperContact(robots[i],robots[j]),null);
 });
 
+test('only the assigned seat sees a direct offer and a direct match bypasses HTTP simulation',async()=>{
+  const {post,from,step}=endpoints();
+  const host=await post({type:'create',direct:true});
+  const blue=await post({type:'join',code:host.code,direct:true});
+  const red=await post({type:'join',code:host.code,direct:true});
+  assert.equal((await from(host,'signal',{peerId:blue.seatId,sdp:'v=0 offer for Blue'})).status,200);
+  assert.equal((await from(red,'sync')).offer,undefined);
+  assert.equal((await from(blue,'sync')).offer,'v=0 offer for Blue');
+  await from(blue,'signal',{sdp:'v=0 blue answer'});
+  await from(host,'signal',{peerId:red.seatId,sdp:'v=0 offer for Red'});
+  await from(red,'signal',{sdp:'v=0 red answer'});
+  const lobby=await from(host,'sync');
+  assert.equal(lobby.answers.length,2);
+  const started=await from(host,'start',{directPeers:[blue.seatId,red.seatId]});
+  assert.equal(started.transport,'direct');
+  assert.equal(started.state,undefined);
+  step(4000);
+  const direct=await from(blue,'sync',{seq:1,commands:[{id:1,action:'score'}]});
+  assert.equal(direct.transport,'direct');
+  assert.equal(direct.actionAck,0);
+  await from(host,'leave');
+  assert.equal((await from(blue,'sync')).stage,'abandoned');
+});
+
+test('mixed capability rooms still run on the hosted server',async()=>{
+  const {post,from}=endpoints();
+  const host=await post({type:'create',direct:true});
+  const legacy=await post({type:'join',code:host.code});
+  const started=await from(host,'start',{directPeers:[legacy.seatId]});
+  assert.equal(started.transport,undefined);
+  assert.equal(started.state.remoteRobots.length,1);
+});
+
 test('a host can start alone and change alliances before launch',async()=>{
   const {post,from}=endpoints();
   const host=await post({type:'create'});
@@ -253,6 +286,21 @@ test('120 Hz frames get distinct smoothly spaced local poses between 60 Hz physi
   view.receive(state,0);
   const xs=Array.from({length:28},(_,i)=>view.sample(i*1000/120,command,true).robot.x);
   for(let i=4;i<xs.length;i++)assert.ok(Math.abs(xs[i]-xs[i-1]-2.368/120)<1e-6);
+});
+
+test('cargo moves with the locally predicted bumper between snapshots without mutating the real ball',()=>{
+  const {drivers:[driver]}=createRoomMatch([{id:'1',alliance:'red',profileId:'high-swerve'}]);
+  const state={...driver,elapsed:23,phase:'teleop',remoteRobots:[]};
+  Object.assign(state.robot,{x:-4,z:2,y:0,heading:Math.PI/2,vx:2.368,vz:0,held:null});
+  state.pieces=[newPiece('cargo',-3.345,2)];
+  const view=createMultiplayerView(),input={forward:1,referenceHeading:Math.PI/2};
+  view.receive(state,0,{fast:true});
+  let drawn;
+  for(let index=0;index<18;index++)drawn=view.sample(index*1000/120,input,true);
+  assert.ok(drawn.pieces[0].x>state.pieces[0].x+.12);
+  assert.ok(drawn.pieces[0].x-drawn.robot.x>.645);
+  assert.equal(state.pieces[0].x,-3.345);
+  assert.equal(state.pieces[0].vx,0);
 });
 
 test('automatic multiplayer rendering limits Retina pixel cost and scales down during sustained slowness',()=>{

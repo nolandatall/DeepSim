@@ -1,0 +1,163 @@
+const controlLabel='deepsim-control',snapshotLabel='deepsim-snapshot';
+const directOptions=()=>({iceServers:['localhost','127.0.0.1'].includes(location.hostname)?[]:[{urls:'stun:stun.cloudflare.com:3478'}]});
+const canUnzip=typeof DecompressionStream==='function';
+
+function iceGathered(pc){
+  if(pc.iceGatheringState==='complete')return Promise.resolve();
+  return new Promise(resolve=>{
+    const timer=setTimeout(done,1800);
+    function done(){clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',check);resolve();}
+    function check(){if(pc.iceGatheringState==='complete')done();}
+    pc.addEventListener('icegatheringstatechange',check);
+  });
+}
+
+export function createDirectRoom({signal,controls,onFrame,onLost}){
+  const supported=typeof RTCPeerConnection==='function'&&typeof Worker==='function';
+  const links=new Map();
+  let match,worker,timer,seq=0,latest=0,lastFrame=0,closed=false,ending=false,finished=false;
+  const ready=link=>link?.control?.readyState==='open'&&link?.snapshot?.readyState==='open';
+
+  function drop(id){
+    const link=links.get(id);
+    if(!link)return;
+    links.delete(id);
+    link.pc.close();
+  }
+
+  function listen(link,channel){
+    if(channel.label!==controlLabel&&channel.label!==snapshotLabel){channel.close();return;}
+    const key=channel.label===controlLabel?'control':'snapshot';
+    link[key]=channel;
+    channel.binaryType='arraybuffer';
+    channel.onmessage=async({data})=>{
+      if(!match||ending||closed)return;
+      let message;
+      try{
+        if(typeof data==='string'&&data.length<=(match.host?4096:92_000))message=JSON.parse(data);
+        else if(!match.host&&canUnzip&&data instanceof ArrayBuffer&&data.byteLength<=48_000){
+          const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate'));
+          message=await new Response(stream).json();
+        }
+      }catch{return;}
+      if(closed||ending)return;
+      if(!message||typeof message!=='object')return;
+      if(match.host){
+        if(key==='control'&&message.type==='input'){
+          link.zip=message.zip===true;
+          worker?.postMessage({type:'input',id:link.id,seq:message.seq,input:message.input,commands:message.commands});
+        }
+      }else if(key==='snapshot'&&message.state&&message.code===match.code&&message.seatId===match.seatId&&message.revision>latest){
+        latest=message.revision;
+        lastFrame=performance.now();
+        finished=message.stage==='finished';
+        if(finished)clearInterval(timer);
+        onFrame(message);
+      }
+    };
+    channel.onclose=()=>{
+      if(closed||finished||!match||links.get(link.id)!==link)return;
+      if(match.host)worker?.postMessage({type:'disconnect',id:link.id});
+      else if(!ending){ending=true;onLost();}
+    };
+  }
+
+  function createLink(id){
+    const pc=new RTCPeerConnection(directOptions()),link={id,pc};
+    links.set(id,link);
+    return link;
+  }
+
+  async function offerTo(id){
+    const link=createLink(id),{pc}=link;
+    listen(link,pc.createDataChannel(controlLabel));
+    listen(link,pc.createDataChannel(snapshotLabel,{ordered:false,maxRetransmits:0}));
+    try{
+      await pc.setLocalDescription(await pc.createOffer());
+      await iceGathered(pc);
+      if(links.get(id)===link)await signal(id,pc.localDescription.sdp);
+    }catch{if(links.get(id)===link)drop(id);}
+  }
+
+  async function answerOffer(sdp){
+    const link=createLink('host'),{pc}=link;
+    link.offer=sdp;
+    pc.ondatachannel=event=>listen(link,event.channel);
+    try{
+      await pc.setRemoteDescription({type:'offer',sdp});
+      await pc.setLocalDescription(await pc.createAnswer());
+      await iceGathered(pc);
+      if(links.get('host')===link)await signal(null,pc.localDescription.sdp);
+    }catch{if(links.get('host')===link)drop('host');}
+  }
+
+  function pollLobby(room){
+    if(!supported||closed||match||!room.directSeats)return;
+    if(room.host){
+      for(const id of links.keys())if(!room.directSeats.includes(id))drop(id);
+      for(const id of room.directSeats)if(!links.has(id))offerTo(id);
+      for(const {id,sdp} of room.answers||[]){
+        const link=links.get(id);
+        if(link&&!link.answered&&link.pc.signalingState==='have-local-offer'){
+          link.answered=true;
+          link.pc.setRemoteDescription({type:'answer',sdp}).catch(()=>{if(links.get(id)===link)drop(id);});
+        }
+      }
+    }else if(room.offer&&links.get('host')?.offer!==room.offer){
+      drop('host');answerOffer(room.offer);
+    }
+  }
+
+  function sendInput(){
+    if(!match||ending)return;
+    const message={...controls(),type:'input',seq:++seq,zip:canUnzip};
+    if(match.host)worker?.postMessage({...message,id:match.seatId});
+    else{
+      const channel=links.get('host')?.control;
+      if(channel?.readyState==='open'&&channel.bufferedAmount<24_000)channel.send(JSON.stringify(message));
+      if(performance.now()-lastFrame>6000){ending=true;onLost();}
+    }
+  }
+
+  async function sendSnapshot(link,view){
+    const channel=link?.snapshot;
+    if(channel?.readyState!=='open'||channel.bufferedAmount>=28_000||link.encoding)return;
+    const text=JSON.stringify(view);
+    try{
+      if(link.zip&&typeof CompressionStream==='function'){
+        link.encoding=true;
+        const stream=new Blob([text]).stream().pipeThrough(new CompressionStream('deflate'));
+        const data=await new Response(stream).arrayBuffer();
+        if(channel.readyState==='open'&&channel.bufferedAmount<28_000)channel.send(data);
+      }else channel.send(text);
+    }catch{
+      // A dropped or oversized snapshot is replaced by the next full frame.
+    }finally{link.encoding=false;}
+  }
+
+  function start(room){
+    if(match||closed)return;
+    match=room;
+    lastFrame=performance.now();
+    if(room.host){
+      worker=new Worker(new URL('./direct-room-worker.js',import.meta.url),{type:'module'});
+      worker.onerror=()=>{if(!ending){ending=true;onLost();}};
+      worker.onmessage=({data})=>{
+        if(closed)return;
+        for(const view of data.views){
+          if(view.seatId===room.seatId){onFrame(view);continue;}
+          sendSnapshot(links.get(view.seatId),view);
+        }
+      };
+      worker.postMessage({type:'start',room});
+    }
+    timer=setInterval(sendInput,42);
+  }
+
+  return {supported,pollLobby,start,sendInput,readyPeers:()=>[...links.values()].filter(ready).map(link=>link.id),close(){
+    closed=true;
+    clearInterval(timer);
+    worker?.terminate();
+    for(const id of links.keys())drop(id);
+  }};
+}
