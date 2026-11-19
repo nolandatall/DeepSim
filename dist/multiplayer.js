@@ -1,6 +1,8 @@
 import {PROFILES} from './engine.js';
 import {createDirectRoom} from './direct-room.js';
 import {unpackRoomPorts} from './room-ports.js';
+import {roomOptions} from './room-lineup.js';
+import {createLobbyLineup} from './lobby-lineup.js';
 
 const SERVER_POLL_MS=33;
 const pollingLanes=['regular','extra','third','fourth'];
@@ -14,7 +16,10 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   let seat=null,room=null,actions=[],sequence=0,actionId=0,busy=false,timer,failedSince=0,generation=0;
   const inFlight=Object.fromEntries([...pollingLanes,'urgent'].map(lane=>[lane,null]));
   let lastInput={},lastSentAt=0,lastSuccessAt=0,lastCommandSent=0,lastMailboxAt=0,serverTimer;
-  const transport=get('multiplayer-transport');
+  const ready=get('multiplayer-ready'),facing=get('multiplayer-facing'),shuffle=get('multiplayer-shuffle');
+  const optionsButton=get('multiplayer-options'),optionsDialog=get('room-options-dialog'),optionsForm=get('room-options-form');
+  const startDialog=get('room-start-dialog'),directory=get('multiplayer-directory');
+  let directoryTimer, invite=new URLSearchParams(location.search).get('room');
   let direct,waitingForLinks=false;
   function openDirect(){
     const link=createDirectRoom({signal:(peerId,sdp)=>request({...seat,round:room?.round,type:'signal',peerId,sdp}),
@@ -30,6 +35,11 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   const profiles=PROFILES.filter(p=>!p.buddyCapacity);
   for(const p of profiles)profile.append(new Option(p.name,p.id));
   profile.value='high-swerve';
+  const lineup=createLobbyLineup(lobby,{
+    list:team=>get('multiplayer-'+team),map:get('multiplayer-field-map'),
+    profileName:id=>profiles.find(p=>p.id===id)?.name||'Robot',
+    move:destination=>command({type:'seat',...destination})
+  });
 
   async function request(body){
     const response=await fetch('/api/multiplayer',{
@@ -43,7 +53,8 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   }
   function setBusy(value){
     busy=value;
-    for(const button of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start])button.disabled=value;
+    for(const button of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,shuffle,optionsButton])button.disabled=value;
+    if(seat&&room)lineup.update(room,value);
     if(!value&&room)start.disabled=!canStart();
   }
   const canStart=()=>room?.stage==='lobby'&&room.host;
@@ -60,44 +71,28 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   function refreshLobby(){
     entry.hidden=!!seat;lobby.hidden=!seat;
     get('multiplayer-room-code-card').hidden=!seat;
-    title.textContent=seat?'Match room':'Multiplayer';
+    const options=roomOptions(room?.options);
+    title.textContent=seat?(options.name==='Deep Space room'?'Match room':options.name):'Multiplayer';
     if(!seat||!room)return;
     if(roomCode.textContent!==room.code)roomCode.textContent=room.code;
-    for(const color of ['red','blue']){
-      const list=get('multiplayer-'+color);
-      const team=room.roster.filter(player=>player.alliance===color);
-      get('multiplayer-'+color+'-count').textContent=team.filter(player=>player.connected).length+'/3 drivers';
-      const labels=Array.from({length:3},(_,index)=>{
-        const player=team[index];
-        if(!player)return ['Open seat',''];
-        const name=profiles.find(p=>p.id===player.profileId)?.name||'Robot';
-        const tags=[player.id===room.seatId&&'You',player.id===room.hostId&&'Host',!player.connected&&'Disconnected'];
-        return [name,tags.filter(Boolean).join(' · ')];
-      });
-      if(list.dataset.labels!==JSON.stringify(labels)){
-        list.dataset.labels=JSON.stringify(labels);
-        list.replaceChildren(...labels.map(([label,tags])=>{
-          const li=document.createElement('li');
-          li.textContent=label;
-          if(label==='Open seat')li.className='open-seat';
-          if(tags){
-            const details=document.createElement('span');
-            details.className='driver-tags';
-            details.textContent=tags;
-            li.append(details);
-          }
-          return li;
-        }));
-      }
+    get('multiplayer-room-details').textContent=(options.visibility==='private'?'Private room · code required':'Public room · open join')+' · '+(options.matchType==='playoff'?'Playoff':'Qualification');
+    for(const team of ['red','blue']){
+      get('multiplayer-'+team+'-count').textContent=room.roster.filter(p=>p.alliance===team&&p.connected).length+'/3 drivers';
     }
+    lineup.update(room,busy);
     const own=room.roster.find(player=>player.id===room.seatId);
+    if(!own)return;
     profile.value=own.profileId;
     alliance.value=own.alliance;
+    facing.value=own.facing||'field';
+    ready.textContent=own.ready?'Ready ✓':'Ready';
+    ready.setAttribute('aria-pressed',String(own.ready));
     for(const option of alliance.options)option.disabled=option.value!==own.alliance
       &&room.roster.filter(p=>p.alliance===option.value).length>=3;
-    get('multiplayer-start-note').textContent=room.host?'Start with whoever is here. Teams can be uneven.':'The host can start whenever your group is ready.';
-    start.hidden=!room.host;
-    if(transport)get('multiplayer-transport-choice').hidden=!room.host;
+    const readyCount=room.roster.filter(p=>p.connected&&p.ready).length;
+    const connected=room.roster.filter(p=>p.connected).length;
+    get('multiplayer-start-note').textContent=readyCount+'/'+connected+' ready · '+(room.host?'You can start with any lineup.':'Waiting for the host.');
+    start.hidden=shuffle.hidden=optionsButton.hidden=!room.host;
     start.disabled=busy||!canStart();
   }
   function accept(next,rtt=0,fromDirect=false){
@@ -146,25 +141,53 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     }catch{/* The direct link can drop while the room server is unreachable. */}
     if(link===direct&&!finished){leave();onEnd('The direct link to the match closed.');}
   }
-  async function open(defaultProfile){
+  async function loadDirectory(){
+    clearTimeout(directoryTimer);
+    if(seat||screen.hidden)return;
+    const current=generation;
+    try{
+      const response=await fetch('/api/multiplayer?rooms=1',{cache:'no-store',signal:AbortSignal.timeout(3500)});
+      if(!response.ok)throw Error();
+      const {rooms}=await response.json();
+      if(current!==generation||seat)return;
+      network.textContent=rooms.length?'':'No rooms are open right now.';
+      if(directory.dataset.rooms!==JSON.stringify(rooms)){
+        directory.dataset.rooms=JSON.stringify(rooms);
+        directory.replaceChildren(...rooms.map(item=>{
+          const row=document.createElement('li'),name=document.createElement('strong'),detail=document.createElement('span'),button=document.createElement('button');
+          name.className='room-list-name';name.textContent=item.name;
+          detail.className='room-list-detail';
+          detail.textContent=(item.visibility==='private'?'Private':'Public')+' · '+(item.counts.red+item.counts.blue)+'/6';
+          if(item.visibility==='private'){
+            const lock=document.createElement('span');lock.className='room-lock';lock.setAttribute('aria-hidden','true');
+            detail.prepend(lock);
+          }
+          button.type='button';button.className='secondary-button';
+          button.textContent=item.visibility==='private'?'Enter code':item.counts.red+item.counts.blue>=6?'Full':'Join';
+          button.disabled=button.textContent==='Full';
+          button.onclick=()=>item.visibility==='private'?codeField.focus():command({type:'join-public',id:item.id,profileId:profile.value});
+          row.append(name,detail,button);
+          return row;
+        }));
+      }
+    }catch{
+      if(current===generation&&!seat)network.textContent='The room server is temporarily unavailable. Try again shortly.';
+    }finally{
+      if(current===generation&&!seat&&!screen.hidden)directoryTimer=setTimeout(loadDirectory,3000);
+    }
+  }
+  function open(defaultProfile){
     if(seat){refreshLobby();return;}
     if(profiles.some(p=>p.id===defaultProfile))profile.value=defaultProfile;
     refreshLobby();
-    title.focus();
+    if(/^[a-fA-F0-9]{10}$/.test(invite||'')){codeField.value=invite.toUpperCase();codeField.focus();}
+    else title.focus();
+    invite=null;
     status.textContent='';
-    const current=generation;
-    try{
-      const response=await fetch('/api/multiplayer',{cache:'no-store',signal:AbortSignal.timeout(3500)});
-      if(!response.ok||!(await response.json()).available)throw Error();
-      if(current!==generation)return;
-      network.textContent='';
-    }catch{
-      if(current!==generation)return;
-      network.textContent='The room server is temporarily unavailable. Try again shortly.';
-    }
+    loadDirectory();
   }
-  async function command(body){
-    if(busy)return;
+  async function command(body,onError){
+    if(busy)return false;
     clearRequests();
     setBusy(true);
     clearTimeout(timer);
@@ -174,12 +197,18 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
       const next=await request({...seat,round:room?.round,direct:direct.supported,server:true,...body});
       if(current!==generation){
         if(next.token)request({type:'leave',code:next.code,token:next.token}).catch(()=>{});
-        return;
+        return false;
       }
-      if(next.token){seat={code:next.code,token:next.token};sequence=actionId=lastCommandSent=lastMailboxAt=0;if(transport)transport.value='auto';}
+      if(next.token){
+        seat={code:next.code,token:next.token};sequence=actionId=lastCommandSent=lastMailboxAt=0;
+        clearTimeout(directoryTimer);
+      }
       accept(next);
-    }catch(error){if(current===generation)status.textContent=error.message;}
-    finally{if(current===generation){setBusy(false);refreshLobby();schedule();}}
+      return true;
+    }catch(error){
+      if(current===generation){if(onError)onError(error.message);else status.textContent=error.message;}
+      return false;
+    }finally{if(current===generation){setBusy(false);refreshLobby();schedule();}}
   }
   function schedule(delay=room?.stage==='match'?Math.max(0,90+Math.random()*25-(performance.now()-lastSentAt)):room?.directSeats?290:550){
     clearTimeout(timer);
@@ -236,6 +265,8 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   }
   function leave(notify=true){
     ++generation;
+    clearTimeout(directoryTimer);
+    optionsDialog.close();startDialog.close();
     const oldSeat=seat;
     seat=null;room=null;
     resetRound();
@@ -243,7 +274,21 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     onConnection('');
     if(oldSeat&&notify)request({...oldSeat,type:'leave'}).catch(()=>{});
   }
-  get('multiplayer-create').onclick=()=>command({type:'create',profileId:profile.value});
+  get('multiplayer-create').onclick=()=>command({type:'create',profileId:profile.value,options:{
+    name:get('multiplayer-name').value,visibility:get('multiplayer-create-access').value
+  }});
+  get('multiplayer-refresh').onclick=loadDirectory;
+  get('multiplayer-copy-link').onclick=async()=>{
+    if(!seat)return;
+    const current=generation,url=new URL(location.pathname,location.origin);
+    url.searchParams.set('room',seat.code);
+    try{
+      await navigator.clipboard.writeText(url.href);
+      if(current===generation)status.textContent='Invite link copied.';
+    }catch{
+      if(current===generation)status.textContent='Use Copy code to share this room.';
+    }
+  };
   if(copyCode)copyCode.onclick=async()=>{
     const code=room?.code,current=generation;
     if(!code)return;
@@ -266,20 +311,49 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   const configure=()=>command({type:'configure',alliance:alliance.value,profileId:profile.value});
   alliance.onchange=configure;
   profile.onchange=configure;
-  start.onclick=async()=>{
+  facing.onchange=()=>{
+    const own=room?.roster.find(p=>p.id===room.seatId);
+    if(own)command({type:'seat',playerId:own.id,alliance:own.alliance,slot:own.slot,facing:facing.value});
+  };
+  ready.onclick=()=>command({type:'ready',ready:ready.getAttribute('aria-pressed')!=='true'});
+  shuffle.onclick=()=>command({type:'shuffle'});
+  optionsButton.onclick=()=>{
+    for(const [name,value] of Object.entries(roomOptions(room?.options)))optionsForm.elements.namedItem(name).value=value;
+    get('room-options-error').hidden=true;
+    optionsDialog.showModal();
+  };
+  optionsForm.onsubmit=async event=>{
+    event.preventDefault();
+    const error=get('room-options-error'),submit=optionsForm.querySelector('[type="submit"]');
+    error.hidden=true;submit.disabled=true;
+    try{
+      if(await command({type:'room-options',options:Object.fromEntries(new FormData(optionsForm))},message=>{
+        error.textContent=message;error.hidden=false;
+      }))optionsDialog.close();
+    }finally{submit.disabled=false;}
+  };
+  get('cancel-room-options').onclick=()=>optionsDialog.close();
+  get('wait-for-room').onclick=()=>startDialog.close();
+  start.onclick=()=>beginMatch(false);
+  get('force-room-start').onclick=()=>{startDialog.close();beginMatch(true);};
+  async function beginMatch(force){
     if(waitingForLinks||!canStart())return;
     const current=generation;
     waitingForLinks=true;
     try{
-      const useServer=transport?.value==='server';
       // A guest can finish joining before the host's next lobby poll.
-      // Use the current roster before choosing the match transport.
-      if(direct.supported&&!useServer){
-        try{
-          const latest=await request({...seat,type:'sync'});
-          if(current===generation)accept(latest);
-        }catch{ /* A recent lobby poll can still start the match. */ }
+      try{
+        const latest=await request({...seat,type:'sync'});
+        if(current===generation)accept(latest);
+      }catch{ /* The server still checks readiness before starting. */ }
+      if(current!==generation||!canStart())return;
+      const unready=room.roster.filter(p=>p.id!==room.seatId&&p.connected&&!p.ready).length;
+      if(unready&&!force){
+        get('room-start-note').textContent=unready===1?'One driver is still getting ready.':unready+' drivers are still getting ready.';
+        startDialog.showModal();
+        return;
       }
+      const useServer=room.options?.connection==='server';
       const deadline=performance.now()+6000;
       let peers=direct.readyPeers();
       while(current===generation&&canStart()&&!useServer&&direct.supported&&room.directSeats&&
@@ -288,9 +362,9 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
         await new Promise(resolve=>setTimeout(resolve,120));
         peers=direct.readyPeers();
       }
-      if(current===generation&&canStart())await command({type:'start',useServer,directPeers:direct.supported?peers:undefined});
+      if(current===generation&&canStart())await command({type:'start',useServer,requireReady:!force,directPeers:direct.supported?peers:undefined});
     }finally{if(current===generation)waitingForLinks=false;}
-  };
+  }
   get('close-multiplayer').onclick=onExit;
   get('multiplayer-leave').onclick=onExit;
   const live=()=>room?.stage==='match'&&room.countdown===0&&!failedSince;

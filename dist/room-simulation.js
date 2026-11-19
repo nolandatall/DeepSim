@@ -1,4 +1,5 @@
 import {applyDuelAction,linkMatch,serializeRoomMatch,tickRoomMatch} from './engine.js';
+import {assignedSeats,roomOptions} from './room-lineup.js';
 
 const STEP_MS=1000/60;
 const SNAPSHOT_INTERVAL=90;
@@ -12,14 +13,18 @@ export function stage(room){
   return room.match.drivers[0].mode==='finished'?'finished':'match';
 }
 export function view(room,member,now,includeState=true){
+  const current=stage(room),slots=current==='lobby'?assignedSeats(room.players):null;
   const result={
     code:room.code,seatId:member.id,alliance:member.alliance,host:member.id===room.hostId,
     round:room.round||0,hostId:room.hostId,
-    roster:room.players.map(({id,alliance,profileId,seen})=>({id,alliance,profileId,connected:now-seen<CONNECTED_MS})),
+    roster:room.players.map(({id,alliance,profileId,seen,slot,ready,facing})=>({
+      id,alliance,profileId,connected:now-seen<CONNECTED_MS,slot:slots?.get(id)??slot,ready:!!ready,facing
+    })),
     countdown:room.match?Math.max(0,(room.startsAt-now)/1000):0,
-    stage:stage(room),actionAck:member.actionAck||0,
+    stage:current,actionAck:member.actionAck||0,
     snapshotAgeMs:room.match?Math.max(0,now-room.simulatedAt):0
   };
+  if(current==='lobby')result.options=roomOptions(room.options);
   if(room.match&&includeState){
     const {field,drivers}=room.match;
     const own=drivers.find(driver=>driver.playerId===member.id);

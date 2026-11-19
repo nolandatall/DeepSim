@@ -19,8 +19,57 @@ function endpoints(store=createMemoryRoomStore()){
     return {status:response.status,...await response.json()};
   }
   return {post,from:(seat,type,body={})=>post({code:seat.code,token:seat.token,type,...body}),
+    list:async()=>await (await handle(new Request('http://localhost/api/multiplayer?rooms=1'))).json(),
     step:ms=>{now+=ms;},read:code=>store.read(code,now)};
 }
+
+test('the directory lists locked rooms without join codes and only public room listings can be joined',async()=>{
+  const {post,from,list,step}=endpoints();
+  const pub=await post({type:'create',options:{name:' Practice  field ',visibility:'public'}});
+  const priv=await post({type:'create',options:{name:'Team warmup',visibility:'private'}});
+  await post({type:'create'});
+  const {rooms}=await list();
+  assert.deepEqual(rooms.map(({name,visibility})=>[name,visibility]),[['Team warmup','private'],['Practice field','public']]);
+  const publicRow=rooms.find(room=>room.visibility==='public'),privateRow=rooms.find(room=>room.visibility==='private');
+  assert.equal(publicRow.code,undefined);
+  assert.equal(privateRow.code,undefined);
+  assert.equal(privateRow.token,undefined);
+  assert.equal((await post({type:'join-public',id:privateRow.id})).status,404);
+  const guest=await post({type:'join-public',id:publicRow.id});
+  assert.equal(guest.code,pub.code);
+  assert.equal((await post({type:'join',code:priv.code})).stage,'lobby');
+  assert.equal((await from(guest,'room-options',{options:{visibility:'private'}})).status,403);
+  await from(pub,'room-options',{options:{visibility:'private'}});
+  assert.equal((await post({type:'join-public',id:publicRow.id})).status,404);
+  await from(pub,'start');
+  assert.deepEqual((await list()).rooms.map(room=>room.id),[privateRow.id]);
+  step(9000);
+  assert.equal((await list()).rooms.length,0);
+});
+
+test('lineup changes, ready flags, room options, and selected HAB lanes carry through to a match',async()=>{
+  const {post,from}=endpoints();
+  const host=await post({type:'create',server:true,options:{visibility:'private'}});
+  const guest=await post({type:'join',code:host.code,server:true});
+  assert.equal((await from(guest,'seat',{playerId:host.seatId,alliance:'red',slot:2})).status,403);
+  assert.equal((await from(guest,'seat',{playerId:guest.seatId,alliance:'red',slot:0})).status,409);
+  const swapped=await from(host,'seat',{playerId:host.seatId,alliance:'blue',slot:0,facing:'wall'});
+  assert.equal(swapped.roster.find(p=>p.id===guest.seatId).alliance,'red');
+  const shuffle=await from(host,'shuffle');
+  assert.equal(shuffle.roster.filter(p=>p.alliance==='blue').length,1);
+  const lineup=await from(host,'seat',{playerId:host.seatId,alliance:'blue',slot:2,facing:'wall'});
+  assert.equal(lineup.roster.find(p=>p.id===host.seatId).slot,2);
+  await from(host,'room-options',{options:{connection:'server',matchType:'qualification',preload:'cargo',sandstormView:'blind'}});
+  assert.equal((await from(host,'start',{requireReady:true})).status,409);
+  assert.equal((await from(guest,'ready',{ready:true})).roster.find(p=>p.id===guest.seatId).ready,true);
+  const start=await from(host,'start',{requireReady:true});
+  assert.equal(start.transport,'server');
+  assert.equal(start.state.robot.z,1.1);
+  assert.equal(start.state.robot.heading,Math.PI/2);
+  assert.equal(start.state.robot.held,'cargo');
+  assert.equal(start.state.matchType,'qualification');
+  assert.equal(start.state.sandstormView,'blind');
+});
 
 function putAtBay(driver,field,structure,level,distance=.91){
   const port=field.ports.find(p=>p.structure===structure&&p.alliance===driver.alliance&&p.level===level&&!p.hatch);

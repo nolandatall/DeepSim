@@ -44,7 +44,7 @@ export function createMultiplayerView(){
       fixedTime+=step*1000;
       history.push({at:fixedTime,input:previousInput});
       if(history.length>48)history.shift();
-      capturePrediction();
+      if(fixedTime+step*1000>now)capturePrediction();
       if(canPredict(prediction)&&now-receivedAt<700)predictRoomDrive(prediction,previousInput,step);
     }
   }
@@ -127,9 +127,10 @@ export function createMultiplayerView(){
     capturePrediction();
     let finalDuration=0;
     if(canPredict(state)){
+      const lastFrame=history.at(-1);
       for(const frame of history)if(frame.at>backTo){
         if(pendingScore?.approach&&frame.at>=pendingScore.at&&!prediction.assist)prediction.assist={...pendingScore.approach};
-        capturePrediction();
+        if(frame===lastFrame)capturePrediction();
         finalDuration=Math.min(step,(frame.at-backTo)/1000);
         predictRoomDrive(prediction,frame.input,finalDuration);
       }

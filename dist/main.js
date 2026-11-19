@@ -122,7 +122,7 @@ $('reset-handling').addEventListener('click',()=>{handlingPresets.reset(selected
 function openControls(){input.clear();syncHandlingLabels();$('controls-dialog').showModal();}
 $('settings-button').addEventListener('click',()=>settings.open());$('menu-settings').addEventListener('click',()=>settings.open());
 $('controls-button').addEventListener('click',openControls);$('close-controls').addEventListener('click',()=>$('controls-dialog').close());
-let onlineRound;
+let onlineRound,queuedServerFrame;
 function closeMatchDialogs(){
   for(const id of ['abort-dialog','exit-dialog','pause-dialog'])$(id).close();
   pauseActive=false;
@@ -141,7 +141,12 @@ const multiplayer=createMultiplayerClient({
       networkView.reset();
     }
     state=room.state;onlineCountdown=room.countdown;directHost=room.transport==='direct'&&room.host;
-    networkView.receive(state,performance.now(),{rtt:Math.max(0,rtt-(room.processingMs||0)),age:room.snapshotAgeMs,actionAck:room.actionAck,fast:room.transport==='direct',server:room.transport==='server',host:directHost});
+    const received=[state,performance.now(),{rtt:Math.max(0,rtt-(room.processingMs||0)),age:room.snapshotAgeMs,
+      actionAck:room.actionAck,fast:room.transport==='direct',server:room.transport==='server',host:directHost}];
+    // Overlapping polls can respond in the same display frame. Reconcile
+    // once, against the newest committed snapshot already accepted by the room.
+    if(!first&&room.transport==='server'&&room.stage==='match'&&oldPhase===state.phase)queuedServerFrame=received;
+    else {queuedServerFrame=null;networkView.receive(...received);}
     if(first){setScreen('game');$('viewport').focus();}
     if(!first&&oldPhase!==state.phase){playCue('phase',settings.get().volume);if(oldPhase==='sandstorm')cameraMode='follow';}
     if(state.noticeId!==lastNoticeId){
@@ -154,6 +159,7 @@ const multiplayer=createMultiplayerClient({
     }
   },
   onLobby(){
+    queuedServerFrame=null;
     closeMatchDialogs();online=false;hasSession=false;onlineCountdown=0;directHost=false;
     countdown.start('sandbox');setScreen('multiplayer');$('multiplayer-title').focus();
   },
@@ -168,6 +174,7 @@ const multiplayer=createMultiplayerClient({
   }
 });
 $('multiplayer-button').addEventListener('click',()=>{setScreen('multiplayer');multiplayer.open(selectedProfile);});
+if(new URLSearchParams(location.search).has('room'))queueMicrotask(()=>$('multiplayer-button').click());
 function feedback(message){if(!message)return;if(/Hatch attached|Cargo retained|HAB level.*reached|Sandstorm bonus/.test(message))playCue('success',settings.get().volume);else if(/Placement missed|Not scored|Cargo fell out/.test(message))playCue('miss',settings.get().volume);if(/Sandstorm bonus/.test(message))toast(message,'success');else if(/Hatch attached/.test(message))toast('Hatch scored','success');else if(/Cargo retained/.test(message))toast('Cargo scored','success');else if(/HAB level.*reached/.test(message))toast('Climb successful','success');else if(/Placement missed|Cargo fell out|Not scored/i.test(message))toast('Not scored','miss');else if(/Bay already full/.test(message))toast('Bay already full','miss');else if(/climb.*unavailable|climb.*timed out/i.test(message))toast(message);}
 function act(action,onlineAction){if(screen!=='game'||replay||pauseActive||starting())return;if(online){const id=onlineAction&&multiplayer.queue(onlineAction);if(id&&onlineAction==='score'){networkView.beginScore(id,performance.now());updateUI();}return;}const message=action();if(typeof message==='string')feedback(message);capture(true);updateUI();}
 $('collect-button').addEventListener('click',()=>act(()=>collect(state),'intake'));$('place-button').addEventListener('click',()=>act(()=>place(state),'score'));$('climb-button').addEventListener('click',()=>act(()=>startClimb(state),'climb'));
@@ -376,6 +383,7 @@ function frame(now){
     }
   }else {accumulator=0;liveView.reset();}
   const smoothing=screen==='game'&&!replay&&!pauseActive&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!document.hidden;
+  if(online&&queuedServerFrame){networkView.receive(...queuedServerFrame);queuedServerFrame=null;}
   const visual=online?networkView.sample(now,onlineInput,onlineControlsActive()):smoothing?liveView.sample(state,accumulator*60):visibleState();
   if(visualChanged(visual,screen,cameraMode,scene?.revision(),innerWidth,innerHeight))settleUntil=now+550;
   const cap=settings.get().fpsCap;if(!document.hidden&&now<settleUntil&&pacer.due(now,cap)){

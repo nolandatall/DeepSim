@@ -25,6 +25,22 @@ export function databaseRoomStore(db){
       const row=await db.prepare('SELECT revision,payload FROM multiplayer_rooms WHERE code=? AND expires_at>?').bind(code,now).first();
       return row?{revision:row.revision,room:readRoom(row.payload)}:null;
     },
+    async list(now){
+      const {results}=await db.prepare(`SELECT r.payload FROM multiplayer_rooms r
+        WHERE expires_at>? AND json_extract(payload,'$.directoryId') IS NOT NULL
+          AND json_type(payload,'$.match') IS NULL AND coalesce(json_extract(payload,'$.closed'),0)=0
+          AND EXISTS (SELECT 1 FROM json_each(r.payload,'$.players') p
+            WHERE json_extract(p.value,'$.id')=json_extract(r.payload,'$.hostId')
+              AND json_extract(p.value,'$.seen')>?)
+        ORDER BY expires_at DESC LIMIT 30`).bind(now,now-8500).all();
+      return results.map(row=>readRoom(row.payload));
+    },
+    async findPublic(id,now){
+      const row=await db.prepare(`SELECT code FROM multiplayer_rooms
+        WHERE expires_at>? AND json_extract(payload,'$.directoryId')=?
+          AND json_extract(payload,'$.options.visibility')='public'`).bind(now,id).first();
+      return row?.code??null;
+    },
     async write(room,revision,expires){
       const updated=await db.prepare('UPDATE multiplayer_rooms SET revision=revision+1, expires_at=?, payload=? WHERE code=? AND revision=?')
         .bind(expires,roomPayload(room),room.code,revision).run();

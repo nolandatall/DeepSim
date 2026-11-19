@@ -6,7 +6,7 @@ export function createMultiplayer(){
   const handleRoom=createRoomAPI(createMemoryRoomStore(),{randomHex:size=>randomBytes(size).toString('hex')});
   return {async handle(req,res,route){
     if(route!=='/api/multiplayer'){res.writeHead(404);res.end();return;}
-    const request=new Request('http://'+req.headers.host+route,{
+    const request=new Request(new URL(req.url,'http://'+req.headers.host),{
       method:req.method,headers:req.headers,
       ...(req.method==='GET'||req.method==='HEAD'?{}:{body:Readable.toWeb(req),duplex:'half'})
     });

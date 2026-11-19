@@ -16,6 +16,7 @@ import {rankingPoints} from './match-results.js';
 import {terrainHeight,supportHeight,platformLevel,feetFor,advanceClimb,canTraverse,groundPose,habDriveAllowed,crossedHabLine} from './hab.js';
 import {applyShipPresets} from './ship-presets.js';
 import {resolveStart} from './starts.js';
+import {assignedSeats,roomOptions,roomStart} from './room-lineup.js';
 import {previewCargoPush,updateGamePieces} from './cargo-physics.js';
 import {makePartners,togglePartners,updatePartners,securePartners,buddyBonus} from './buddy.js';
 export {terrainHeight} from './hab.js';
@@ -677,13 +678,12 @@ export function linkMatch(field,drivers){
   }
   return drivers;
 }
-export function createRoomMatch(players){
-  const lanes={red:0,blue:0};
+export function createRoomMatch(players,settings){
+  const slots=assignedSeats(players),options=roomOptions(settings);
   const drivers=players.map(player=>{
-    const side=player.alliance==='red'?-1:1;
-    const z=[-1.1,0,1.1][lanes[player.alliance]++];
+    const profile=profileFor(player);
     const driver=createState(player.profileId,player.alliance,undefined,'match',{
-      matchType:'playoff',startPose:{x:side*6.46,z,heading:-side*Math.PI/2}
+      ...options,startPose:roomStart(profile,player,slots.get(player.id))
     });
     driver.playerId=player.id;
     driver.partners=[];

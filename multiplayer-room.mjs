@@ -1,12 +1,12 @@
 import {createRoomMatch,PROFILES,serializeRoomMatch} from './dist/engine.js';
 import {stage,view,acceptInput,pendingCommands,applyCommands,advance} from './dist/room-simulation.js';
 import {packRoomPorts} from './dist/room-ports.js';
+import {alliances as TEAMS,assignedSeats,roomLanes,roomOptions} from './dist/room-lineup.js';
 
 const CONNECTED_MS=8500;
 const SERVER_STEP_MS=1000/30;
 const SERVER_CLOCK_FAILOVER_MS=170;
 const ROOM_TTL=15*60_000;
-const TEAMS=['red','blue'];
 const allowedProfiles=new Set(PROFILES.filter(profile=>!profile.buddyCapacity).map(profile=>profile.id));
 const online=(member,now)=>now-member.seen<CONNECTED_MS;
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -19,11 +19,21 @@ function member(id,alliance,profileId,now,randomHex,direct,server){
 function pruneLobby(room,now){
   room.players=room.players.filter(p=>p.id===room.hostId||now-p.seen<30_000);
 }
+function setSeats(players){
+  const slots=assignedSeats(players);
+  for(const player of players)player.slot=slots.get(player.id);
+}
+function listing(room,now){
+  if(!room.directoryId||stage(room)!=='lobby'||!room.players.some(p=>p.id===room.hostId&&online(p,now)))return null;
+  const {name,visibility}=roomOptions(room.options);
+  const counts=Object.fromEntries(TEAMS.map(team=>[team,room.players.filter(p=>p.alliance===team&&now-p.seen<30_000).length]));
+  return {id:room.directoryId,name,visibility,counts};
+}
 function returnToLobby(room,now,directPeers){
   room.players=room.players.filter(p=>!p.left);
   for(const player of room.players){
     if(player.id===room.hostId||room.transport==='direct'&&directPeers.includes(player.id))player.seen=now;
-    Object.assign(player,{seq:0,actionAck:0,input:{},actions:[]});
+    Object.assign(player,{seq:0,actionAck:0,input:{},actions:[],ready:false});
     delete player.assistInput;
   }
   delete room.match;
@@ -35,7 +45,10 @@ function returnToLobby(room,now,directPeers){
   room.round=(room.round||0)+1;
 }
 function replace(room,player,message,now,randomHex){
-  if(message.type==='join'){
+  if(message.type==='join'||message.type==='join-public'){
+    if(message.type==='join-public'&&(room.directoryId!==message.id||room.options?.visibility!=='public'||!listing(room,now))){
+      return {response:error('This room now requires a code or has closed.',404)};
+    }
     if(stage(room)!=='lobby')return {response:error('This match has already started.',409)};
     pruneLobby(room,now);
     if(room.players.length>=6)return {response:error('All six seats are occupied.',409)};
@@ -43,6 +56,7 @@ function replace(room,player,message,now,randomHex){
     const alliance=red<=room.players.length-red?'red':'blue';
     const guest=member(String(++room.nextId),alliance,message.profileId,now,randomHex,message.direct,message.server);
     room.players.push(guest);
+    setSeats(room.players);
     return {member:guest,created:true,dirty:true};
   }
   if(!player)return {response:error('Your seat is no longer available.',401)};
@@ -72,18 +86,62 @@ function replace(room,player,message,now,randomHex){
       if(room.players.filter(p=>p!==player&&p.alliance===message.alliance).length>=3){
         return {response:error('That alliance already has three players.',409)};
       }
-      Object.assign(player,{alliance:message.alliance,profileId:message.profileId,seen:now});
+      if(player.alliance!==message.alliance)delete player.slot;
+      Object.assign(player,{alliance:message.alliance,profileId:message.profileId,seen:now,ready:false});
+      setSeats(room.players);
+      return {member:player,dirty:true};
+    }
+    case 'room-options': {
+      if(current!=='lobby'||player.id!==room.hostId)return {response:error('Only the host can change room options.',403)};
+      room.options=roomOptions({...room.options,...message.options});
+      room.directoryId??=randomHex(8);
+      player.seen=now;
+      return {member:player,dirty:true};
+    }
+    case 'ready': {
+      if(current!=='lobby')return {response:error('The lobby has closed.',409)};
+      player.ready=message.ready===true;
+      player.seen=now;
+      return {member:player,dirty:true};
+    }
+    case 'seat': {
+      if(current!=='lobby')return {response:error('The lobby has closed.',409)};
+      pruneLobby(room,now);
+      const driver=room.players.find(p=>p.id===message.playerId);
+      if(!driver||(driver!==player&&player.id!==room.hostId))return {response:error('You can only move your own robot.',403)};
+      if(!TEAMS.includes(message.alliance)||!roomLanes.includes(message.slot))return {response:error('Choose a marked HAB starting position.',400)};
+      setSeats(room.players);
+      const occupant=room.players.find(p=>p!==driver&&p.alliance===message.alliance&&p.slot===message.slot);
+      if(occupant&&player.id!==room.hostId)return {response:error('That starting position is occupied.',409)};
+      if(occupant)Object.assign(occupant,{alliance:driver.alliance,slot:driver.slot,ready:false});
+      Object.assign(driver,{alliance:message.alliance,slot:message.slot,ready:false});
+      if(['field','wall'].includes(message.facing))driver.facing=message.facing;
+      player.seen=now;
+      return {member:player,dirty:true};
+    }
+    case 'shuffle': {
+      if(current!=='lobby'||player.id!==room.hostId)return {response:error('Only the host can shuffle alliances.',403)};
+      pruneLobby(room,now);
+      const drivers=[...room.players];
+      for(let i=drivers.length-1;i>0;i--){
+        const j=Number.parseInt(randomHex(3),16)%(i+1);
+        [drivers[i],drivers[j]]=[drivers[j],drivers[i]];
+      }
+      drivers.forEach((p,i)=>Object.assign(p,{alliance:TEAMS[i%2],slot:Math.floor(i/2),ready:false}));
+      player.seen=now;
       return {member:player,dirty:true};
     }
     case 'start': {
       if(player.id!==room.hostId||current!=='lobby')return {response:error('Only the host can start the match.',409)};
       player.seen=now;
       room.players=room.players.filter(p=>online(p,now));
-      if(!message.useServer&&player.direct&&Array.isArray(message.directPeers)&&room.players.every(p=>p===player||p.direct&&p.answer&&message.directPeers.includes(p.id))){
+      if(message.requireReady&&room.players.some(p=>p!==player&&!p.ready))return {response:error('Someone is still getting ready. Choose Start anyway to launch.',409)};
+      if(!message.useServer&&room.options?.connection!=='server'&&player.direct&&Array.isArray(message.directPeers)&&room.players.every(p=>p===player||p.direct&&p.answer&&message.directPeers.includes(p.id))){
         room.transport='direct';
       }else if(room.players.every(p=>p.server)){room.transport='server';room.clockSeat=room.hostId;}
       for(const p of room.players){delete p.offer;delete p.answer;}
-      room.match=serializeRoomMatch(createRoomMatch(room.players));
+      setSeats(room.players);
+      room.match=serializeRoomMatch(createRoomMatch(room.players,room.options));
       room.startsAt=now+3000;
       room.simulatedAt=room.startsAt;
       return {member:player,dirty:true};
@@ -134,6 +192,7 @@ export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(c
     if(room.transport==='direct'){
       result.transport='direct';
       result.startsAt=room.startsAt;
+      result.options=roomOptions(room.options);
       delete result.state;
     }
     if(room.transport==='server'){
@@ -180,7 +239,13 @@ export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(c
     return reply(room,member,now,false,revision+1,message.knownRevision,compact);
   }
   return async function handle(request){
-    if(request.method==='GET')return json({available:true});
+    if(request.method==='GET'){
+      if(new URL(request.url).searchParams.get('rooms')==='1'){
+        const now=clock(),rooms=await store.list(now);
+        return json({available:true,rooms:rooms.map(room=>listing(room,now)).filter(Boolean)});
+      }
+      return json({available:true});
+    }
     if(request.method!=='POST')return error('Method unavailable.',405);
     const origin=request.headers.get('origin');
     if((origin&&origin!==new URL(request.url).origin)||!request.headers.get('content-type')?.startsWith('application/json')){
@@ -208,11 +273,15 @@ export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(c
       const player=member('1','red',message.profileId,now,randomHex,message.direct,message.server);
       for(let attempt=0;attempt<3;attempt++){
         const room={code:randomHex(5).toUpperCase(),hostId:player.id,nextId:1,players:[player]};
+        if(message.options)Object.assign(room,{directoryId:randomHex(8),options:roomOptions(message.options)});
         if(await store.insert(room,now+ROOM_TTL))return reply(room,player,now,true);
       }
       return error('Could not open a room. Try again shortly.',503);
     }
-    const code=typeof message.code==='string'?message.code.trim().toUpperCase():'';
+    const directoryJoin=message.type==='join-public';
+    if(directoryJoin&&(typeof message.id!=='string'||!/^[a-fA-F0-9]{16}$/.test(message.id)))return error('Room not found.',404);
+    const code=directoryJoin?await store.findPublic(message.id,now):typeof message.code==='string'?message.code.trim().toUpperCase():'';
+    if(directoryJoin&&!code)return error('This room now requires a code or has closed.',404);
     if(!/^[A-F0-9]{10}$/.test(code))return error('Enter the ten-character room code.',400);
     if(message.type==='server-sync')return serverSync(code,message,now);
     const realtime=message.type==='sync'&&Array.isArray(message.commands);
@@ -246,6 +315,13 @@ export function createMemoryRoomStore(){
     async read(code,now){
       const row=rooms.get(code);
       return row&&row.expires>now?structuredClone(row):null;
+    },
+    async list(now){
+      return [...rooms.values()].reverse().filter(row=>row.expires>now&&listing(row.room,now)).slice(0,30).map(row=>row.room);
+    },
+    async findPublic(id,now){
+      for(const {room,expires} of rooms.values())if(expires>now&&room.directoryId===id&&room.options?.visibility==='public')return room.code;
+      return null;
     },
     async write(room,revision,expires){
       if(rooms.get(room.code)?.revision!==revision)return false;
