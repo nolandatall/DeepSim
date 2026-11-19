@@ -86,9 +86,26 @@ export function blocked(x,z,radius=.43){
   for(const rx of [-2.44,2.44])for(const rz of [-3.55,3.55])if(Math.hypot(x-rx,z-rz)<.51+radius)return true;
   return false;
 }
+function wallHalfExtents(heading){
+  const sn=Math.abs(Math.sin(heading)),cs=Math.abs(Math.cos(heading));
+  // The rounded bumper support point includes the bevel of the rendered pad.
+  return {x:.355*cs+.415*sn+.089,z:.355*sn+.415*cs+.089};
+}
+function wallClearCenter(r,x,z,heading){
+  const extent=wallHalfExtents(heading);
+  let hiX=FIELD.length/2-extent.x,hiZ=FIELD.width/2-extent.z,loX=-hiX,loZ=-hiZ;
+  if(r.held==='cargo'){
+    const bottom=r.y+r.lift+.025-CARGO_RADIUS;
+    const dx=Math.sin(heading)*.44,dz=Math.cos(heading)*.44;
+    if(bottom<1.05){loX=Math.max(loX,-8.221+CARGO_RADIUS-dx);hiX=Math.min(hiX,8.221-CARGO_RADIUS-dx);}
+    if(bottom<.56){loZ=Math.max(loZ,-4.106+CARGO_RADIUS-dz);hiZ=Math.min(hiZ,4.106-CARGO_RADIUS-dz);}
+  }
+  return {x:clamp(x,loX,hiX),z:clamp(z,loZ,hiZ)};
+}
 export function robotOverlap(x,z,heading){
   const sin=Math.sin(heading),cos=Math.cos(heading),as=Math.abs(sin),ac=Math.abs(cos),ex=.43*ac+.49*as,ez=.43*as+.49*ac;
-  let overlap=Math.max(0,Math.abs(x)+ex-8.23)+Math.max(0,Math.abs(z)+ez-4.115);
+  const wall=wallHalfExtents(heading);
+  let overlap=Math.max(0,Math.abs(x)+wall.x-FIELD.length/2)+Math.max(0,Math.abs(z)+wall.z-FIELD.width/2);
   const ship=Math.min(2.68+ex-Math.abs(x),.71+ez-Math.abs(z),.43+2.68*ac+.71*as-Math.abs(x*cos-z*sin),.49+2.68*as+.71*ac-Math.abs(x*sin+z*cos));
   overlap+=Math.max(0,ship);
   for(const rx of [-2.44,2.44])for(const rz of [-3.55,3.55]){const dx=rx-x,dz=rz-z,lx=dx*cos-dz*sin,lz=dx*sin+dz*cos;overlap+=Math.max(0,.51-Math.hypot(lx-clamp(lx,-.43,.43),lz-clamp(lz,-.49,.49)));}
@@ -98,15 +115,21 @@ export const robotBlocked=(x,z,heading)=>robotOverlap(x,z,heading)>1e-9;
 function heldCargoBlocked(r,x,z,heading){
   if(r.held!=='cargo')return false;
   const cx=x+Math.sin(heading)*.44,cz=z+Math.cos(heading)*.44,bottom=r.y+r.lift+.025-CARGO_RADIUS;
-  return Math.abs(cx)+CARGO_RADIUS>8.221&&bottom<1.05||Math.abs(cz)+CARGO_RADIUS>4.106&&bottom<.56;
+  return Math.abs(cx)+CARGO_RADIUS>8.221+1e-9&&bottom<1.05||Math.abs(cz)+CARGO_RADIUS>4.106+1e-9&&bottom<.56;
 }
-function moveRobot(s,vx,vz,dt){
+function moveRobot(s,vx,vz,dt,slideAtWalls=false){
   const r=s.robot,controlledDescent=s.mode==='sandbox'&&r.y>.081;
   if(s.l2StartDescent&&r.y<=.095&&supportHeight(r.x,r.z,r.heading)<=.081)s.l2StartDescent=false;
   // Crawl off the elevated Sandstorm start; release the cap on reaching L1.
   const speedLimit=s.buddyDeployment>.02?BUDDY_CRAWL_SPEED:s.l2StartDescent&&s.mode==='match'&&s.phase==='sandstorm'?.45:controlledDescent&&r.y>.27?.9:Infinity;
   if(Number.isFinite(speedLimit)){const scale=Math.min(1,speedLimit/(Math.hypot(vx,vz)||1));vx*=scale;vz*=scale;r.vx=vx;r.vz=vz;r.driveVelocity=clamp(r.driveVelocity,-speedLimit,speedLimit);}
-  const nx=r.x+vx*dt,nz=r.z+vz*dt;
+  let nx=r.x+vx*dt,nz=r.z+vz*dt;
+  if(slideAtWalls&&(Math.abs(nx)>FIELD.length/2-.75||Math.abs(nz)>FIELD.width/2-.75)){
+    const clear=wallClearCenter(r,nx,nz,r.heading);
+    if(clear.x!==nx)r.vx=0;
+    if(clear.z!==nz)r.vz=0;
+    nx=clear.x;nz=clear.z;
+  }
   const canMove=(x,z)=>(!robotBlocked(x,z,r.heading)||robotOverlap(x,z,r.heading)<robotOverlap(r.x,r.z,r.heading)-1e-8)&&!heldCargoBlocked(r,x,z,r.heading)&&habDriveAllowed(s,{...r,x,z})&&canTraverse(r,{...r,x,z})&&assemblyFits(s,{...r,x,z});
   if(profileFor(s).drive==='tank'&&!canMove(nx,nz)){r.vx=0;r.vz=0;r.driveVelocity=0;groundPose(r,dt,{controlledDescent});return;}
   if(canMove(nx,r.z))r.x=nx;else r.vx=0;
@@ -496,14 +519,35 @@ export function tick(s,input={},dt=1/60){
   updateFlights(s,dt);updatePieces(s,dt,previousBodies);
 }
 function bodyPose({x,y,z,heading,pitch=0,roll=0}){return {x,y,z,heading,pitch,roll};}
+function tryDriveHeading(s,r,heading){
+  const angle=Math.abs(wrap(heading-r.heading));
+  if(angle<1e-10)return true;
+  const fits=(x,z)=>{
+    const pose={...r,x,z,heading},overlap=robotOverlap(x,z,heading);
+    return (overlap<=1e-9||overlap<robotOverlap(r.x,r.z,r.heading)-1e-8)&&!heldCargoBlocked(r,x,z,heading)&&
+      habDriveAllowed(s,pose,r)&&canTraverse(r,pose)&&assemblyFits(s,pose);
+  };
+  if(fits(r.x,r.z)){r.heading=heading;return true;}
+  // As a corner reaches the rail, shift just far enough inward to keep turning.
+  const clear=wallClearCenter(r,r.x,r.z,heading);
+  const shift=Math.hypot(clear.x-r.x,clear.z-r.z);
+  if(shift<=1e-9||shift>.68*angle+.018||!fits(clear.x,clear.z))return false;
+  Object.assign(r,clear,{heading});
+  return true;
+}
 function manualDrive(s,p,input,dt){
   const r=s.robot,oldHeading=r.heading;
   const bumped=r.bumpCoast>0;
   if(bumped)r.bumpCoast=Math.max(0,r.bumpCoast-dt);
   updateDrive(r,p,input,s.speedScale,s.turnScale||1,s.acceleration||12,s.driveFrame,dt,bumped?1.55:1.8);
   if(s.buddyDeployment>.02){const delta=wrap(r.heading-oldHeading);r.heading=oldHeading+clamp(delta,-.35*dt,.35*dt);r.omega=clamp(r.omega,-.35,.35);}
-  if(!assemblyFits(s,r)||(robotBlocked(r.x,r.z,r.heading)&&robotOverlap(r.x,r.z,r.heading)>=robotOverlap(r.x,r.z,oldHeading)-1e-8)||heldCargoBlocked(r,r.x,r.z,r.heading)||!habDriveAllowed(s,r,{...r,heading:oldHeading})||!canTraverse({...r,heading:oldHeading},r)){r.heading=oldHeading;r.omega=0;}
-  moveRobot(s,r.vx,r.vz,dt);
+  const heading=r.heading;r.heading=oldHeading;
+  if(!tryDriveHeading(s,r,heading))r.omega=0;
+  if(p.drive==='tank'){
+    r.vx=Math.sin(r.heading)*r.driveVelocity;
+    r.vz=Math.cos(r.heading)*r.driveVelocity;
+  }
+  moveRobot(s,r.vx,r.vz,dt,p.drive==='swerve');
 }
 function impactTurn(s,r,dt,{driven,room=false}){
   stepImpactRotation(r,dt,heading=>{
@@ -529,10 +573,9 @@ function impactTurn(s,r,dt,{driven,room=false}){
 }
 function previewPeerMotion(peer,dt){
   if(peer.climb)return;
-  const s={mode:'match',alliance:peer.alliance,robot:peer};
+  const s={mode:'match',alliance:peer.alliance,robot:peer,partners:[]};
   impactTurn(s,peer,dt,{driven:Math.abs(peer.omega||0)>.15,room:true});
-  const heading=wrap(peer.heading+(peer.omega||0)*dt);
-  if(partnerCanMove(peer,peer.x,peer.z,heading)&&habDriveAllowed(s,{...peer,heading}))peer.heading=heading;
+  tryDriveHeading(s,peer,wrap(peer.heading+(peer.omega||0)*dt));
   const x=peer.x+(peer.vx||0)*dt,z=peer.z+(peer.vz||0)*dt;
   if(partnerCanMove(peer,x,z)&&habDriveAllowed(s,{...peer,x,z})){peer.x=x;peer.z=z;}
 }

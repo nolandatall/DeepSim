@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {createMemoryRoomStore,createRoomAPI} from '../multiplayer-room.mjs';
-import {createRoomMatch,tickRoomMatch,newPiece,predictRoomDrive,portAnchor,targetStatus} from '../dist/engine.js';
+import {CARGO_RADIUS,createRoomMatch,createState,tick,tickRoomMatch,newPiece,predictRoomDrive,portAnchor,robotBlocked,targetStatus,wrap} from '../dist/engine.js';
 import {createMultiplayerView} from '../dist/multiplayer-view.js';
 import {createMultiplayerQuality} from '../dist/multiplayer-quality.js';
 import {shipCargoRest} from '../dist/ship-layout.js';
@@ -428,6 +428,33 @@ test('remote robots interpolate across irregular updates and local prediction do
   const at=[];
   for(let now=250;now<=340;now+=10)at.push(view.sample(now,{},false).remoteRobots[0].x);
   assert.ok(at.every((x,i)=>x>-3&&x<-2.4&&(!i||x>at[i-1])));
+});
+
+test('swerve can turn and slide along either guardrail while holding cargo',()=>{
+  for(const mode of ['sandbox','room','prediction'])for(const side of [-1,1])for(const turn of [-1,1]){
+    const {drivers:[server,peer]}=createRoomMatch([
+      {id:'1',alliance:'red',profileId:'high-swerve'},{id:'2',alliance:'blue',profileId:'swerve'}
+    ]);
+    const s=mode==='sandbox'?createState('high-swerve'):server;
+    s.pieces.length=0;s.elapsed=20;s.phase=mode==='sandbox'?'sandbox':'teleop';s.transitionDone=true;
+    s.remoteRobots=[peer.robot];s.predictPeers=true;
+    const r=s.robot;
+    Object.assign(r,{x:4.6,z:side*3.48,y:0,heading:0,held:'cargo',lift:.48});
+    const input={strafe:-side,turn,forward:.2,referenceHeading:Math.PI/2};
+    let rotation=0;
+    for(let i=0;i<140;i++){
+      const before=r.heading;
+      if(mode==='room')tickRoomMatch([server,peer],{1:input});
+      else if(mode==='prediction')predictRoomDrive(s,input,1/60);
+      else tick(s,input);
+      rotation+=turn*wrap(r.heading-before);
+      assert.equal(robotBlocked(r.x,r.z,r.heading),false);
+      assert.ok(Math.abs(r.z+Math.cos(r.heading)*.44)+CARGO_RADIUS<=4.106000001);
+      assert.ok(Math.abs(r.z)>3.45,'wall clearance should only move the robot a few centimeters');
+    }
+    assert.ok(rotation>2*Math.PI,`${mode} rotation should continue while pressing against the rail`);
+    assert.ok(r.x>5.3,'the robot can translate along the rail while turning');
+  }
 });
 
 test('alliance scores accumulate from a single field and all team HAB climbs',()=>{
