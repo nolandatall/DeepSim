@@ -2,6 +2,7 @@ import {BUDDY_FRAME,buddyFramePose} from './buddy-platforms.js';
 import {batchStaticGeometry} from './static-batch.js';
 import * as THREE from './vendor/three.module.js';
 import {terrainHeight} from './hab.js';
+import {guardrailSafeZ} from './engine.js';
 function roundedRect(w,h,r){const s=new THREE.Shape(),x=-w/2,y=-h/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s;}
 export function createRobotModel(p,alliance,kit){
   const {mat,metal,dark,red,blue,box,cylinder,hatch,cargo,ink}=kit,g=new THREE.Group();
@@ -108,7 +109,7 @@ export function createRobotModel(p,alliance,kit){
   return {group:g,bumper,bars,mast,railHeight,railBase,carriage,tool,movingMast,innerMast,cable,heldPanel,heldCargo,legs,rollers,buddy,selection,arrow};
 }
 export function poseRobot(model,r,p,{partners=[],deployment=0,rampFold=0,selected=true,intaking=false,dt=0}={}){
-  model.group.position.set(r.x,r.y,r.z);model.group.rotation.set(r.pitch||0,r.heading,r.roll||0,'YXZ');
+  model.group.position.set(r.x,r.y,guardrailSafeZ(r.z,r.heading));model.group.rotation.set(r.pitch||0,r.heading,r.roll||0,'YXZ');
   const extension=model.mast?Math.max(0,r.lift+.14-(model.railBase+model.railHeight-.12)):0;
   model.movingMast.position.y=extension/2;model.innerMast.position.y=extension/2;model.tool.position.set(0,0,0);model.tool.quaternion.identity();
   model.carriage.position.y=r.lift-extension;

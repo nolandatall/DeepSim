@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {createMemoryRoomStore,createRoomAPI} from '../multiplayer-room.mjs';
-import {CARGO_RADIUS,createRoomMatch,createState,tick,tickRoomMatch,newPiece,predictRoomDrive,portAnchor,robotBlocked,targetStatus,wrap} from '../dist/engine.js';
+import {CARGO_RADIUS,createRoomMatch,createState,keepRoomBumpersApart,tick,tickRoomMatch,newPiece,predictRoomDrive,portAnchor,robotBlocked,targetStatus,wrap} from '../dist/engine.js';
 import {createMultiplayerView} from '../dist/multiplayer-view.js';
 import {createMultiplayerQuality} from '../dist/multiplayer-quality.js';
 import {shipCargoRest} from '../dist/ship-layout.js';
@@ -431,6 +431,13 @@ test('remote robots interpolate across irregular updates and local prediction do
 });
 
 test('swerve can turn and slide along either guardrail while holding cargo',()=>{
+  for(const side of [-1,1]){
+    assert.equal(robotBlocked(4.8,side*3.56,0),false);
+    assert.equal(robotBlocked(4.8,side*3.59,0),true,'the bumper hits the inside of the metal base');
+    const render={x:4.8,z:side*3.59,heading:Math.PI/4};
+    keepRoomBumpersApart({},render,[]);
+    assert.equal(robotBlocked(render.x,render.z,render.heading),false);
+  }
   for(const mode of ['sandbox','room','prediction'])for(const side of [-1,1])for(const turn of [-1,1]){
     const {drivers:[server,peer]}=createRoomMatch([
       {id:'1',alliance:'red',profileId:'high-swerve'},{id:'2',alliance:'blue',profileId:'swerve'}
@@ -450,7 +457,7 @@ test('swerve can turn and slide along either guardrail while holding cargo',()=>
       rotation+=turn*wrap(r.heading-before);
       assert.equal(robotBlocked(r.x,r.z,r.heading),false);
       assert.ok(Math.abs(r.z+Math.cos(r.heading)*.44)+CARGO_RADIUS<=4.106000001);
-      assert.ok(Math.abs(r.z)>3.45,'wall clearance should only move the robot a few centimeters');
+      assert.ok(Math.abs(r.z)>3.42,'wall clearance should only move the robot a few centimeters');
     }
     assert.ok(rotation>2*Math.PI,`${mode} rotation should continue while pressing against the rail`);
     assert.ok(r.x>5.3,'the robot can translate along the rail while turning');

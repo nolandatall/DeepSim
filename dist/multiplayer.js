@@ -5,6 +5,7 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   const get=id=>document.getElementById(id);
   const dialog=get('multiplayer-dialog'), entry=get('multiplayer-entry'), lobby=get('multiplayer-lobby');
   const codeField=get('multiplayer-code'), status=get('multiplayer-status'), network=get('multiplayer-network');
+  const roomCode=get('multiplayer-room-code'), copyCode=get('multiplayer-copy-code');
   const profile=get('multiplayer-profile'), alliance=get('multiplayer-alliance'), start=get('multiplayer-start');
   // Older cached entry pages can still request this module during a rollout.
   if(!profile||!alliance){
@@ -57,7 +58,7 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   function refreshLobby(){
     entry.hidden=!!seat;lobby.hidden=!seat;
     if(!seat||!room)return;
-    get('multiplayer-room-code').textContent=room.code;
+    if(roomCode.textContent!==room.code)roomCode.textContent=room.code;
     get('multiplayer-seat').textContent=(room.alliance==='red'?'Red':'Blue')+(room.host?' · Host':'');
     for(const color of ['red','blue']){
       const list=get('multiplayer-'+color);
@@ -218,6 +219,21 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     if(oldSeat&&notify)request({...oldSeat,type:'leave'}).catch(()=>{});
   }
   get('multiplayer-create').onclick=()=>command({type:'create',profileId:profile.value});
+  if(copyCode)copyCode.onclick=async()=>{
+    const code=room?.code,current=generation;
+    if(!code)return;
+    let copied=false;
+    try{
+      await navigator.clipboard.writeText(code);
+      copied=true;
+    }catch{
+      if(current!==generation)return;
+      // Clipboard API access can be unavailable on an HTTP LAN address.
+      window.getSelection()?.selectAllChildren(roomCode);
+      try{copied=document.execCommand?.('copy');}catch{/* Leave the code selected for manual copying. */}
+    }
+    if(current===generation)status.textContent=copied?'Room code copied.':'Room code selected. Use your browser’s Copy command.';
+  };
   get('multiplayer-form').onsubmit=event=>{
     event.preventDefault();
     command({type:'join',code:codeField.value,profileId:profile.value});

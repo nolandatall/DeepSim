@@ -5,12 +5,13 @@
 #multiplayer-create { margin: .9rem 0 1.1rem; }
 .multiplayer-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: .55rem; }
 .multiplayer-room, .multiplayer-roster {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .7rem;
   margin-bottom: .9rem;
 }
-.multiplayer-room strong { display: block; color: #ffd371; font: bold 1.4rem monospace; letter-spacing: .12em; }
+.multiplayer-room { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; }
+.multiplayer-room-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-top: .3rem; }
+.multiplayer-room strong { color: #ffd371; font: bold 1.4rem monospace; letter-spacing: .12em; user-select: text; }
+#multiplayer-copy-code { padding: .4rem .65rem; font-size: .9rem; }
 .multiplayer-roster > div { display: grid; gap: .35rem; background: #1a2949; border-left: .2rem solid #ed4053; border-radius: .35rem; padding: .75rem; }
 .multiplayer-roster > div + div { border-color: #428dff; }
 .multiplayer-roster span, #multiplayer-seat { font-size: .85rem; color: #b7c6e5; }
@@ -24,7 +25,7 @@
 #multiplayer-status:empty { display: none; }
 #multiplayer-connection { max-width: 17rem; color: #ffd371; font-size: .8rem; }
 
-.multiplayer-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.multiplayer-roster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .multiplayer-roster ul { list-style: none; padding: 0; margin: 0; }
 .multiplayer-roster li { font-size: .9rem; padding: .35rem 0; color: #d2def5; }
 .multiplayer-roster li + li { border-top: 1px solid #526484; }

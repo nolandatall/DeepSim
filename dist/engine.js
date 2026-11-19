@@ -20,6 +20,8 @@ import {previewCargoPush,updateGamePieces} from './cargo-physics.js';
 import {makePartners,togglePartners,updatePartners,securePartners,buddyBonus} from './buddy.js';
 export {terrainHeight} from './hab.js';
 export const FIELD={length:16.46,width:8.23};
+export const SIDE_RAIL={z:FIELD.width/2,baseWidth:.09};
+const sideRailInside=SIDE_RAIL.z-SIDE_RAIL.baseWidth/2;
 export const CARGO_RADIUS=.1651;
 export const PROFILES=[
   {id:'elevator',handling:{massKg:61,speedScale:1,turnScale:1.45,alignTimeScale:1.25,acceleration:12},accuracy:.92,hab2Drop:true,model:'telescoping',name:'Tank',drive:'tank',maxLevel:3,climbLevel:3,speed:2.64,turn:2.3,liftSpeed:.85,floorCargo:true,color:'#19d8c0',description:'Six-wheel tank drive, elevator, and combined hatch/cargo intake. Reaches all three rocket levels.'},
@@ -91,9 +93,14 @@ function wallHalfExtents(heading){
   // The rounded bumper support point includes the bevel of the rendered pad.
   return {x:.355*cs+.415*sn+.089,z:.355*sn+.415*cs+.089};
 }
+export function guardrailSafeZ(z,heading){
+  if(Math.abs(z)<sideRailInside-.65)return z;
+  const limit=sideRailInside-wallHalfExtents(heading).z;
+  return clamp(z,-limit,limit);
+}
 function wallClearCenter(r,x,z,heading){
   const extent=wallHalfExtents(heading);
-  let hiX=FIELD.length/2-extent.x,hiZ=FIELD.width/2-extent.z,loX=-hiX,loZ=-hiZ;
+  let hiX=FIELD.length/2-extent.x,hiZ=sideRailInside-extent.z,loX=-hiX,loZ=-hiZ;
   if(r.held==='cargo'){
     const bottom=r.y+r.lift+.025-CARGO_RADIUS;
     const dx=Math.sin(heading)*.44,dz=Math.cos(heading)*.44;
@@ -105,7 +112,7 @@ function wallClearCenter(r,x,z,heading){
 export function robotOverlap(x,z,heading){
   const sin=Math.sin(heading),cos=Math.cos(heading),as=Math.abs(sin),ac=Math.abs(cos),ex=.43*ac+.49*as,ez=.43*as+.49*ac;
   const wall=wallHalfExtents(heading);
-  let overlap=Math.max(0,Math.abs(x)+wall.x-FIELD.length/2)+Math.max(0,Math.abs(z)+wall.z-FIELD.width/2);
+  let overlap=Math.max(0,Math.abs(x)+wall.x-FIELD.length/2)+Math.max(0,Math.abs(z)+wall.z-sideRailInside);
   const ship=Math.min(2.68+ex-Math.abs(x),.71+ez-Math.abs(z),.43+2.68*ac+.71*as-Math.abs(x*cos-z*sin),.49+2.68*as+.71*ac-Math.abs(x*sin+z*cos));
   overlap+=Math.max(0,ship);
   for(const rx of [-2.44,2.44])for(const rz of [-3.55,3.55]){const dx=rx-x,dz=rz-z,lx=dx*cos-dz*sin,lz=dx*sin+dz*cos;overlap+=Math.max(0,.51-Math.hypot(lx-clamp(lx,-.43,.43),lz-clamp(lz,-.49,.49)));}
@@ -162,6 +169,9 @@ function roomContactRules(stateFor){
  };
 }
 export function keepRoomBumpersApart(s,robot,peers){
+ // Blending a heading separately from its center can put a corner over the rail.
+ robot.z=guardrailSafeZ(robot.z,robot.heading);
+ for(const peer of peers)peer.z=guardrailSafeZ(peer.z,peer.heading);
  return separateRobotBumpers([robot,...peers],roomContactRules(r=>r===robot?s:{mode:s.mode,alliance:r.alliance}));
 }
 function resolveRobots(s){

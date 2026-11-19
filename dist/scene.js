@@ -15,7 +15,7 @@ import {DEPOTS,depotRails} from './depots.js';
 import {rocketRest} from './rocket-routing.js';
 import {intakeTransferPose} from './pickup-pose.js';
 import * as THREE from './vendor/three.module.js';
-import {FIELD,CARGO_RADIUS,profileFor,portAnchor,targetStatus,PROFILES,climbZone} from './engine.js';
+import {FIELD,SIDE_RAIL,CARGO_RADIUS,profileFor,portAnchor,targetStatus,PROFILES,climbZone} from './engine.js';
 import {createIllustratedMaterials} from './ink.js';
 import {createCargoShip,createCargoShipBridge} from './ship-model.js';
 import {createRobotModel,poseRobot,poseHatchPlacement} from './robot-model.js';
@@ -48,7 +48,7 @@ export function createScene(container,initial){
   function cargo(){const o=new THREE.Mesh(ballGeometry,cargoMat);o.castShadow=true;o.receiveShadow=true;ink.outline(o);return o;}
   box(80,.08,80,mat('#121e37'),0,-.25,0);box(FIELD.length,.12,FIELD.width,mat('#606978'),0,-.06,0);
   const lines=[];for(let x=-8;x<=8;x+=.5)lines.push(new THREE.Vector3(x,.004,-4.115),new THREE.Vector3(x,.004,4.115));for(let z=-4;z<=4;z+=.5)lines.push(new THREE.Vector3(-8.23,.004,z),new THREE.Vector3(8.23,.004,z));scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines),new THREE.LineBasicMaterial({color:'#9199a9',transparent:true,opacity:.12})));
-  for(const z of [-4.115,4.115]){box(16.6,.09,.09,metal,0,.07,z);box(16.6,.045,.04,metal,0,.54,z);box(16.5,.44,.018,mat('#d0dded',{transparent:true,opacity:.16,metalness:.3}),0,.30,z);for(let x=-8;x<=8;x+=2)box(.035,.54,.035,metal,x,.28,z);}
+  for(const z of [-SIDE_RAIL.z,SIDE_RAIL.z]){box(16.6,.09,SIDE_RAIL.baseWidth,metal,0,.07,z);box(16.6,.045,.04,metal,0,.54,z);box(16.5,.44,.018,mat('#d0dded',{transparent:true,opacity:.16,metalness:.3}),0,.30,z);for(let x=-8;x<=8;x+=2)box(.035,.54,.035,metal,x,.28,z);}
   const stations=[],rocketGroups=[];
   for(const side of [-1,1]){
     const alliance=side<0?red:blue;
