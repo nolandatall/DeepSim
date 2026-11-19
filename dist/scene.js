@@ -195,7 +195,10 @@ export function createScene(container,initial){
     for(let i=0;i<pieceVisuals.length;i++){
       const g=s.pieces[i];if(!g){if(pieceVisuals[i])pieceVisuals[i].visible=false;continue;}
       if(!pieceVisuals[i]||pieceVisuals[i].userData.kind!==g.kind){if(pieceVisuals[i])scene.remove(pieceVisuals[i]);pieceVisuals[i]=g.kind==='hatch'?hatch():new THREE.Object3D();pieceVisuals[i].userData.kind=g.kind;pieceVisuals[i].traverse(o=>o.castShadow=false);scene.add(pieceVisuals[i]);}
-      const v=pieceVisuals[i];v.visible=g.active;if(v.visible){v.position.set(g.x,g.y,g.z);v.scale.set(1,1,g.kind==='cargo'&&g.staged?(g.depotSquash||1):1);if(g.kind==='hatch')v.rotation.set(-Math.PI/2,0,0);else{v.rotation.set(g.rx??g.spin,g.ry||0,g.rz??g.spin*.31);}}
+      const v=pieceVisuals[i];v.visible=g.active;if(v.visible){v.position.set(g.x,g.y,g.z);v.scale.set(1,1,g.kind==='cargo'&&g.staged?(g.depotSquash||1):1);if(g.kind==='hatch')v.rotation.set(-Math.PI/2,0,0);else{
+        v.rotation.set(g.rx??g.spin,g.ry||0,g.rz??g.spin*.31);
+        Object.assign(v.userData,{squashX:g.squashX,squashY:g.squashY,squashZ:g.squashZ});
+      }}
     }
     s.ports.forEach((p,i)=>{ports[i].panel.visible=p.hatch;ports[i].ball.visible=p.cargo;ports[i].retained.visible=p.cargo;});
     for(const station of stations){

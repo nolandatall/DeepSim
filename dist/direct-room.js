@@ -56,9 +56,9 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
       }
     };
     channel.onclose=()=>{
-      if(closed||finished||!match||links.get(link.id)!==link)return;
-      if(match.host)worker?.postMessage({type:'disconnect',id:link.id});
-      else if(!ending){ending=true;onLost();}
+      if(closed||!match||links.get(link.id)!==link)return;
+      if(match.host){if(!finished)worker?.postMessage({type:'disconnect',id:link.id});}
+      else if(!ending){ending=true;clearInterval(timer);onLost(finished);}
     };
   }
 

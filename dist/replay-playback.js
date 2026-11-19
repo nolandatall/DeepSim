@@ -15,6 +15,9 @@ export function createReplaySampler(data){
   for(const [key,fields] of [['pieces',['x','y','z','rx','ry','rz','spin']],['partners',['x','y','z','heading','pitch','roll']],['flights',['x','y','z','time']]])for(let i=0;i<view[key].length;i++){
    const x=a[key]?.[i],y=b[key]?.[i];if(!y||x.kind!==y.kind||x.active!==y.active||x.portId!==y.portId||x.id!==y.id)continue;
    blend(view[key][i],x,y,fields,t,key==='partners'?['heading']:[]);
+   if(key==='pieces'&&x.kind==='cargo')for(const axis of ['squashX','squashY','squashZ']){
+    if(x[axis]||y[axis])view[key][i][axis]=(x[axis]||0)*(1-t)+(y[axis]||0)*t;
+   }
   }
   for(const key of ['assist','action'])if(a[key]&&b[key]&&a[key].type===b[key].type&&a[key].stage===b[key].stage&&a[key].portId===b[key].portId)blend(view[key],a[key],b[key],['time','stageTime'],t);
   if(a.robot.climb&&b.robot.climb&&a.robot.climb.stage===b.robot.climb.stage){blend(view.robot.climb,a.robot.climb,b.robot.climb,['time','stageTime'],t);view.robot.climb.feet?.forEach((f,i)=>blend(f,a.robot.climb.feet[i],b.robot.climb.feet?.[i],['y'],t));}

@@ -24,11 +24,11 @@ function tick(){
 
 self.onmessage=({data})=>{
   if(data.type==='start'&&!room){
-    const {code,seatId,roster,countdown}=data.room;
+    const {code,seatId,roster,countdown,round}=data.room;
     const now=Date.now();
     const startsAt=now+Math.max(0,countdown*1000);
     const players=roster.map(p=>({...p,seen:now,seq:0,input:{},actions:[],actionAck:0}));
-    room={code,players,hostId:seatId,startsAt,simulatedAt:startsAt,match:createRoomMatch(players)};
+    room={code,round,players,hostId:seatId,startsAt,simulatedAt:startsAt,match:createRoomMatch(players)};
     publish(now);
     timer=setInterval(tick,8);
     return;

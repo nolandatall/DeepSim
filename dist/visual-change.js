@@ -1,4 +1,4 @@
-const robotKeys=['x','y','z','heading','pitch','roll','lift','placementProgress'],pieceKeys=['x','y','z','rx','ry','rz','spin'];
+const robotKeys=['x','y','z','heading','pitch','roll','lift','placementProgress'],pieceKeys=['x','y','z','rx','ry','rz','spin','squashX','squashY','squashZ'];
 // Compare pooled scalar slots instead of allocating/stringifying a nested copy
 // of every game piece and port on every animation callback.
 export function createVisualChangeTracker(){

@@ -14,6 +14,7 @@ export function stage(room){
 export function view(room,member,now,includeState=true){
   const result={
     code:room.code,seatId:member.id,alliance:member.alliance,host:member.id===room.hostId,
+    round:room.round||0,hostId:room.hostId,
     roster:room.players.map(({id,alliance,profileId,seen})=>({id,alliance,profileId,connected:now-seen<CONNECTED_MS})),
     countdown:room.match?Math.max(0,(room.startsAt-now)/1000):0,
     stage:stage(room),actionAck:member.actionAck||0,

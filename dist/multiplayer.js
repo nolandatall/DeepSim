@@ -1,42 +1,30 @@
 import {PROFILES} from './engine.js';
 import {createDirectRoom} from './direct-room.js';
+import {unpackRoomPorts} from './room-ports.js';
 
 const SERVER_POLL_MS=33;
-const pollingLanes=['regular','extra','third'];
+const pollingLanes=['regular','extra','third','fourth'];
 
-export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
+export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onConnection}){
   const get=id=>document.getElementById(id);
-  const dialog=get('multiplayer-dialog'), entry=get('multiplayer-entry'), lobby=get('multiplayer-lobby');
+  const screen=get('multiplayer-screen'), entry=get('multiplayer-entry'), lobby=get('multiplayer-lobby');
   const codeField=get('multiplayer-code'), status=get('multiplayer-status'), network=get('multiplayer-network');
-  const roomCode=get('multiplayer-room-code'), copyCode=get('multiplayer-copy-code');
+  const title=get('multiplayer-title'),roomCode=get('multiplayer-room-code'),copyCode=get('multiplayer-copy-code');
   const profile=get('multiplayer-profile'), alliance=get('multiplayer-alliance'), start=get('multiplayer-start');
-  // Older cached entry pages can still request this module during a rollout.
-  if(!profile||!alliance){
-    get('close-multiplayer').onclick=()=>dialog.close();
-    return {
-      open(){
-        const note=dialog.querySelector('p');
-        if(note)note.textContent='Reload DeepSim to open the new multiplayer lobby.';
-        dialog.showModal();
-      },
-      leave(){dialog.close();},
-      queue(){},
-      wake(){}
-    };
-  }
   let seat=null,room=null,actions=[],sequence=0,actionId=0,busy=false,timer,failedSince=0,generation=0;
-  const inFlight={regular:null,extra:null,third:null,urgent:null};
+  const inFlight=Object.fromEntries([...pollingLanes,'urgent'].map(lane=>[lane,null]));
   let lastInput={},lastSentAt=0,lastSuccessAt=0,lastCommandSent=0,lastMailboxAt=0,serverTimer;
   const transport=get('multiplayer-transport');
   let direct,waitingForLinks=false;
   function openDirect(){
-    direct=createDirectRoom({signal:(peerId,sdp)=>request({...seat,type:'signal',peerId,sdp}),
+    const link=createDirectRoom({signal:(peerId,sdp)=>request({...seat,round:room?.round,type:'signal',peerId,sdp}),
       controls:()=>({input:input(),commands:actions.slice(0,8)}),
       onFrame(next){
-        if(room?.transport!=='direct')return;
+        if(link!==direct||room?.transport!=='direct'||next.round!==room.round)return;
         actions=actions.filter(action=>action.id>next.actionAck);
         accept(next,0,true);
-      },onLost(){leave();onEnd('The direct link to the match closed.');}});
+      },onLost(finished){checkDirectRoom(link,finished);}});
+    direct=link;
   }
   openDirect();
   const profiles=PROFILES.filter(p=>!p.buddyCapacity);
@@ -50,6 +38,7 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     });
     const result=await response.json().catch(()=>null);
     if(!response.ok||!result)throw Object.assign(new Error(result?.error||'The room server could not be reached.'),{status:response.status});
+    if(result.state?.portsV1)result.state=unpackRoomPorts(result.state);
     return result;
   }
   function setBusy(value){
@@ -58,26 +47,45 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     if(!value&&room)start.disabled=!canStart();
   }
   const canStart=()=>room?.stage==='lobby'&&room.host;
+  const canAbort=()=>room?.stage==='match'&&room.host;
+  function clearRequests(){for(const lane of Object.keys(inFlight))inFlight[lane]=null;}
+  function resetRound(){
+    clearTimeout(timer);
+    clearInterval(serverTimer);serverTimer=null;
+    clearRequests();
+    actions=[];sequence=actionId=lastCommandSent=lastMailboxAt=lastSuccessAt=failedSince=0;
+    lastInput={};waitingForLinks=false;
+    direct.close();openDirect();
+  }
   function refreshLobby(){
     entry.hidden=!!seat;lobby.hidden=!seat;
+    get('multiplayer-room-code-card').hidden=!seat;
+    title.textContent=seat?'Match room':'Multiplayer';
     if(!seat||!room)return;
     if(roomCode.textContent!==room.code)roomCode.textContent=room.code;
-    get('multiplayer-seat').textContent=(room.alliance==='red'?'Red':'Blue')+(room.host?' · Host':'');
     for(const color of ['red','blue']){
       const list=get('multiplayer-'+color);
       const team=room.roster.filter(player=>player.alliance===color);
+      get('multiplayer-'+color+'-count').textContent=team.filter(player=>player.connected).length+'/3 drivers';
       const labels=Array.from({length:3},(_,index)=>{
         const player=team[index];
-        if(!player)return 'Open seat';
+        if(!player)return ['Open seat',''];
         const name=profiles.find(p=>p.id===player.profileId)?.name||'Robot';
-        return name+(player.id===room.seatId?' · You':'')+(player.connected?'':' · Disconnected');
+        const tags=[player.id===room.seatId&&'You',player.id===room.hostId&&'Host',!player.connected&&'Disconnected'];
+        return [name,tags.filter(Boolean).join(' · ')];
       });
       if(list.dataset.labels!==JSON.stringify(labels)){
         list.dataset.labels=JSON.stringify(labels);
-        list.replaceChildren(...labels.map(label=>{
+        list.replaceChildren(...labels.map(([label,tags])=>{
           const li=document.createElement('li');
           li.textContent=label;
           if(label==='Open seat')li.className='open-seat';
+          if(tags){
+            const details=document.createElement('span');
+            details.className='driver-tags';
+            details.textContent=tags;
+            li.append(details);
+          }
           return li;
         }));
       }
@@ -93,12 +101,15 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     start.disabled=busy||!canStart();
   }
   function accept(next,rtt=0,fromDirect=false){
-    if(!fromDirect&&room?.transport==='direct'&&next.stage!=='abandoned')return;
-    if(!fromDirect&&room?.revision>next.revision)return;
+    const previous=room,roundChanged=previous&&next.round!==previous.round;
+    if(previous&&next.round<previous.round)return;
+    if(!fromDirect&&previous?.transport==='direct'&&!roundChanged&&next.stage!=='abandoned')return;
+    if(!fromDirect&&previous?.transport!=='direct'&&previous?.revision>next.revision)return;
     if(next.stage==='abandoned'){leave(false);status.textContent='The other player closed the room.';onEnd('The other player closed the room.');return;}
-    if(next.unchanged)next.state=room?.state;
-    const sameFrame=room?.state&&room.revision===next.revision&&room.countdown===next.countdown;
-    if(next.state&&!fromDirect&&room?.stage==='lobby')direct.close();
+    if(next.unchanged)next.state=previous?.state;
+    const sameFrame=!roundChanged&&previous?.state&&previous.revision===next.revision&&previous.countdown===next.countdown;
+    if(roundChanged)resetRound();
+    if(next.state&&!fromDirect&&previous?.stage==='lobby')direct.close();
     room=next;
     if(next.transport==='server'&&next.stage==='match'&&!serverTimer){
       clearTimeout(timer);
@@ -114,23 +125,39 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
       return;
     }
     if(next.state){
-      if(dialog.open)dialog.close();
       const disconnected=next.roster.some(player=>player.id!==next.seatId&&!player.connected);
       onConnection(disconnected&&next.stage==='match'?'A player disconnected · match clock running':fromDirect?'Direct connection':'Server connection');
       if(!sameFrame)onMatch(next,rtt);
-    }else{direct.pollLobby(next);refreshLobby();}
+    }else{
+      direct.pollLobby(next);refreshLobby();
+      if(roundChanged){
+        status.textContent='The host aborted the match.';
+        onConnection('');
+        onLobby();
+        schedule();
+      }else if(previous?.stage!=='lobby')title.focus();
+    }
+  }
+  async function checkDirectRoom(link,finished){
+    try{
+      const next=await request({...seat,type:'sync'});
+      if(link!==direct)return;
+      if(next.round!==room.round||next.stage==='abandoned'){accept(next);return;}
+    }catch{/* The direct link can drop while the room server is unreachable. */}
+    if(link===direct&&!finished){leave();onEnd('The direct link to the match closed.');}
   }
   async function open(defaultProfile){
-    if(profiles.some(p=>p.id===defaultProfile))profile.value=defaultProfile;
-    if(!dialog.open)dialog.showModal();
     if(seat){refreshLobby();return;}
+    if(profiles.some(p=>p.id===defaultProfile))profile.value=defaultProfile;
+    refreshLobby();
+    title.focus();
     status.textContent='';
     const current=generation;
     try{
       const response=await fetch('/api/multiplayer',{cache:'no-store',signal:AbortSignal.timeout(3500)});
       if(!response.ok||!(await response.json()).available)throw Error();
       if(current!==generation)return;
-      network.textContent='Create a private room and share its code. Up to three players can join each alliance.';
+      network.textContent='';
     }catch{
       if(current!==generation)return;
       network.textContent='The room server is temporarily unavailable. Try again shortly.';
@@ -138,13 +165,13 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   }
   async function command(body){
     if(busy)return;
-    inFlight.regular=inFlight.extra=inFlight.third=inFlight.urgent=null;
+    clearRequests();
     setBusy(true);
     clearTimeout(timer);
     const current=generation;
     status.textContent='';
     try{
-      const next=await request({...seat,direct:direct.supported,server:true,...body});
+      const next=await request({...seat,round:room?.round,direct:direct.supported,server:true,...body});
       if(current!==generation){
         if(next.token)request({type:'leave',code:next.code,token:next.token}).catch(()=>{});
         return;
@@ -164,13 +191,13 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     const sentAt=lastSentAt=performance.now();
     const currentInput=input(),server=room?.transport==='server';
     const commands=actions.slice(0,8);
-    let body={...seat,type:'server-sync',knownRevision:room?.state?room.revision:undefined};
+    let body={...seat,round:room?.round,type:'server-sync',compactPorts:true,knownRevision:room?.state?room.revision:undefined};
     if(!server||driveEdge||commands.length||sentAt-lastMailboxAt>=210||steeringChanged(currentInput,lastInput,.07)){
       lastInput=currentInput;
       lastMailboxAt=sentAt;
       lastCommandSent=Math.max(lastCommandSent,commands.at(-1)?.id||0);
       const packet={seq:++sequence,input:lastInput,commands};
-      body=server?{...body,packet}:{...seat,type:'sync',...packet,driveEdge};
+      body=server?{...body,packet}:{...seat,round:room?.round,type:'sync',...packet,driveEdge};
     }
     let retry;
     try{
@@ -190,7 +217,7 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
         status.textContent='Connection to the room was lost.';
       }else{
         onConnection('Reconnecting to room…');
-        if(dialog.open)status.textContent='Reconnecting to room…';
+        if(!screen.hidden)status.textContent='Reconnecting to room…';
         retry=error.status===409?100:350;
       }
     }finally{
@@ -209,15 +236,10 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   }
   function leave(notify=true){
     ++generation;
-    inFlight.regular=inFlight.extra=inFlight.third=inFlight.urgent=null;
-    clearTimeout(timer);
-    clearInterval(serverTimer);serverTimer=null;
     const oldSeat=seat;
-    actions=[];seat=null;room=null;failedSince=0;
-    waitingForLinks=false;
-    direct.close();openDirect();
+    seat=null;room=null;
+    resetRound();
     setBusy(false);refreshLobby();
-    if(dialog.open)dialog.close();
     onConnection('');
     if(oldSeat&&notify)request({...oldSeat,type:'leave'}).catch(()=>{});
   }
@@ -269,15 +291,22 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
       if(current===generation&&canStart())await command({type:'start',useServer,directPeers:direct.supported?peers:undefined});
     }finally{if(current===generation)waitingForLinks=false;}
   };
-  get('close-multiplayer').onclick=()=>leave();
-  get('multiplayer-leave').onclick=()=>leave();
-  dialog.addEventListener('cancel',event=>{event.preventDefault();leave();});
+  get('close-multiplayer').onclick=onExit;
+  get('multiplayer-leave').onclick=onExit;
   const live=()=>room?.stage==='match'&&room.countdown===0&&!failedSince;
   const steeringChanged=(a,b,threshold)=>['forward','strafe','turn','referenceHeading'].some(key=>{
     if(key==='referenceHeading'&&!a.forward&&!a.strafe)return false;
     return Math.abs((a[key]||0)-(b[key]||0))>threshold;
   });
-  return {open,leave,wake(){
+  return {open,leave,canAbort,async abortMatch(){
+    if(!canAbort()||busy)return;
+    const current=generation;
+    setBusy(true);
+    try{
+      const next=await request({...seat,type:'abort',round:room.round,directPeers:direct.readyPeers()});
+      if(current===generation)accept(next);
+    }finally{if(current===generation){setBusy(false);refreshLobby();}}
+  },wake(){
     if(!live()||busy)return;
     const command=input();
     if(steeringChanged(command,lastInput,.08))dispatch(true);

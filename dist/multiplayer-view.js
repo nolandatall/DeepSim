@@ -63,7 +63,7 @@ export function createMultiplayerView(){
         if(weight>0){
           const bufferedPose={...pose};
           Object.assign(pose,cargo,{staged:weight>.5?cargo.staged:bufferedPose.staged});
-          for(const key of ['x','y','z','rx','ry','rz']){
+          for(const key of ['x','y','z','rx','ry','rz','squashX','squashY','squashZ']){
             const from=bufferedPose[key]||0,target=base&&base.id===cargo.id?blendPose(key,base,cargo,alpha):cargo[key]||0;
             pose[key]=from+(target-from)*weight;
           }

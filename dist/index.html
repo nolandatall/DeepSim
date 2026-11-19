@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0d1535"><meta name="description" content="Play the 2019 FRC Deep Space game in your browser. Singleplayer matches and unlimited sandbox."><title>DeepSim · Destination: Deep Space</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./hangar.css"><link rel="stylesheet" href="./handling.css"><link rel="stylesheet" href="./refinement.css"><link rel="stylesheet" href="./library.css"><link rel="stylesheet" href="./settings.css"><link rel="stylesheet" href="./hud.css"><link rel="stylesheet" href="./multiplayer.css"><link rel="stylesheet" href="./fonts.css"></head>
 <body data-screen="menu">
-<header class="topbar"><a href="./" id="brand" class="brand"><span class="brand-icon">D↗</span><span>DEEP<span class="thin">SIM</span><small>DESTINATION: DEEP SPACE / 2019</small></span></a><div class="header-right"><button id="settings-button" class="text-button">Settings</button><button id="controls-button" class="text-button">Controls</button><output id="fps-hud" hidden></output><span class="build-label">EARLY ACCESS <b>0.9.49</b></span></div></header>
+<header class="topbar"><a href="./" id="brand" class="brand"><span class="brand-icon">D↗</span><span>DEEP<span class="thin">SIM</span><small>DESTINATION: DEEP SPACE / 2019</small></span></a><div class="header-right"><button id="settings-button" class="text-button">Settings</button><button id="controls-button" class="text-button">Controls</button><output id="fps-hud" hidden></output><span class="build-label">EARLY ACCESS <b>0.9.50</b></span></div></header>
 <main id="world"><div id="viewport" tabindex="0" role="application" aria-label="Deep Space field. WASD move, J L rotate, E intake, Space align and score, Tab camera."></div><div id="renderer-error" class="error" hidden>3D graphics could not start. Open this page in a current Safari or Chrome browser.</div>
 <section id="main-menu" class="main-menu" aria-label="Main menu"><div class="menu-content"><span class="eyebrow gold">2019 / FRC SIMULATOR</span><h1>DESTINATION:<br><span>DEEP SPACE.</span></h1><nav class="menu-buttons"><button id="singleplayer-button" class="menu-button primary-menu"><span><b>Singleplayer</b><small>Full match or unlimited sandbox</small></span><span>→</span></button><button id="multiplayer-button" class="menu-button"><span><b>Multiplayer</b><small>Private rooms · up to 3v3</small></span><span>↗</span></button><button id="menu-replays" class="menu-button"><span><b>Replays</b><small>Your latest 10 saved replays</small></span><span>▷</span></button><button id="menu-settings" class="menu-button"><span><b>Settings</b><small>Display, input & replay</small></span><span>⚙</span></button></nav><p class="menu-footer"><i></i>Browser based. Keyboard driven.</p></div><div class="menu-field-label"><span class="eyebrow">EXPLORE THE GAME</span><strong>Two alliances. One destination.</strong><span>Hatches · Cargo · HAB climbs</span></div></section>
 <section id="setup" class="setup" hidden aria-label="Singleplayer setup"><div class="setup-top"><button id="setup-back" class="text-button">← Back</button><div><span class="eyebrow gold">CHOOSE YOUR APPROACH</span><h2>Singleplayer</h2></div><span class="pill">01 ROBOT</span></div><div class="setup-grid"><div class="setup-robots"><span class="eyebrow">YOUR ROBOT</span><div id="profile-list"></div><p class="muted">Anonymous 2019 mechanism families. Handling and cycle times are still being tuned.</p></div><div class="setup-options"><div class="mode-tabs"><button data-mode="match" class="active" aria-pressed="true">Full Match</button><button data-mode="sandbox" aria-pressed="false">Sandbox</button></div><h3 id="setup-mode-title">Make every second count.</h3><p id="setup-mode-description" class="muted">Play the complete match clock: Sandstorm, teleoperated play, and a final 30-second endgame.</p><label class="option-row">Alliance<span class="segmented"><button data-alliance="red" class="active" aria-pressed="true">Red</button><button data-alliance="blue" aria-pressed="false">Blue</button></span></label><label class="option-row" for="preload">Starting piece<select id="preload"><option value="hatch">Hatch panel</option><option value="cargo">Cargo</option><option value="none">Empty</option></select></label><label class="option-row" for="starting-level">Starting HAB<select id="starting-level"><option value="1">Level 1</option><option value="2">Level 2</option></select></label><label class="option-row" for="match-type">Match type<select id="match-type"><option value="qualification">Qualification</option><option value="playoff">Playoff</option></select></label><label class="option-row" for="sandstorm-view">Sandstorm vision<select id="sandstorm-view"><option value="robot">Robot camera</option><option value="blind">Blind manual</option></select></label><details class="handling-settings"><summary>Advanced handling</summary><p class="small-note">Defaults vary by robot. Adjustments are saved for this archetype in this browser.</p><button id="reset-handling" class="text-button" type="button">Restore robot defaults</button><div class="speed-label"><label for="robot-weight">Robot weight</label><output id="robot-weight-value">61 kg · 134 lb</output></div><input id="robot-weight" type="range" min="35" max="85" step="1" value="61" aria-label="Robot weight"><p class="small-note">Total robot mass including battery and bumpers. Heavier robots resist pushing more. Practice tuning range.</p><div class="speed-label"><label for="speed">Drive speed</label><output id="speed-value">100%</output></div><input type="range" id="speed" min="70" max="120" step="5" value="100" aria-label="Drive speed"><div class="range-labels"><span>MORE CONTROL</span><span>MORE SPEED</span></div><div class="speed-label"><label for="align-time">Auto-align time</label><output id="align-time-value">100%</output></div><input id="align-time" type="range" min="50" max="200" step="5" value="100" aria-label="Auto-align time"><p class="small-note">Higher values align more slowly. Distance still affects total time.</p><div class="speed-label"><label for="turn-speed">Turning speed</label><output id="turn-speed-value">145%</output></div><input id="turn-speed" type="range" min="75" max="200" step="5" value="145" aria-label="Turning speed"><div class="range-labels"><span>PRECISE</span><span>QUICK</span></div><div class="speed-label"><label for="acceleration">Drive acceleration</label><output id="acceleration-value">12.0 m/s²</output></div><input id="acceleration" type="range" min="50" max="150" step="5" value="100" aria-label="Drive acceleration"><div class="range-labels"><span>SMOOTH START</span><span>RESPONSIVE</span></div></details></div><div class="setup-summary"><div id="start-picker"></div><details class="format-details"><summary>Match format</summary><div id="phase-summary"><div><b>15<span>SEC</span></b><p>Sandstorm<small>Robot camera or blind manual</small></p></div><div><b>03<span>SEC</span></b><p>Field reset<small>Robots stopped · clock paused</small></p></div><div><b>135<span>SEC</span></b><p>Teleoperated<small>Final 30 seconds: endgame</small></p></div></div></details><p id="setup-note" class="muted">One controlled robot, no AI opponents. Includes piece scoring, Sandstorm HAB exit points, and end-of-match HAB scoring.</p><button id="start-session" class="primary-button">Enter match <span>→</span></button><p class="small-note">The requested 3-second transition is a simulator setting. Penalties are not yet simulated.</p></div><details id="ship-setup" class="ship-setup" open></details></div></section>
@@ -9,50 +9,76 @@
 <section id="results" class="results" hidden aria-label="Match results"><span class="eyebrow gold">DESTINATION REACHED</span><h2 id="result-title">Match complete.</h2><strong id="result-score" class="result-score">0</strong><p class="muted">ALLIANCE POINTS</p><div class="result-breakdown"><span>Hatches placed <b id="result-hatches">0</b></span><span>Cargo placed <b id="result-cargo">0</b></span><span>Preset cargo secured <b id="result-presets">0</b></span><span>Alliance Sandstorm bonus <b id="result-sandstorm">0</b></span><span>Your climb <b id="result-hab">0</b></span><span>Supported partners <b id="result-buddy">0</b></span></div><section class="ranking-summary"><div class="ranking-heading"><span id="result-rp-label">Practice qualification RP</span><strong id="result-rp">0 / 4</strong></div><div id="result-rp-details"></div><p id="result-context" class="small-note"></p></section><button id="result-replay" class="primary-button">Watch replay <span>▷</span></button><div class="result-actions"><button id="result-again" class="text-button">Play again ↺</button><button id="result-menu" class="text-button">Main menu →</button><button id="result-save" class="text-button">Save replay ↓</button></div></section>
 <section id="replay-library" class="replay-library" aria-label="Saved replays" hidden></section>
 <div id="replay-player" class="replay-player" hidden><span class="eyebrow">REPLAY</span><button id="replay-play" aria-label="Play replay">▶</button><div class="replay-timeline"><input id="replay-slider" type="range" min="0" max="1" value="0" step="1" aria-label="Replay position"><div id="replay-markers" class="replay-markers"></div></div><output id="replay-time">0:00</output><label class="replay-speed">Speed <select id="replay-speed" aria-label="Replay playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="4">4×</option></select></label><button id="exit-replay">Close replay ×</button></div>
-</main><div id="toast" role="status" aria-live="polite" class="toast" hidden></div><input id="replay-file" type="file" accept=".json,application/json" hidden>
-<dialog id="pause-dialog" aria-labelledby="pause-title"><span class="eyebrow gold">DEEPSIM</span><h2 id="pause-title">Paused</h2><div class="pause-actions"><button id="pause-resume" class="primary-button" autofocus>Resume <kbd>Esc</kbd></button><button id="pause-settings" class="secondary-button">Settings</button><button id="pause-leave" class="secondary-button">Abort match</button></div></dialog>
-<dialog id="exit-dialog" aria-labelledby="exit-title"><h2 id="exit-title">Are you sure you want to exit?</h2><p id="exit-note">Your replay will be saved in this browser.</p><div class="exit-actions"><button id="keep-playing" class="primary-button" autofocus>Back</button><button id="confirm-exit" class="secondary-button">Exit to menu</button></div></dialog>
-<dialog id="controls-dialog"><button id="close-controls" class="close-dialog" aria-label="Close controls">×</button><span class="eyebrow gold">DRIVER CONTROLS</span><h2>Take control.</h2><dl class="controls-list"><div><dt>W / A / S / D</dt><dd>Swerve: W moves forward on screen with camera-relative driving. Tank: W/S forward and reverse.</dd></div><div><dt>J / L</dt><dd>Rotate left / right, independently from swerve translation.</dd></div><div><dt>TAB</dt><dd>Switch between Follow and Stable follow. Stable follow faces the alliance wall of your current field half; Sandstorm uses the robot camera.</dd></div><div><dt>E</dt><dd>Intake from a loading station or nearby floor piece.</dd></div><div><dt>K / Q</dt><dd>Change selected piece type / drop the held piece.</dd></div><div><dt>1 / 2 / 3</dt><dd>Select scoring height within your robot’s reach.</dd></div><div><dt>SPACE</dt><dd>Rockets and hatch panels: auto-align and place nearby. Cargo ship cargo: raise intake and shoot along your heading; driving adds momentum.</dd></div><div><dt>C</dt><dd>Cycle supported HAB climb modes between L2 and L3.</dd></div><div><dt>H</dt><dd>Align to the highlighted HAB box, then climb. Center lane for level 3; outer lanes for level 2. L3 drive-off is available in sandbox only.</dd></div><div><dt>B</dt><dd>Buddy: deploy ramps at the center HAB lane. Nearby allies drive aboard; wait for both before climbing. B unloads them down the ramps.</dd></div><div><dt>`</dt><dd>Restart the current session. Tab changes camera.</dd></div><div><dt>ESC</dt><dd>Pause the session. Resume, open Settings, or choose Leave / Abort match.</dd></div></dl><section class="live-handling"><h3>Handling</h3><p class="performance-status">Recent rendering: <output id="performance-status">Measuring…</output></p><div class="speed-label"><label for="live-turn-speed">Turning speed</label><output id="live-turn-value">145%</output></div><input id="live-turn-speed" type="range" min="75" max="200" step="5" value="145" aria-label="Live turning speed"><div class="speed-label"><label for="live-acceleration">Drive acceleration</label><output id="live-acceleration-value">12.0 m/s²</output></div><input id="live-acceleration" type="range" min="50" max="150" step="5" value="100" aria-label="Live drive acceleration"><div class="speed-label"><label for="live-align-time">Auto-align time</label><output id="live-align-time-value">100%</output></div><input id="live-align-time" type="range" min="50" max="200" step="5" value="100" aria-label="Live auto-align time"><p class="small-note">Adjust here during a session. Close this panel to resume driving.</p></section><p class="muted">Auto-align is a driver assist. Tank robots still approach by turning and driving. Nearby floor pieces take intake priority over the loading station. A green highlight marks the selected pickup.</p></dialog>
-<dialog id="multiplayer-dialog" aria-labelledby="multiplayer-title">
-  <button id="close-multiplayer" class="close-dialog" aria-label="Close multiplayer">×</button>
-  <h2 id="multiplayer-title">Multiplayer</h2>
-  <div id="multiplayer-entry">
-    <p id="multiplayer-network">Checking room server…</p>
-    <button id="multiplayer-create" class="primary-button" type="button">Create room</button>
-    <form id="multiplayer-form">
-      <label for="multiplayer-code">Room code</label>
-      <div class="multiplayer-row">
-        <input id="multiplayer-code" type="text" required pattern="[0-9a-fA-F]{10}" maxlength="10" autocomplete="off" spellcheck="false">
-        <button id="multiplayer-join" class="secondary-button" type="submit">Join room</button>
+<section id="multiplayer-screen" class="multiplayer-screen" aria-labelledby="multiplayer-title" hidden>
+  <div class="multiplayer-page">
+    <button id="close-multiplayer" type="button" class="text-button multiplayer-back">Main menu</button>
+    <header class="multiplayer-header">
+      <h1 id="multiplayer-title" tabindex="-1">Multiplayer</h1>
+      <div id="multiplayer-room-code-card" class="multiplayer-room-code" hidden>
+        <div><span>Room code</span><strong id="multiplayer-room-code"></strong></div>
+        <button id="multiplayer-copy-code" class="secondary-button" type="button">Copy code</button>
       </div>
-    </form>
-  </div>
-  <div id="multiplayer-lobby" hidden>
-    <div class="multiplayer-room">
-      <div>
-        <div>Room code</div>
-        <div class="multiplayer-room-controls">
-          <strong id="multiplayer-room-code"></strong>
-          <button id="multiplayer-copy-code" class="secondary-button" type="button">Copy code</button>
+    </header>
+    <div id="multiplayer-entry">
+      <div class="multiplayer-entry-grid">
+        <section class="multiplayer-card">
+          <h2>Host a match</h2>
+          <p>Open a private room for up to six drivers.</p>
+          <button id="multiplayer-create" class="primary-button" type="button">Create room</button>
+        </section>
+        <section class="multiplayer-card">
+          <h2>Join a match</h2>
+          <form id="multiplayer-form">
+            <label for="multiplayer-code">Room code</label>
+            <div class="multiplayer-row">
+              <input id="multiplayer-code" type="text" required pattern="[0-9a-fA-F]{10}" maxlength="10" autocomplete="off" spellcheck="false" autocapitalize="characters">
+              <button id="multiplayer-join" class="secondary-button" type="submit">Join room</button>
+            </div>
+          </form>
+        </section>
+      </div>
+      <p id="multiplayer-network" role="status">Checking room server…</p>
+    </div>
+    <div id="multiplayer-lobby" hidden>
+      <div class="multiplayer-lobby-grid">
+        <div class="multiplayer-roster" aria-label="Alliances">
+          <section class="multiplayer-alliance multiplayer-red">
+            <header><h2>Red alliance</h2><span id="multiplayer-red-count"></span></header>
+            <ol id="multiplayer-red"></ol>
+          </section>
+          <section class="multiplayer-alliance multiplayer-blue">
+            <header><h2>Blue alliance</h2><span id="multiplayer-blue-count"></span></header>
+            <ol id="multiplayer-blue"></ol>
+          </section>
         </div>
+        <section class="multiplayer-card multiplayer-choices" aria-labelledby="multiplayer-choices-title">
+          <h2 id="multiplayer-choices-title">Your setup</h2>
+          <div><label for="multiplayer-alliance">Alliance</label><select id="multiplayer-alliance"><option value="red">Red</option><option value="blue">Blue</option></select></div>
+          <div><label for="multiplayer-profile">Robot</label><select id="multiplayer-profile"></select></div>
+          <div id="multiplayer-transport-choice" hidden><label for="multiplayer-transport">Connection</label><select id="multiplayer-transport"><option value="auto">Automatic</option><option value="server">Server</option></select></div>
+        </section>
       </div>
-      <span id="multiplayer-seat"></span>
+      <footer class="multiplayer-footer">
+        <p id="multiplayer-start-note"></p>
+        <button id="multiplayer-leave" type="button" class="text-button">Leave room</button>
+        <button id="multiplayer-start" type="button" class="primary-button">Start match</button>
+      </footer>
     </div>
-    <div class="multiplayer-roster">
-      <div><strong>Red</strong><ul id="multiplayer-red"></ul></div>
-      <div><strong>Blue</strong><ul id="multiplayer-blue"></ul></div>
-    </div>
-    <div class="multiplayer-choices">
-      <div><label for="multiplayer-alliance">Your alliance</label><select id="multiplayer-alliance"><option value="red">Red</option><option value="blue">Blue</option></select></div>
-      <div><label for="multiplayer-profile">Your robot</label><select id="multiplayer-profile"></select></div>
-    </div>
-    <div id="multiplayer-transport-choice" hidden><label for="multiplayer-transport">Connection</label><select id="multiplayer-transport"><option value="auto">Automatic</option><option value="server">Server</option></select></div>
-    <p id="multiplayer-start-note"></p>
-    <div class="multiplayer-row">
-      <button id="multiplayer-start" type="button" class="primary-button">Start match</button>
-      <button id="multiplayer-leave" type="button" class="text-button">Leave room</button>
-    </div>
+    <p id="multiplayer-status" role="status"></p>
   </div>
-  <p id="multiplayer-status" role="status"></p>
+</section>
+</main><div id="toast" role="status" aria-live="polite" class="toast" hidden></div><input id="replay-file" type="file" accept=".json,application/json" hidden>
+<dialog id="pause-dialog" aria-labelledby="pause-title"><span class="eyebrow gold">DEEPSIM</span><h2 id="pause-title">Paused</h2><div class="pause-actions"><button id="pause-resume" class="primary-button" autofocus>Resume <kbd>Esc</kbd></button><button id="pause-settings" class="secondary-button">Settings</button><button id="pause-abort" class="danger-button" type="button" hidden>Abort match</button><button id="pause-leave" class="secondary-button">Abort match</button></div></dialog>
+<dialog id="exit-dialog" aria-labelledby="exit-title"><h2 id="exit-title">Are you sure you want to exit?</h2><p id="exit-note">Your replay will be saved in this browser.</p><div class="exit-actions"><button id="keep-playing" class="primary-button" autofocus>Back</button><button id="confirm-exit" class="secondary-button">Exit to menu</button></div></dialog>
+<dialog id="abort-dialog" aria-labelledby="abort-title" aria-describedby="abort-note">
+  <h2 id="abort-title">Abort this match?</h2>
+  <p id="abort-note">The match will end for everyone. All players will return to this room.</p>
+  <p id="abort-error" role="alert" hidden></p>
+  <div class="exit-actions">
+    <button id="keep-match" class="secondary-button" type="button" autofocus>Keep playing</button>
+    <button id="confirm-abort" class="danger-button" type="button">Abort match</button>
+  </div>
 </dialog>
+<dialog id="controls-dialog"><button id="close-controls" class="close-dialog" aria-label="Close controls">×</button><span class="eyebrow gold">DRIVER CONTROLS</span><h2>Take control.</h2><dl class="controls-list"><div><dt>W / A / S / D</dt><dd>Swerve: W moves forward on screen with camera-relative driving. Tank: W/S forward and reverse.</dd></div><div><dt>J / L</dt><dd>Rotate left / right, independently from swerve translation.</dd></div><div><dt>TAB</dt><dd>Switch between Follow and Stable follow. Stable follow faces the alliance wall of your current field half; Sandstorm uses the robot camera.</dd></div><div><dt>E</dt><dd>Intake from a loading station or nearby floor piece.</dd></div><div><dt>K / Q</dt><dd>Change selected piece type / drop the held piece.</dd></div><div><dt>1 / 2 / 3</dt><dd>Select scoring height within your robot’s reach.</dd></div><div><dt>SPACE</dt><dd>Rockets and hatch panels: auto-align and place nearby. Cargo ship cargo: raise intake and shoot along your heading; driving adds momentum.</dd></div><div><dt>C</dt><dd>Cycle supported HAB climb modes between L2 and L3.</dd></div><div><dt>H</dt><dd>Align to the highlighted HAB box, then climb. Center lane for level 3; outer lanes for level 2. L3 drive-off is available in sandbox only.</dd></div><div><dt>B</dt><dd>Buddy: deploy ramps at the center HAB lane. Nearby allies drive aboard; wait for both before climbing. B unloads them down the ramps.</dd></div><div><dt>`</dt><dd>Restart the current session. Tab changes camera.</dd></div><div><dt>ESC</dt><dd>Pause the session. Resume, open Settings, or choose Leave / Abort match.</dd></div></dl><section class="live-handling"><h3>Handling</h3><p class="performance-status">Recent rendering: <output id="performance-status">Measuring…</output></p><div class="speed-label"><label for="live-turn-speed">Turning speed</label><output id="live-turn-value">145%</output></div><input id="live-turn-speed" type="range" min="75" max="200" step="5" value="145" aria-label="Live turning speed"><div class="speed-label"><label for="live-acceleration">Drive acceleration</label><output id="live-acceleration-value">12.0 m/s²</output></div><input id="live-acceleration" type="range" min="50" max="150" step="5" value="100" aria-label="Live drive acceleration"><div class="speed-label"><label for="live-align-time">Auto-align time</label><output id="live-align-time-value">100%</output></div><input id="live-align-time" type="range" min="50" max="200" step="5" value="100" aria-label="Live auto-align time"><p class="small-note">Adjust here during a session. Close this panel to resume driving.</p></section><p class="muted">Auto-align is a driver assist. Tank robots still approach by turning and driving. Nearby floor pieces take intake priority over the loading station. A green highlight marks the selected pickup.</p></dialog>
+
 <script type="module" src="./main.js"></script></body></html>

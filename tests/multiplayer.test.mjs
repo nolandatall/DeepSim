@@ -7,6 +7,7 @@ import {createMultiplayerView} from '../dist/multiplayer-view.js';
 import {createMultiplayerQuality} from '../dist/multiplayer-quality.js';
 import {shipCargoRest} from '../dist/ship-layout.js';
 import {bumperContact} from '../dist/robot-contacts.js';
+import {unpackRoomPorts} from '../dist/room-ports.js';
 
 function endpoints(store=createMemoryRoomStore()){
   let now=0;
@@ -148,6 +149,21 @@ test('server mailboxes authenticate input, preserve newest steering, and let ano
   assert.equal((await read(host.code)).room.clockSeat,guest.seatId);
 });
 
+test('compact server snapshots reproduce every scoring port and use substantially less bandwidth',async()=>{
+  const {post,from,step}=endpoints();
+  const host=await post({type:'create',server:true});
+  const guest=await post({type:'join',code:host.code,server:true});
+  await from(host,'start',{useServer:true});
+  step(3100);
+  await from(host,'server-sync');
+  const full=await from(guest,'server-sync');
+  const packed=await from(guest,'server-sync',{compactPorts:true});
+  assert.equal(packed.revision,full.revision);
+  assert.equal(packed.state.ports,undefined);
+  assert.deepEqual(unpackRoomPorts(packed.state),full.state);
+  assert.ok(JSON.stringify(packed).length<JSON.stringify(full).length*.70);
+});
+
 test('a host can start alone and change alliances before launch',async()=>{
   const {post,from}=endpoints();
   const host=await post({type:'create'});
@@ -157,6 +173,49 @@ test('a host can start alone and change alliances before launch',async()=>{
   const start=await from(host,'start');
   assert.equal(start.state.profileId,'swerve');
   assert.deepEqual(start.state.remoteRobots,[]);
+});
+
+test('only the host can abort, all seats return to the same lobby, and delayed inputs cannot affect a rematch',async()=>{
+  for(const transport of ['server','direct']){
+    const {post,from,step,read}=endpoints();
+    const host=await post({type:'create',server:true,direct:transport==='direct',profileId:'mid-swerve'});
+    const guest=await post({type:'join',code:host.code,server:true,direct:transport==='direct'});
+    if(transport==='direct')await from(guest,'signal',{sdp:'v=0\r\nanswer'});
+    const startOptions={useServer:transport==='server',directPeers:[guest.seatId]};
+    assert.equal((await from(host,'start',startOptions)).transport,transport);
+    step(3200);
+    assert.equal((await from(guest,'abort',{round:0})).status,403);
+    if(transport==='server'){
+      await from(guest,'server-sync',{round:0,packet:{seq:50,input:{turn:1},commands:[{id:1,action:'level-2'}]}});
+      await from(host,'server-sync',{round:0});
+    }
+    const lobby=await from(host,'abort',{round:0,directPeers:[guest.seatId]});
+    assert.equal(lobby.stage,'lobby');
+    assert.equal(lobby.code,host.code);
+    assert.equal(lobby.round,1);
+    assert.equal(lobby.state,undefined);
+    assert.deepEqual(lobby.roster.map(p=>[p.id,p.alliance,p.profileId]),[
+      [host.seatId,'red','mid-swerve'],[guest.seatId,'blue','high-swerve']
+    ]);
+    const guestLobby=await from(guest,transport==='server'?'server-sync':'sync',{round:0});
+    assert.equal(guestLobby.stage,'lobby');
+    if(transport==='direct')await from(guest,'signal',{round:1,sdp:'v=0\r\nnew answer'});
+    const rematch=await from(host,'start',{...startOptions,round:1});
+    assert.equal(rematch.transport,transport);
+    assert.equal(rematch.countdown,3);
+    assert.equal((await from(host,'abort',{round:0})).stage,'match');
+    if(transport==='server'){
+      step(3200);
+      await from(guest,'server-sync',{round:0,packet:{seq:90,input:{turn:1},commands:[{id:1,action:'level-3'}]}});
+      const fresh=await from(host,'server-sync',{round:1});
+      assert.equal(fresh.state.remoteRobots[0].level,1);
+      const packet={seq:1,input:{},commands:[{id:1,action:'level-2'}]};
+      await from(guest,'server-sync',{round:1,packet});
+      step(75);
+      assert.equal((await from(host,'server-sync',{round:1})).state.remoteRobots[0].level,2);
+      assert.equal((await read(host.code)).inbox.get(guest.seatId).packet.round,1);
+    }
+  }
 });
 
 test('server-side input expires while the remaining drivers can keep the match going',async()=>{

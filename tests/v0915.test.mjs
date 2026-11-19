@@ -1,13 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createState,newPiece,tick,PROFILES,collect,robotBlocked} from '../dist/engine.js';
-import {updateGamePieces} from '../dist/cargo-physics.js';
+import {cargoCompressionAlong,updateGamePieces} from '../dist/cargo-physics.js';
 import {LOADING_STATIONS,STATION_COLLIDERS} from '../dist/loading-stations.js';
 import {robotCargoBoxes,robotCargoFrame,sphereBoxContact} from '../dist/robot-colliders.js';
 import {FONT_OPTIONS,applyFont} from '../dist/font-options.js';
 import {normalizeSettings,loadSettings} from '../dist/settings-core.js';
 const R=.1651;
-function clearRobot(s,g){const frame=robotCargoFrame(s.robot),p=PROFILES.find(p=>p.id===s.profileId);for(const b of robotCargoBoxes(s.robot,p)){const hit=sphereBoxContact(frame.point(g),b,R);assert.ok(!hit||hit.depth<.001,`${s.profileId} cargo overlaps robot ${JSON.stringify(hit)} at ${JSON.stringify(g)}`);}}
+function clearRobot(s,g){
+ const frame=robotCargoFrame(s.robot),p=PROFILES.find(p=>p.id===s.profileId);
+ for(const [index,box] of robotCargoBoxes(s.robot,p).entries()){
+  const hit=sphereBoxContact(frame.point(g),box,R);
+  if(!hit)continue;
+  const normal=frame.normal(hit.nx,hit.ny,hit.nz);
+  const deformation=index===0&&Math.abs(normal.y)<=.45?cargoCompressionAlong(g,normal):0;
+  assert.ok(hit.depth-deformation<.001,`${s.profileId} cargo overlaps robot ${JSON.stringify(hit)} at ${JSON.stringify(g)}`);
+ }
+}
 function clearStations(g){for(const b of STATION_COLLIDERS){const hit=sphereBoxContact(g,b,R);assert.ok(!hit||hit.depth<.001);}}
 
 test('loose cargo rebounds clear of all four loading stations, including legacy cargo in the rear pocket',()=>{

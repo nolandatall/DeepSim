@@ -1,5 +1,16 @@
 import {createRoomAPI} from '../multiplayer-room.mjs';
 import {assetPrefix,assets} from './generated-assets.js';
+import {packRoomPorts,unpackRoomPorts} from '../dist/room-ports.js';
+
+function roomPayload(room){
+  const {match}=room;
+  return JSON.stringify(match?{...room,match:{...match,field:packRoomPorts(match.field)}}:room);
+}
+function readRoom(payload){
+  const room=JSON.parse(payload);
+  if(room.match?.field.portsV1)room.match.field=unpackRoomPorts(room.match.field);
+  return room;
+}
 
 export function databaseRoomStore(db){
   return {
@@ -7,16 +18,16 @@ export function databaseRoomStore(db){
       const now=Date.now();
       await db.prepare('DELETE FROM multiplayer_rooms WHERE expires_at <= ?').bind(now).run();
       const inserted=await db.prepare('INSERT OR IGNORE INTO multiplayer_rooms (code,revision,expires_at,payload) VALUES (?,0,?,?)')
-        .bind(room.code,expires,JSON.stringify(room)).run();
+        .bind(room.code,expires,roomPayload(room)).run();
       return inserted.meta.changes===1;
     },
     async read(code,now){
       const row=await db.prepare('SELECT revision,payload FROM multiplayer_rooms WHERE code=? AND expires_at>?').bind(code,now).first();
-      return row?{revision:row.revision,room:JSON.parse(row.payload)}:null;
+      return row?{revision:row.revision,room:readRoom(row.payload)}:null;
     },
     async write(room,revision,expires){
       const updated=await db.prepare('UPDATE multiplayer_rooms SET revision=revision+1, expires_at=?, payload=? WHERE code=? AND revision=?')
-        .bind(expires,JSON.stringify(room),room.code,revision).run();
+        .bind(expires,roomPayload(room),room.code,revision).run();
       return updated.meta.changes===1;
     },
     async exchange(code,token,now,packet){
@@ -30,13 +41,16 @@ export function databaseRoomStore(db){
           SELECT r.code,json_extract(p.value,'$.id'),?,?,?
           FROM multiplayer_rooms r,json_each(r.payload,'$.players') p
           WHERE r.code=? AND r.expires_at>? AND json_extract(r.payload,'$.transport')='server'
+            AND coalesce(json_extract(r.payload,'$.round'),0)=?
             AND json_extract(p.value,'$.token')=? AND coalesce(json_extract(p.value,'$.left'),0)=0
           ON CONFLICT(room_code,seat_id) DO UPDATE SET seq=excluded.seq,received_at=excluded.received_at,packet=excluded.packet
-            WHERE excluded.seq>multiplayer_inputs.seq`).bind(packet.seq,now,JSON.stringify(packet),code,now,token);
+            WHERE excluded.seq>multiplayer_inputs.seq OR
+              coalesce(json_extract(excluded.packet,'$.round'),0)<>coalesce(json_extract(multiplayer_inputs.packet,'$.round'),0)`)
+          .bind(packet.seq,now,JSON.stringify(packet),code,now,packet.round,token);
         const [,result]=await db.batch([input,read]);
         [row]=result.results;
       }else row=await read.first();
-      return row?{revision:row.revision,room:JSON.parse(row.payload),inbox:JSON.parse(row.inbox)}:null;
+      return row?{revision:row.revision,room:readRoom(row.payload),inbox:JSON.parse(row.inbox)}:null;
     }
   };
 }

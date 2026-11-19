@@ -240,6 +240,24 @@ test('cargo bounces off a tall HAB step instead of teleporting onto the deck',()
   assert.ok(g.x>-7);assert.ok(g.y<.50);assert.ok(g.vx>0);
 });
 
+test('cargo compresses slightly under a pin, stays outside the bumper and rail, and recovers after release',()=>{
+  const s=createState('high-swerve');
+  Object.assign(s.robot,{x:4.9,z:2.8,y:0,heading:0,held:null});
+  const near=newPiece('cargo',4.9,3.61),far=newPiece('cargo',4.9,3.9409);
+  s.pieces=[near,far];
+  let peak=0;
+  for(let i=0;i<55;i++){
+    tick(s,{forward:1,referenceHeading:0});
+    peak=Math.max(peak,Math.abs(near.squashZ||0));
+    assert.ok(near.z-s.robot.z>=.651);
+    assert.ok(far.z<=3.940900001);
+  }
+  assert.ok(peak>.055&&peak<.12);
+  advance(s,{forward:-1,referenceHeading:0},1);
+  assert.ok(Math.abs(near.squashZ||0)<.01);
+  assert.ok(Math.abs(far.squashZ||0)<.01);
+});
+
 test('ship cargo crosses the upper mouth above the hatch, then settles inside the bay',()=>{
   const s=createState(),p=s.ports.find(p=>p.id==='red-ship-front--0.37');s.pieces=[];p.hatch=true;
   Object.assign(s.robot,{x:p.x-.91,z:p.z,y:0,heading:Math.PI/2,held:'cargo',lift:1.04});place(s);let crossed=false;

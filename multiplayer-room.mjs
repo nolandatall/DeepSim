@@ -1,5 +1,6 @@
 import {createRoomMatch,PROFILES,serializeRoomMatch} from './dist/engine.js';
 import {stage,view,acceptInput,pendingCommands,applyCommands,advance} from './dist/room-simulation.js';
+import {packRoomPorts} from './dist/room-ports.js';
 
 const CONNECTED_MS=8500;
 const SERVER_STEP_MS=1000/30;
@@ -18,6 +19,21 @@ function member(id,alliance,profileId,now,randomHex,direct,server){
 function pruneLobby(room,now){
   room.players=room.players.filter(p=>p.id===room.hostId||now-p.seen<30_000);
 }
+function returnToLobby(room,now,directPeers){
+  room.players=room.players.filter(p=>!p.left);
+  for(const player of room.players){
+    if(player.id===room.hostId||room.transport==='direct'&&directPeers.includes(player.id))player.seen=now;
+    Object.assign(player,{seq:0,actionAck:0,input:{},actions:[]});
+    delete player.assistInput;
+  }
+  delete room.match;
+  delete room.transport;
+  delete room.clockSeat;
+  delete room.startsAt;
+  delete room.simulatedAt;
+  // A delayed input packet from the aborted match cannot affect the rematch.
+  room.round=(room.round||0)+1;
+}
 function replace(room,player,message,now,randomHex){
   if(message.type==='join'){
     if(stage(room)!=='lobby')return {response:error('This match has already started.',409)};
@@ -32,6 +48,8 @@ function replace(room,player,message,now,randomHex){
   if(!player)return {response:error('Your seat is no longer available.',401)};
   const current=stage(room);
   if(current==='abandoned')return {member:player};
+  if(message.type==='abort'&&(player.id!==room.hostId||player.left))return {response:error('Only the host can abort the match.',403)};
+  if(message.round!==undefined&&message.round!==(room.round||0)&&message.type!=='leave')return {member:player};
   switch(message.type){
     case 'signal': {
       if(current!=='lobby'||!player.direct)return {response:error('The direct link setup has closed.',409)};
@@ -70,6 +88,12 @@ function replace(room,player,message,now,randomHex){
       room.simulatedAt=room.startsAt;
       return {member:player,dirty:true};
     }
+    case 'abort': {
+      if(current==='lobby')return {member:player};
+      if(current!=='match')return {response:error('This match has already ended.',409)};
+      returnToLobby(room,now,Array.isArray(message.directPeers)?message.directPeers:[]);
+      return {member:player,dirty:true};
+    }
     case 'leave':
       if(player.id===room.hostId&&(current==='lobby'||room.transport==='direct'))room.closed=true;
       else if(current==='match'){
@@ -98,7 +122,7 @@ function replace(room,player,message,now,randomHex){
 }
 
 export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)),b=>b.toString(16).padStart(2,'0')).join('')}={}){
-  function reply(room,player,receivedAt,created,revision=0,knownRevision){
+  function reply(room,player,receivedAt,created,revision=0,knownRevision,compactPorts=false){
     const sentAt=clock();
     const unchanged=room.transport==='server'&&knownRevision===revision&&stage(room)==='match';
     const result={...view(room,player,sentAt,!unchanged),revision,processingMs:sentAt-receivedAt};
@@ -115,30 +139,34 @@ export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(c
     if(room.transport==='server'){
       result.transport='server';
       if(unchanged)result.unchanged=true;
+      else if(compactPorts&&result.state)result.state=packRoomPorts(result.state);
     }
     if(created)result.token=player.token;
     return json(result);
   }
   async function serverSync(code,message,now){
-    const packet=message.packet;
-    if(packet&&(!Number.isSafeInteger(packet.seq)||packet.seq<1||JSON.stringify(packet).length>1600))return error('Invalid driver input.',400);
+    const round=message.round??0;
+    const packet=message.packet&&{...message.packet,round};
+    if(packet&&(!Number.isSafeInteger(packet.seq)||packet.seq<1||!Number.isSafeInteger(round)||round<0||JSON.stringify(packet).length>1600))return error('Invalid driver input.',400);
     const saved=await store.exchange(code,message.token,now,packet);
     if(!saved)return error('Room not found. Check the code with your host.',404);
     const {room,revision,inbox}=saved;
     const member=room.players.find(candidate=>candidate.token===message.token&&!candidate.left);
     if(!member)return error('Your seat is no longer available.',401);
+    const compact=message.compactPorts===true;
+    if(round!==(room.round||0)||stage(room)==='lobby')return reply(room,member,now,false,revision,undefined,compact);
     if(room.transport!=='server')return error('This match uses a different connection.',409);
     const time=clock(),gap=time-room.simulatedAt;
     if(stage(room)!=='match'||gap<SERVER_STEP_MS||member.id!==room.clockSeat&&gap<SERVER_CLOCK_FAILOVER_MS){
-      return reply(room,member,now,false,revision,message.knownRevision);
+      return reply(room,member,now,false,revision,message.knownRevision,compact);
     }
     // Only the clock seat writes match snapshots. Other seats write their own
     // small mailbox rows, with a timed takeover if the clock seat disappears.
-    const before=reply(room,member,now,false,revision,message.knownRevision);
+    const before=reply(room,member,now,false,revision,message.knownRevision,compact);
     room.clockSeat=member.id;
     for(const entry of inbox.sort((a,b)=>a.at-b.at)){
       const player=room.players.find(p=>p.id===entry.id&&!p.left);
-      if(!player||entry.packet.seq<=player.seq)continue;
+      if(!player||(entry.packet.round??0)!==round||entry.packet.seq<=player.seq)continue;
       const at=Math.min(time,Math.max(room.startsAt,entry.at));
       advance(room,at,true,false);
       if(stage(room)!=='match')break;
@@ -149,7 +177,7 @@ export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(c
     advance(room,time,true,false);
     room.match=serializeRoomMatch(room.match);
     if(!await store.write(room,revision,time+ROOM_TTL))return before;
-    return reply(room,member,now,false,revision+1,message.knownRevision);
+    return reply(room,member,now,false,revision+1,message.knownRevision,compact);
   }
   return async function handle(request){
     if(request.method==='GET')return json({available:true});
@@ -228,7 +256,9 @@ export function createMemoryRoomStore(){
       const row=rooms.get(code);
       if(!row||row.expires<=now)return null;
       const player=row.room.players.find(p=>p.token===token&&!p.left);
-      if(packet&&player&&row.room.transport==='server'&&packet.seq>(row.inbox.get(player.id)?.packet.seq||0)){
+      const prior=player&&row.inbox.get(player.id)?.packet;
+      if(packet&&player&&row.room.transport==='server'&&packet.round===(row.room.round||0)&&
+        ((prior?.round??0)!==packet.round||packet.seq>(prior?.seq||0))){
         row.inbox.set(player.id,{id:player.id,at:now,packet:structuredClone(packet)});
       }
       return {room:structuredClone(row.room),revision:row.revision,inbox:structuredClone([...row.inbox.values()])};
