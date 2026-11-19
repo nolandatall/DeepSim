@@ -23,6 +23,51 @@ function endpoints(store=createMemoryRoomStore()){
     step:ms=>{now+=ms;},read:code=>store.read(code,now)};
 }
 
+test('persistent rooms push simulation state, acknowledge input and return both drivers to the lobby on abort',{timeout:4000},async()=>{
+  let now=10000;
+  const handle=createRoomAPI(createMemoryRoomStore(),{
+    push:true,clock:()=>now,randomHex:size=>randomBytes(size).toString('hex')
+  });
+  const post=body=>handle(new Request('http://localhost/api/multiplayer',{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)
+  }));
+  const from=(seat,type,body)=>post({code:seat.code,token:seat.token,type,...body});
+  const host=await (await post({type:'create',server:true})).json();
+  const guest=await (await post({type:'join',code:host.code,server:true})).json();
+  const started=await (await from(host,'start',{useServer:true})).json();
+  assert.equal(started.push,true);
+  const {round}=started;
+  assert.equal((await post({code:host.code,type:'stream',round})).status,401);
+  const responses=await Promise.all([host,guest].map(seat=>from(seat,'stream',{round})));
+  const readers=responses.map(response=>response.body.getReader());
+  const frame=async reader=>JSON.parse(new TextDecoder().decode((await reader.read()).value));
+  try{
+    const initial=await Promise.all(readers.map(frame));
+    assert.deepEqual(initial.map(result=>result.seatId),[host.seatId,guest.seatId]);
+    now+=3100;
+    const receipt=await from(guest,'server-sync',{
+      round,mailboxOnly:true,packet:{seq:1,input:{forward:1},commands:[{id:1,action:'level-2'}]}
+    });
+    assert.deepEqual(await receipt.json(),{queued:true});
+    const pushed=await Promise.all(readers.map(frame));
+    assert.ok(pushed[0].revision>initial[0].revision);
+    assert.equal(pushed[1].actionAck,1);
+    assert.equal(pushed[0].state.elapsed,pushed[1].state.elapsed);
+    const elapsed=pushed[0].state.elapsed;
+    now+=200;
+    const next=await Promise.all(readers.map(frame));
+    assert.ok(next[0].state.elapsed>elapsed);
+    assert.equal((await from(guest,'abort',{round})).status,403);
+    await from(host,'abort',{round});
+    const returned=await Promise.all(readers.map(frame));
+    assert.ok(returned.every(result=>result.stage==='lobby'&&result.round===round+1));
+    assert.ok((await Promise.all(readers.map(reader=>reader.read()))).every(result=>result.done));
+  }finally{
+    await Promise.all(readers.map(reader=>reader.cancel()));
+    await from(host,'abort',{round});
+  }
+});
+
 test('the directory lists locked rooms without join codes and only public room listings can be joined',async()=>{
   const {post,from,list,step}=endpoints();
   const pub=await post({type:'create',options:{name:' Practice  field ',visibility:'public'}});

@@ -17,6 +17,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   let seat=null,room=null,actions=[],sequence=0,actionId=0,busy=false,timer,failedSince=0,generation=0;
   const inFlight=Object.fromEntries([...pollingLanes,'urgent'].map(lane=>[lane,null]));
   let lastInput={},lastSentAt=0,lastSuccessAt=0,lastCommandSent=0,lastMailboxAt=0,serverTimer;
+  let serverStream,receivingPush=false,nextStreamAt=0,serverRtt=0;
   const ready=get('multiplayer-ready'),facing=get('multiplayer-facing'),shuffle=get('multiplayer-shuffle');
   const startLevel=get('multiplayer-start-level');
   const optionsButton=get('multiplayer-options'),optionsDialog=get('room-options-dialog'),optionsForm=get('room-options-form');
@@ -70,9 +71,14 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     return available.includes(driver.habLane)?driver.habLane:available[0];
   }
   function clearRequests(){for(const lane of Object.keys(inFlight))inFlight[lane]=null;}
+  function closeStream(){
+    serverStream?.abort();serverStream=null;
+    receivingPush=false;
+  }
   function resetRound(){
     clearTimeout(timer);
     clearInterval(serverTimer);serverTimer=null;
+    closeStream();nextStreamAt=serverRtt=0;
     clearRequests();
     actions=[];sequence=actionId=lastCommandSent=lastMailboxAt=lastSuccessAt=failedSince=0;
     lastInput={};waitingForLinks=false;
@@ -95,12 +101,13 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     lineup.update(room,busy);
     const own=room.roster.find(player=>player.id===room.seatId);
     if(!own)return;
-    profile.value=own.profileId;
-    alliance.value=own.alliance;
+    if(profile.value!==own.profileId)profile.value=own.profileId;
+    if(alliance.value!==own.alliance)alliance.value=own.alliance;
     get('multiplayer-alliance-choice').hidden=!room.host;
     get('multiplayer-level-choice').hidden=!supportsL2(own.profileId);
-    startLevel.value=String(own.startingLevel||1);
-    startLevel.options[1].disabled=openStart(own,2)===undefined;
+    const level=String(own.startingLevel||1),level2Full=openStart(own,2)===undefined;
+    if(startLevel.value!==level)startLevel.value=level;
+    if(startLevel.options[1].disabled!==level2Full)startLevel.options[1].disabled=level2Full;
     get('room-seat-hint').textContent=room.host
       ?'Drag drivers between seats or onto marked HAB starts. You can also select a driver and an open start.'
       :'Drag your robot to an open HAB start on your alliance, or select a start on the map.';
@@ -114,6 +121,59 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     get('multiplayer-start-note').textContent=readyCount+'/'+connected+' ready · '+(room.host?'You can start with any lineup.':'Waiting for the host.');
     start.hidden=shuffle.hidden=optionsButton.hidden=!room.host;
     start.disabled=busy||!canStart();
+  }
+  async function streamServer(){
+    const stream=serverStream=new AbortController();
+    let watchdog;
+    const expectFrame=delay=>{
+      clearTimeout(watchdog);
+      watchdog=setTimeout(()=>stream.abort(),delay);
+    };
+    const receive=next=>{
+      if(stream!==serverStream)return;
+      if(next.state?.portsV1)next.state=unpackRoomPorts(next.state);
+      actions=actions.filter(action=>action.id>(next.actionAck||0));
+      lastSuccessAt=performance.now();
+      failedSince=0;
+      accept(next,serverRtt);
+    };
+    try{
+      expectFrame(2500);
+      const response=await fetch('/api/multiplayer',{
+        method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',
+        body:JSON.stringify({...seat,round:room.round,type:'stream'}),signal:stream.signal
+      });
+      if(!response.ok)return;
+      if(response.headers.get('Content-Type')!=='application/x-ndjson'){
+        receive(await response.json());
+        return;
+      }
+      const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let pending='';
+      while(stream===serverStream&&!stream.signal.aborted){
+        const {done,value}=await reader.read();
+        if(done)break;
+        pending+=value;
+        const frames=pending.split('\n');
+        pending=frames.pop();
+        for(const line of frames){
+          if(!line)continue;
+          expectFrame(1500);
+          receivingPush=true;
+          receive(JSON.parse(line));
+          if(stream!==serverStream)break;
+        }
+      }
+    }catch{
+      // Polling resumes if a proxy buffers the stream or the connection drops.
+    }finally{
+      clearTimeout(watchdog);
+      stream.abort();
+      if(stream===serverStream){
+        closeStream();
+        nextStreamAt=performance.now()+3000;
+      }
+    }
   }
   function accept(next,rtt=0,fromDirect=false){
     const previous=room,roundChanged=previous&&next.round!==previous.round;
@@ -129,11 +189,12 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     if(next.transport==='server'&&next.stage==='match'&&!serverTimer){
       clearTimeout(timer);
       serverTimer=setInterval(()=>{
+        if(room?.push&&!serverStream&&performance.now()>=nextStreamAt)streamServer();
         const lane=pollingLanes.find(key=>!inFlight[key]);
         if(lane)sync(lane);
       },SERVER_POLL_MS);
     }
-    if(next.stage==='finished'&&serverTimer){clearInterval(serverTimer);serverTimer=null;}
+    if(next.stage==='finished'&&serverTimer){clearInterval(serverTimer);serverTimer=null;closeStream();}
     if(next.transport==='direct'&&!fromDirect){
       clearTimeout(timer);
       direct.start(next);
@@ -141,7 +202,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     }
     if(next.state){
       const disconnected=next.roster.some(player=>player.id!==next.seatId&&!player.connected);
-      onConnection(disconnected&&next.stage==='match'?'A player disconnected · match clock running':fromDirect?'Direct connection':'Server connection');
+      onConnection(disconnected&&next.stage==='match'?'A player disconnected · match clock running':fromDirect?'Direct connection':receivingPush?'Live server connection':'Server connection');
       if(!sameFrame)onMatch(next,rtt);
     }else{
       direct.pollLobby(next);refreshLobby();
@@ -241,23 +302,27 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   }
   async function sync(lane='regular',driveEdge=false){
     if(!seat||busy||inFlight[lane])return;
-    const current=inFlight[lane]=Symbol();
-    const sentAt=lastSentAt=performance.now();
+    const sentAt=performance.now();
     const currentInput=input(),server=room?.transport==='server';
     const commands=actions.slice(0,8);
     let body={...seat,round:room?.round,type:'server-sync',compactPorts:true,knownRevision:room?.state?room.revision:undefined};
+    if(receivingPush)body.mailboxOnly=true;
     if(!server||driveEdge||commands.length||sentAt-lastMailboxAt>=210||steeringChanged(currentInput,lastInput,.07)){
       lastInput=currentInput;
       lastMailboxAt=sentAt;
       lastCommandSent=Math.max(lastCommandSent,commands.at(-1)?.id||0);
       const packet={seq:++sequence,input:lastInput,commands};
       body=server?{...body,packet}:{...seat,round:room?.round,type:'sync',...packet,driveEdge};
-    }
+    }else if(receivingPush)return;
+    const current=inFlight[lane]=Symbol();
+    lastSentAt=sentAt;
     let retry;
     try{
       const next=await request(body);
       if(current!==inFlight[lane])return;
       lastSuccessAt=performance.now();
+      if(server)serverRtt=lastSuccessAt-sentAt;
+      if(next.queued)return;
       actions=actions.filter(action=>action.id>(next.actionAck||0));
       if(failedSince)status.textContent='';
       failedSince=0;

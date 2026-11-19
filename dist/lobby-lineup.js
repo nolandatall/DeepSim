@@ -39,6 +39,7 @@ export function createLobbyLineup(root,{list,map,profileName,supportsL2,move}){
     if(!room)return;
     if(!room.roster.some(p=>p.id===selected&&(room.host||p.id===room.seatId)))selected=room.seatId;
     const driver=room.roster.find(p=>p.id===selected);
+    const elevatedAvailable=!!driver&&supportsL2(driver.profileId);
     for(const {team,slot,level,button,row,name,tags} of nodes){
       const p=room.roster.find(p=>p.alliance===team&&(level?p.habLane===slot&&p.startingLevel===level:p.slot===slot));
       const text=p?profileName(p.profileId):level?'Open start':'Open seat';
@@ -47,14 +48,16 @@ export function createLobbyLineup(root,{list,map,profileName,supportsL2,move}){
         const direction=p?((team==='red')!==(p.facing==='wall')?'→':'←'):'';
         if(button.textContent!==direction)button.textContent=direction;
         button.classList.toggle('occupied',!!p);
+        button.classList.toggle('unavailable',!p&&level===2&&!elevatedAvailable);
       }else{
         if(name.textContent!==text)name.textContent=text;
         if(tags.textContent!==detail)tags.textContent=detail;
         row.classList.toggle('open-seat',!p);
       }
       const canSelect=p&&(room.host||p.id===room.seatId);
-      const canPlace=driver&&(room.host||level&&team===driver.alliance)&&(level!==2||supportsL2(driver.profileId));
-      button.disabled=busy||!(p?canSelect:canPlace);
+      const canPlace=driver&&(room.host||level&&team===driver.alliance)&&(level!==2||elevatedAvailable);
+      const disabled=busy||!(p?canSelect:canPlace);
+      if(button.disabled!==disabled)button.disabled=disabled;
       button.dataset.player=p?.id??'';
       button.dataset.roomDrag=String(!!canSelect&&!busy);
       button.dataset.seatSelected=String(!!p&&selected===p.id);

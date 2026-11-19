@@ -3,6 +3,7 @@ import {stage,view,acceptInput,pendingCommands,applyCommands,advance} from './di
 import {packRoomPorts} from './dist/room-ports.js';
 import {alliances as TEAMS,assignedSeats,assignedStarts,elevatedLanes,roomLanes,roomOptions} from './dist/room-lineup.js';
 import {canStartL2} from './dist/starts.js';
+import {createRoomStreams} from './multiplayer-streams.mjs';
 
 const CONNECTED_MS=8500;
 const SERVER_STEP_MS=25;
@@ -218,8 +219,25 @@ function replace(room,player,message,now,randomHex){
   }
 }
 
-export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)),b=>b.toString(16).padStart(2,'0')).join('')}={}){
-  function reply(room,player,receivedAt,created,revision=0,knownRevision,compactPorts=false){
+// Consume each seat's most recent packet on the same authoritative clock,
+// whether it is driven by a live room process or by the hosted fallback.
+function stepServerRoom(room,inbox,time){
+  for(const entry of inbox.sort((a,b)=>a.at-b.at)){
+    const player=room.players.find(p=>p.id===entry.id&&!p.left);
+    if(!player||(entry.packet.round??0)!==(room.round||0)||entry.packet.seq<=player.seq)continue;
+    const at=Math.min(time,Math.max(room.startsAt,entry.at));
+    advance(room,at,true,false);
+    if(stage(room)!=='match')break;
+    const commands=pendingCommands(player,entry.packet);
+    acceptInput(player,{...entry.packet,driveEdge:true},at);
+    if(commands.length)applyCommands(room,player,commands,at,false);
+  }
+  if(stage(room)==='match')advance(room,time,true,false);
+  room.match=serializeRoomMatch(room.match);
+}
+
+export function createRoomAPI(store,{clock=Date.now,push=false,randomHex=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)),b=>b.toString(16).padStart(2,'0')).join('')}={}){
+  function frame(room,player,receivedAt,created,revision=0,knownRevision,compactPorts=false){
     const sentAt=clock();
     const unchanged=room.transport==='server'&&knownRevision===revision&&stage(room)==='match';
     const result={...view(room,player,sentAt,!unchanged),revision,processingMs:sentAt-receivedAt};
@@ -236,12 +254,27 @@ export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(c
     }
     if(room.transport==='server'){
       result.transport='server';
+      if(push)result.push=true;
       if(unchanged)result.unchanged=true;
       else if(compactPorts&&result.state)result.state=packRoomPorts(result.state);
     }
     if(created)result.token=player.token;
-    return json(result);
+    return result;
   }
+  const reply=(...args)=>json(frame(...args));
+  const streams=push?createRoomStreams({
+    clock,
+    frame:(room,player,now,revision)=>frame(room,player,now,false,revision,undefined,true),
+    async tick(code,now){
+      const saved=await store.read(code,now);
+      if(!saved)return null;
+      const {room,revision,inbox}=saved;
+      if(room.transport!=='server'||stage(room)!=='match'||now<room.startsAt)return saved;
+      stepServerRoom(room,[...inbox.values()],now);
+      if(!await store.write(room,revision,now+ROOM_TTL))return undefined;
+      return {room,revision:revision+1};
+    }
+  }):null;
   async function serverSync(code,message,now){
     const round=message.round??0;
     const packet=message.packet&&{...message.packet,round};
@@ -254,26 +287,17 @@ export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(c
     const compact=message.compactPorts===true;
     if(round!==(room.round||0)||stage(room)==='lobby')return reply(room,member,now,false,revision,undefined,compact);
     if(room.transport!=='server')return error('This match uses a different connection.',409);
+    const streaming=streams?.active(code);
+    if(streaming&&message.mailboxOnly===true&&stage(room)==='match')return json({queued:true});
     const time=clock(),gap=time-room.simulatedAt;
-    if(!inbox||stage(room)!=='match'||gap<SERVER_STEP_MS||member.id!==room.clockSeat&&gap<SERVER_CLOCK_FAILOVER_MS){
+    if(streaming||!inbox||stage(room)!=='match'||gap<SERVER_STEP_MS||member.id!==room.clockSeat&&gap<SERVER_CLOCK_FAILOVER_MS){
       return reply(room,member,now,false,revision,message.knownRevision,compact);
     }
     // Only the clock seat writes match snapshots. Other seats write their own
     // small mailbox rows, with a timed takeover if the clock seat disappears.
     const before=reply(room,member,now,false,revision,message.knownRevision,compact);
     room.clockSeat=member.id;
-    for(const entry of inbox.sort((a,b)=>a.at-b.at)){
-      const player=room.players.find(p=>p.id===entry.id&&!p.left);
-      if(!player||(entry.packet.round??0)!==round||entry.packet.seq<=player.seq)continue;
-      const at=Math.min(time,Math.max(room.startsAt,entry.at));
-      advance(room,at,true,false);
-      if(stage(room)!=='match')break;
-      const commands=pendingCommands(player,entry.packet);
-      acceptInput(player,{...entry.packet,driveEdge:true},at);
-      if(commands.length)applyCommands(room,player,commands,at,false);
-    }
-    advance(room,time,true,false);
-    room.match=serializeRoomMatch(room.match);
+    stepServerRoom(room,inbox,time);
     if(!await store.write(room,revision,time+ROOM_TTL))return before;
     return reply(room,member,now,false,revision+1,message.knownRevision,compact);
   }
@@ -329,12 +353,21 @@ export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(c
       if(!saved)return error('Room not found. Check the code with your host.',404);
       const {room,revision}=saved;
       const player=room.players.find(candidate=>candidate.token===message.token);
+      if(message.type==='stream'){
+        if(!streams)return error('Live updates are unavailable on this host.',404);
+        if(!player||player.left)return error('Your seat is no longer available.',401);
+        if(room.transport!=='server'||stage(room)!=='match'||message.round!==(room.round||0)){
+          return reply(room,player,now,false,revision,undefined,true);
+        }
+        return streams.subscribe(saved,player.id,now);
+      }
       // When several drivers reach D1 together, return the committed snapshot.
       // The next packet carries the latest steering and any unacknowledged commands.
       if(realtime&&attempt===2)return player?reply(room,player,now,false,revision):error('Your seat is no longer available.',401);
       const change=replace(room,player,message,now,randomHex);
       if(change.response)return change.response;
       if(change.dirty&&!await store.write(room,revision,now+ROOM_TTL))continue;
+      if(message.type==='start'&&change.dirty&&room.transport==='server')streams?.start(code);
       if(message.type==='leave')return json({ok:true});
       return reply(room,change.member,now,change.created,revision+Number(!!change.dirty));
     }
