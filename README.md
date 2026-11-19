@@ -1,4 +1,4 @@
-# DeepSim 0.9.42
+# DeepSim 0.9.43
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 

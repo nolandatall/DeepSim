@@ -208,9 +208,18 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   profile.onchange=configure;
   start.onclick=async()=>{
     if(waitingForLinks||!canStart())return;
-    const current=generation,deadline=performance.now()+4000;
+    const current=generation;
     waitingForLinks=true;
     try{
+      // A guest can finish joining before the host's next lobby poll.
+      // Use the current roster before choosing the match transport.
+      if(direct.supported){
+        try{
+          const latest=await request({...seat,type:'sync'});
+          if(current===generation)accept(latest);
+        }catch{ /* A recent lobby poll can still start the match. */ }
+      }
+      const deadline=performance.now()+6000;
       let peers=direct.readyPeers();
       while(current===generation&&canStart()&&direct.supported&&room.directSeats&&
         room.roster.some(player=>player.id!==room.seatId&&player.connected&&room.directSeats.includes(player.id)&&!peers.includes(player.id))&&performance.now()<deadline){
