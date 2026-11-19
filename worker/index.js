@@ -1,4 +1,4 @@
-import {createRoomAPI} from '../multiplayer-room.mjs';
+import {createRoomAPI,SERVER_CLOCK_FAILOVER_MS} from '../multiplayer-room.mjs';
 import {assetPrefix,assets} from './generated-assets.js';
 import {packRoomPorts,unpackRoomPorts} from '../dist/room-ports.js';
 
@@ -47,10 +47,16 @@ export function databaseRoomStore(db){
       return updated.meta.changes===1;
     },
     async exchange(code,token,now,packet){
+      // Most guest polls only read a committed frame. Load input mailboxes
+      // for the clock seat or a guest whose request can take over the clock.
       const read=db.prepare(`SELECT revision,payload,
-        (SELECT json_group_array(json_object('id',i.seat_id,'at',i.received_at,'packet',json(i.packet)))
-         FROM multiplayer_inputs i WHERE i.room_code=r.code) AS inbox
-        FROM multiplayer_rooms r WHERE r.code=? AND r.expires_at>?`).bind(code,now);
+        CASE WHEN ? - json_extract(r.payload,'$.simulatedAt') >= ?
+          OR EXISTS (SELECT 1 FROM json_each(r.payload,'$.players') p
+            WHERE json_extract(p.value,'$.id')=json_extract(r.payload,'$.clockSeat')
+              AND json_extract(p.value,'$.token')=?)
+          THEN (SELECT json_group_array(json_object('id',i.seat_id,'at',i.received_at,'packet',json(i.packet)))
+            FROM multiplayer_inputs i WHERE i.room_code=r.code) END AS inbox
+        FROM multiplayer_rooms r WHERE r.code=? AND r.expires_at>?`).bind(now,SERVER_CLOCK_FAILOVER_MS,token,code,now);
       let row;
       if(packet){
         const input=db.prepare(`INSERT INTO multiplayer_inputs(room_code,seat_id,seq,received_at,packet)
@@ -66,7 +72,7 @@ export function databaseRoomStore(db){
         const [,result]=await db.batch([input,read]);
         [row]=result.results;
       }else row=await read.first();
-      return row?{revision:row.revision,room:readRoom(row.payload),inbox:JSON.parse(row.inbox)}:null;
+      return row?{revision:row.revision,room:readRoom(row.payload),inbox:row.inbox&&JSON.parse(row.inbox)}:null;
     }
   };
 }

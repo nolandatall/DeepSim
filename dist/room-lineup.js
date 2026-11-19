@@ -1,7 +1,8 @@
-import {defaultStart} from './starts.js';
+import {canStartL2,defaultStart} from './starts.js';
 
 export const alliances=['red','blue'];
 export const roomLanes=[0,1,2];
+export const elevatedLanes=[0,2];
 export const roomDefaults={name:'Deep Space room',visibility:'private',connection:'auto',matchType:'playoff',preload:'hatch',sandstormView:'robot'};
 
 export function roomOptions(input={}){
@@ -30,8 +31,27 @@ export function assignedSeats(players){
   return assigned;
 }
 
-export function roomStart(profile,player,slot){
-  const pose=defaultStart(profile,player.alliance,1,slot-1);
+export function assignedStarts(players){
+  const assigned=new Map(),seats=assignedSeats(players);
+  for(const alliance of alliances){
+    const team=players.filter(p=>p.alliance===alliance),lower=new Set(roomLanes),upper=new Set(elevatedLanes);
+    for(const p of team){
+      const level=p.startingLevel===2?2:1;
+      if((level===2?upper:lower).delete(p.habLane))assigned.set(p.id,{level,lane:p.habLane});
+    }
+    for(const p of team){
+      if(assigned.has(p.id))continue;
+      const seat=seats.get(p.id),lane=lower.has(seat)?seat:lower.values().next().value;
+      lower.delete(lane);
+      assigned.set(p.id,{level:1,lane});
+    }
+  }
+  return assigned;
+}
+
+export function roomStart(profile,player,{level,lane}){
+  const startLevel=level===2&&canStartL2(profile)?2:1;
+  const pose=defaultStart(profile,player.alliance,startLevel,lane-1);
   if(player.facing==='wall')pose.heading=-pose.heading;
   return pose;
 }

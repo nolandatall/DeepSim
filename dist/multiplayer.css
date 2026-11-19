@@ -187,3 +187,7 @@
   .multiplayer-directory li { grid-template-columns: minmax(0,1fr) auto; }
   .room-list-detail { grid-row: 2; }
 }
+.multiplayer-choices { grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
+.multiplayer-choices h2 { grid-column: 1/-1; }
+.room-marker[data-level="2"] { border-style: solid; }
+.room-marker:disabled:not(.occupied) { opacity: .45; }

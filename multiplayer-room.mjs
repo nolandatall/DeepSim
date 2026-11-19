@@ -1,13 +1,15 @@
 import {createRoomMatch,PROFILES,serializeRoomMatch} from './dist/engine.js';
 import {stage,view,acceptInput,pendingCommands,applyCommands,advance} from './dist/room-simulation.js';
 import {packRoomPorts} from './dist/room-ports.js';
-import {alliances as TEAMS,assignedSeats,roomLanes,roomOptions} from './dist/room-lineup.js';
+import {alliances as TEAMS,assignedSeats,assignedStarts,elevatedLanes,roomLanes,roomOptions} from './dist/room-lineup.js';
+import {canStartL2} from './dist/starts.js';
 
 const CONNECTED_MS=8500;
-const SERVER_STEP_MS=1000/30;
-const SERVER_CLOCK_FAILOVER_MS=170;
+const SERVER_STEP_MS=25;
+export const SERVER_CLOCK_FAILOVER_MS=170;
 const ROOM_TTL=15*60_000;
 const allowedProfiles=new Set(PROFILES.filter(profile=>!profile.buddyCapacity).map(profile=>profile.id));
+const supportsL2=id=>canStartL2(PROFILES.find(p=>p.id===id)||{});
 const online=(member,now)=>now-member.seen<CONNECTED_MS;
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const error=(message,status)=>json({error:message},status);
@@ -22,6 +24,10 @@ function pruneLobby(room,now){
 function setSeats(players){
   const slots=assignedSeats(players);
   for(const player of players)player.slot=slots.get(player.id);
+}
+function resetStart(player){
+  delete player.startingLevel;
+  delete player.habLane;
 }
 function listing(room,now){
   if(!room.directoryId||stage(room)!=='lobby'||!room.players.some(p=>p.id===room.hostId&&online(p,now)))return null;
@@ -46,6 +52,7 @@ function returnToLobby(room,now,directPeers){
 }
 function replace(room,player,message,now,randomHex){
   if(message.type==='join'||message.type==='join-public'){
+    if(message.type==='join'&&room.options?.visibility==='public')return {response:error('Join this public room from the room browser.',404)};
     if(message.type==='join-public'&&(room.directoryId!==message.id||room.options?.visibility!=='public'||!listing(room,now))){
       return {response:error('This room now requires a code or has closed.',404)};
     }
@@ -79,15 +86,18 @@ function replace(room,player,message,now,randomHex){
     }
     case 'configure': {
       if(current!=='lobby')return {response:error('The lobby has closed.',409)};
+      const alliance=message.alliance??player.alliance;
+      if(alliance!==player.alliance&&player.id!==room.hostId)return {response:error('Only the host can switch alliances.',403)};
       pruneLobby(room,now);
-      if(!TEAMS.includes(message.alliance)||!allowedProfiles.has(message.profileId)){
+      if(!TEAMS.includes(alliance)||!allowedProfiles.has(message.profileId)){
         return {response:error('Choose an available team and robot.',400)};
       }
-      if(room.players.filter(p=>p!==player&&p.alliance===message.alliance).length>=3){
+      if(room.players.filter(p=>p!==player&&p.alliance===alliance).length>=3){
         return {response:error('That alliance already has three players.',409)};
       }
-      if(player.alliance!==message.alliance)delete player.slot;
-      Object.assign(player,{alliance:message.alliance,profileId:message.profileId,seen:now,ready:false});
+      if(player.alliance!==alliance){delete player.slot;resetStart(player);}
+      if(!supportsL2(message.profileId)&&player.startingLevel===2)resetStart(player);
+      Object.assign(player,{alliance,profileId:message.profileId,seen:now,ready:false});
       setSeats(room.players);
       return {member:player,dirty:true};
     }
@@ -110,11 +120,35 @@ function replace(room,player,message,now,randomHex){
       const driver=room.players.find(p=>p.id===message.playerId);
       if(!driver||(driver!==player&&player.id!==room.hostId))return {response:error('You can only move your own robot.',403)};
       if(!TEAMS.includes(message.alliance)||!roomLanes.includes(message.slot))return {response:error('Choose a marked HAB starting position.',400)};
+      const switching=driver.alliance!==message.alliance;
+      if(switching&&player.id!==room.hostId)return {response:error('Only the host can switch alliances.',403)};
       setSeats(room.players);
-      const occupant=room.players.find(p=>p!==driver&&p.alliance===message.alliance&&p.slot===message.slot);
-      if(occupant&&player.id!==room.hostId)return {response:error('That starting position is occupied.',409)};
-      if(occupant)Object.assign(occupant,{alliance:driver.alliance,slot:driver.slot,ready:false});
-      Object.assign(driver,{alliance:message.alliance,slot:message.slot,ready:false});
+      const team=room.players.filter(p=>p!==driver&&p.alliance===message.alliance);
+      if(message.startingLevel!==undefined||player.id!==room.hostId){
+        const level=message.startingLevel??1,lane=message.slot;
+        if(level!==1&&(level!==2||!elevatedLanes.includes(lane)||!supportsL2(driver.profileId))){
+          return {response:error('This robot cannot start in that HAB position.',400)};
+        }
+        const starts=assignedStarts(room.players);
+        if(team.some(p=>starts.get(p.id).level===level&&starts.get(p.id).lane===lane)){
+          return {response:error('That starting position is occupied.',409)};
+        }
+        if(switching){
+          const seat=roomLanes.find(slot=>!team.some(p=>p.slot===slot));
+          if(seat===undefined)return {response:error('That alliance already has three players.',409)};
+          Object.assign(driver,{alliance:message.alliance,slot:seat});
+        }
+        Object.assign(driver,{startingLevel:level,habLane:lane});
+      }else{
+        const occupant=team.find(p=>p.slot===message.slot);
+        if(occupant){
+          if(switching)resetStart(occupant);
+          Object.assign(occupant,{alliance:driver.alliance,slot:driver.slot,ready:false});
+        }
+        if(switching)resetStart(driver);
+        Object.assign(driver,{alliance:message.alliance,slot:message.slot});
+      }
+      driver.ready=false;
       if(['field','wall'].includes(message.facing))driver.facing=message.facing;
       player.seen=now;
       return {member:player,dirty:true};
@@ -127,7 +161,7 @@ function replace(room,player,message,now,randomHex){
         const j=Number.parseInt(randomHex(3),16)%(i+1);
         [drivers[i],drivers[j]]=[drivers[j],drivers[i]];
       }
-      drivers.forEach((p,i)=>Object.assign(p,{alliance:TEAMS[i%2],slot:Math.floor(i/2),ready:false}));
+      drivers.forEach((p,i)=>{resetStart(p);Object.assign(p,{alliance:TEAMS[i%2],slot:Math.floor(i/2),ready:false});});
       player.seen=now;
       return {member:player,dirty:true};
     }
@@ -141,6 +175,11 @@ function replace(room,player,message,now,randomHex){
       }else if(room.players.every(p=>p.server)){room.transport='server';room.clockSeat=room.hostId;}
       for(const p of room.players){delete p.offer;delete p.answer;}
       setSeats(room.players);
+      const starts=assignedStarts(room.players);
+      for(const p of room.players){
+        const start=starts.get(p.id);
+        Object.assign(p,{startingLevel:start.level,habLane:start.lane});
+      }
       room.match=serializeRoomMatch(createRoomMatch(room.players,room.options));
       room.startsAt=now+3000;
       room.simulatedAt=room.startsAt;
@@ -216,7 +255,7 @@ export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(c
     if(round!==(room.round||0)||stage(room)==='lobby')return reply(room,member,now,false,revision,undefined,compact);
     if(room.transport!=='server')return error('This match uses a different connection.',409);
     const time=clock(),gap=time-room.simulatedAt;
-    if(stage(room)!=='match'||gap<SERVER_STEP_MS||member.id!==room.clockSeat&&gap<SERVER_CLOCK_FAILOVER_MS){
+    if(!inbox||stage(room)!=='match'||gap<SERVER_STEP_MS||member.id!==room.clockSeat&&gap<SERVER_CLOCK_FAILOVER_MS){
       return reply(room,member,now,false,revision,message.knownRevision,compact);
     }
     // Only the clock seat writes match snapshots. Other seats write their own

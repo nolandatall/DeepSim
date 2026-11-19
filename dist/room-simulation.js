@@ -1,5 +1,5 @@
 import {applyDuelAction,linkMatch,serializeRoomMatch,tickRoomMatch} from './engine.js';
-import {assignedSeats,roomOptions} from './room-lineup.js';
+import {assignedSeats,assignedStarts,roomOptions} from './room-lineup.js';
 
 const STEP_MS=1000/60;
 const SNAPSHOT_INTERVAL=90;
@@ -14,17 +14,22 @@ export function stage(room){
 }
 export function view(room,member,now,includeState=true){
   const current=stage(room),slots=current==='lobby'?assignedSeats(room.players):null;
+  const starts=current==='lobby'?assignedStarts(room.players):null;
   const result={
     code:room.code,seatId:member.id,alliance:member.alliance,host:member.id===room.hostId,
     round:room.round||0,hostId:room.hostId,
-    roster:room.players.map(({id,alliance,profileId,seen,slot,ready,facing})=>({
-      id,alliance,profileId,connected:now-seen<CONNECTED_MS,slot:slots?.get(id)??slot,ready:!!ready,facing
+    roster:room.players.map(({id,alliance,profileId,seen,slot,ready,facing,startingLevel,habLane})=>({
+      id,alliance,profileId,connected:now-seen<CONNECTED_MS,slot:slots?.get(id)??slot,ready:!!ready,facing,
+      startingLevel:starts?.get(id)?.level??startingLevel??1,habLane:starts?.get(id)?.lane??habLane??slot
     })),
     countdown:room.match?Math.max(0,(room.startsAt-now)/1000):0,
     stage:current,actionAck:member.actionAck||0,
     snapshotAgeMs:room.match?Math.max(0,now-room.simulatedAt):0
   };
-  if(current==='lobby')result.options=roomOptions(room.options);
+  if(current==='lobby'){
+    result.options=roomOptions(room.options);
+    if(result.options.visibility==='public')result.publicId=room.directoryId;
+  }
   if(room.match&&includeState){
     const {field,drivers}=room.match;
     const own=drivers.find(driver=>driver.playerId===member.id);

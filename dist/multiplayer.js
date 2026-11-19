@@ -1,11 +1,12 @@
 import {PROFILES} from './engine.js';
 import {createDirectRoom} from './direct-room.js';
 import {unpackRoomPorts} from './room-ports.js';
-import {roomOptions} from './room-lineup.js';
+import {elevatedLanes,roomLanes,roomOptions} from './room-lineup.js';
+import {canStartL2} from './starts.js';
 import {createLobbyLineup} from './lobby-lineup.js';
 
-const SERVER_POLL_MS=33;
-const pollingLanes=['regular','extra','third','fourth'];
+const SERVER_POLL_MS=25;
+const pollingLanes=['regular','extra','third','fourth','fifth','sixth'];
 
 export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onConnection}){
   const get=id=>document.getElementById(id);
@@ -17,9 +18,11 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   const inFlight=Object.fromEntries([...pollingLanes,'urgent'].map(lane=>[lane,null]));
   let lastInput={},lastSentAt=0,lastSuccessAt=0,lastCommandSent=0,lastMailboxAt=0,serverTimer;
   const ready=get('multiplayer-ready'),facing=get('multiplayer-facing'),shuffle=get('multiplayer-shuffle');
+  const startLevel=get('multiplayer-start-level');
   const optionsButton=get('multiplayer-options'),optionsDialog=get('room-options-dialog'),optionsForm=get('room-options-form');
   const startDialog=get('room-start-dialog'),directory=get('multiplayer-directory');
-  let directoryTimer, invite=new URLSearchParams(location.search).get('room');
+  const query=new URLSearchParams(location.search);
+  let directoryTimer,invite=query.get('room'),publicInvite=query.get('publicRoom');
   let direct,waitingForLinks=false;
   function openDirect(){
     const link=createDirectRoom({signal:(peerId,sdp)=>request({...seat,round:room?.round,type:'signal',peerId,sdp}),
@@ -33,11 +36,13 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   }
   openDirect();
   const profiles=PROFILES.filter(p=>!p.buddyCapacity);
+  const supportsL2=id=>canStartL2(profiles.find(p=>p.id===id)||{});
   for(const p of profiles)profile.append(new Option(p.name,p.id));
   profile.value='high-swerve';
   const lineup=createLobbyLineup(lobby,{
     list:team=>get('multiplayer-'+team),map:get('multiplayer-field-map'),
     profileName:id=>profiles.find(p=>p.id===id)?.name||'Robot',
+    supportsL2,
     move:destination=>command({type:'seat',...destination})
   });
 
@@ -53,12 +58,17 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   }
   function setBusy(value){
     busy=value;
-    for(const button of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,shuffle,optionsButton])button.disabled=value;
+    for(const button of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,startLevel,shuffle,optionsButton])button.disabled=value;
     if(seat&&room)lineup.update(room,value);
     if(!value&&room)start.disabled=!canStart();
   }
   const canStart=()=>room?.stage==='lobby'&&room.host;
   const canAbort=()=>room?.stage==='match'&&room.host;
+  function openStart(driver,level){
+    const lanes=level===2?elevatedLanes:roomLanes;
+    const available=lanes.filter(lane=>!room.roster.some(p=>p.id!==driver.id&&p.alliance===driver.alliance&&p.startingLevel===level&&p.habLane===lane));
+    return available.includes(driver.habLane)?driver.habLane:available[0];
+  }
   function clearRequests(){for(const lane of Object.keys(inFlight))inFlight[lane]=null;}
   function resetRound(){
     clearTimeout(timer);
@@ -74,7 +84,10 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     const options=roomOptions(room?.options);
     title.textContent=seat?(options.name==='Deep Space room'?'Match room':options.name):'Multiplayer';
     if(!seat||!room)return;
-    if(roomCode.textContent!==room.code)roomCode.textContent=room.code;
+    const privateRoom=options.visibility==='private';
+    get('multiplayer-code-value').hidden=copyCode.hidden=!privateRoom;
+    const shownCode=privateRoom?room.code:'';
+    if(roomCode.textContent!==shownCode)roomCode.textContent=shownCode;
     get('multiplayer-room-details').textContent=(options.visibility==='private'?'Private room · code required':'Public room · open join')+' · '+(options.matchType==='playoff'?'Playoff':'Qualification');
     for(const team of ['red','blue']){
       get('multiplayer-'+team+'-count').textContent=room.roster.filter(p=>p.alliance===team&&p.connected).length+'/3 drivers';
@@ -84,6 +97,13 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     if(!own)return;
     profile.value=own.profileId;
     alliance.value=own.alliance;
+    get('multiplayer-alliance-choice').hidden=!room.host;
+    get('multiplayer-level-choice').hidden=!supportsL2(own.profileId);
+    startLevel.value=String(own.startingLevel||1);
+    startLevel.options[1].disabled=openStart(own,2)===undefined;
+    get('room-seat-hint').textContent=room.host
+      ?'Drag drivers between seats or onto marked HAB starts. You can also select a driver and an open start.'
+      :'Drag your robot to an open HAB start on your alliance, or select a start on the map.';
     facing.value=own.facing||'field';
     ready.textContent=own.ready?'Ready ✓':'Ready';
     ready.setAttribute('aria-pressed',String(own.ready));
@@ -184,6 +204,11 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     else title.focus();
     invite=null;
     status.textContent='';
+    if(/^[a-fA-F0-9]{16}$/.test(publicInvite||'')){
+      const id=publicInvite;publicInvite=null;
+      command({type:'join-public',id,profileId:profile.value}).then(joined=>{if(!joined)loadDirectory();});
+      return;
+    }
     loadDirectory();
   }
   async function command(body,onError){
@@ -281,17 +306,18 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   get('multiplayer-copy-link').onclick=async()=>{
     if(!seat)return;
     const current=generation,url=new URL(location.pathname,location.origin);
-    url.searchParams.set('room',seat.code);
+    if(room.publicId)url.searchParams.set('publicRoom',room.publicId);
+    else url.searchParams.set('room',seat.code);
     try{
       await navigator.clipboard.writeText(url.href);
       if(current===generation)status.textContent='Invite link copied.';
     }catch{
-      if(current===generation)status.textContent='Use Copy code to share this room.';
+      if(current===generation)status.textContent=room?.publicId?'Players can join this room from the room browser.':'Use Copy code to share this room.';
     }
   };
   if(copyCode)copyCode.onclick=async()=>{
     const code=room?.code,current=generation;
-    if(!code)return;
+    if(!code||room.options?.visibility==='public')return;
     let copied=false;
     try{
       await navigator.clipboard.writeText(code);
@@ -313,7 +339,13 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   profile.onchange=configure;
   facing.onchange=()=>{
     const own=room?.roster.find(p=>p.id===room.seatId);
-    if(own)command({type:'seat',playerId:own.id,alliance:own.alliance,slot:own.slot,facing:facing.value});
+    if(own)command({type:'seat',playerId:own.id,alliance:own.alliance,slot:own.habLane,startingLevel:own.startingLevel,facing:facing.value});
+  };
+  startLevel.onchange=()=>{
+    const own=room?.roster.find(p=>p.id===room.seatId),level=Number(startLevel.value);
+    if(!own)return;
+    const slot=openStart(own,level);
+    if(slot!==undefined)command({type:'seat',playerId:own.id,alliance:own.alliance,slot,startingLevel:level});
   };
   ready.onclick=()=>command({type:'ready',ready:ready.getAttribute('aria-pressed')!=='true'});
   shuffle.onclick=()=>command({type:'shuffle'});

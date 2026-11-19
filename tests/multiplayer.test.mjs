@@ -35,6 +35,7 @@ test('the directory lists locked rooms without join codes and only public room l
   assert.equal(privateRow.code,undefined);
   assert.equal(privateRow.token,undefined);
   assert.equal((await post({type:'join-public',id:privateRow.id})).status,404);
+  assert.equal((await post({type:'join',code:pub.code})).status,404);
   const guest=await post({type:'join-public',id:publicRow.id});
   assert.equal(guest.code,pub.code);
   assert.equal((await post({type:'join',code:priv.code})).stage,'lobby');
@@ -52,7 +53,8 @@ test('lineup changes, ready flags, room options, and selected HAB lanes carry th
   const host=await post({type:'create',server:true,options:{visibility:'private'}});
   const guest=await post({type:'join',code:host.code,server:true});
   assert.equal((await from(guest,'seat',{playerId:host.seatId,alliance:'red',slot:2})).status,403);
-  assert.equal((await from(guest,'seat',{playerId:guest.seatId,alliance:'red',slot:0})).status,409);
+  assert.equal((await from(guest,'seat',{playerId:guest.seatId,alliance:'red',slot:0})).status,403);
+  assert.equal((await from(guest,'configure',{alliance:'red',profileId:'high-swerve'})).status,403);
   const swapped=await from(host,'seat',{playerId:host.seatId,alliance:'blue',slot:0,facing:'wall'});
   assert.equal(swapped.roster.find(p=>p.id===guest.seatId).alliance,'red');
   const shuffle=await from(host,'shuffle');
@@ -69,6 +71,36 @@ test('lineup changes, ready flags, room options, and selected HAB lanes carry th
   assert.equal(start.state.robot.held,'cargo');
   assert.equal(start.state.matchType,'qualification');
   assert.equal(start.state.sandstormView,'blind');
+});
+
+test('eligible drivers can claim a free HAB L2 start on their own side without using an L1 position',async()=>{
+  const {post,from}=endpoints();
+  const host=await post({type:'create',server:true});
+  const guest=await post({type:'join',code:host.code,profileId:'elevator',server:true});
+  const red=await post({type:'join',code:host.code,profileId:'hatch',server:true});
+  const blue=await post({type:'join',code:host.code,profileId:'swerve',server:true});
+  const move=(seat,alliance,slot,startingLevel=2)=>from(seat,'seat',{playerId:seat.seatId,alliance,slot,startingLevel});
+  assert.equal((await move(guest,'red',0)).status,403);
+  assert.equal((await move(guest,'blue',1)).status,400);
+  assert.equal((await move(red,'red',2)).status,400);
+  assert.equal((await move(guest,'blue',0)).roster.find(p=>p.id===guest.seatId).startingLevel,2);
+  assert.equal((await move(blue,'blue',0)).status,409);
+  await move(blue,'blue',0,1);
+  const changed=await from(guest,'configure',{profileId:'hatch'});
+  assert.equal(changed.roster.find(p=>p.id===guest.seatId).startingLevel,1);
+  await from(guest,'configure',{profileId:'elevator'});
+  const lobby=await move(guest,'blue',0);
+  const direct=createRoomMatch(lobby.roster,lobby.options);
+  assert.equal(direct.drivers.find(p=>p.playerId===guest.seatId).robot.y,.23);
+  await from(host,'start',{useServer:true});
+  const onField=await from(guest,'server-sync');
+  assert.equal(onField.state.startingLevel,2);
+  assert.equal(onField.state.l2StartDescent,true);
+  assert.equal(onField.state.robot.x,7.53);
+  assert.equal(onField.state.robot.y,.23);
+  const lower=onField.state.remoteRobots.find(p=>p.id===blue.seatId);
+  assert.equal(lower.y,.08);
+  assert.equal(bumperContact(lower,onField.state.robot),null);
 });
 
 function putAtBay(driver,field,structure,level,distance=.91){

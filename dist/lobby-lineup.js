@@ -1,8 +1,8 @@
-import {alliances,roomLanes} from './room-lineup.js';
+import {alliances,elevatedLanes,roomLanes} from './room-lineup.js';
 
 const labelFor={red:'Red',blue:'Blue'};
 
-export function createLobbyLineup(root,{list,map,profileName,move}){
+export function createLobbyLineup(root,{list,map,profileName,supportsL2,move}){
   const nodes=[];
   const dragPreview=document.createElement('div');
   dragPreview.className='room-drag-preview';
@@ -10,45 +10,62 @@ export function createLobbyLineup(root,{list,map,profileName,move}){
   dragPreview.setAttribute('aria-hidden','true');
   root.append(dragPreview);
   let latest,selected,drag,ignoreClick=false,hover;
-  for(const team of alliances)for(const slot of roomLanes){
-    const row=document.createElement('li'),card=document.createElement('button'),marker=document.createElement('button');
-    card.className='driver-slot';marker.className='room-marker';
-    const name=document.createElement('span'),tags=document.createElement('span');
-    tags.className='driver-tags';
-    card.append(name,tags);row.append(card);list(team).append(row);map.append(marker);
-    marker.style.left=team==='red'?'10.75%':'89.25%';
-    marker.style.top=[36.6,50,63.4][slot]+'%';
-    for(const node of [card,marker]){
-      node.type='button';
-      Object.assign(node.dataset,{roomSlot:'',seatTeam:team,seatIndex:String(slot)});
+  function addSlot(team,slot,level){
+    const button=document.createElement('button');
+    button.type='button';
+    Object.assign(button.dataset,{roomSlot:'',seatTeam:team,seatIndex:String(slot)});
+    const item={team,slot,level,button};
+    if(level){
+      button.className='room-marker';
+      button.dataset.level=String(level);
+      const horizontal=level===2?4.25:10.75;
+      button.style.left=(team==='red'?horizontal:100-horizontal)+'%';
+      button.style.top=[36.6,50,63.4][slot]+'%';
+      map.append(button);
+    }else{
+      const row=document.createElement('li'),name=document.createElement('span'),tags=document.createElement('span');
+      button.className='driver-slot';tags.className='driver-tags';
+      button.append(name,tags);row.append(button);list(team).append(row);
+      Object.assign(item,{row,name,tags});
     }
-    nodes.push({team,slot,card,marker,row,name,tags});
+    nodes.push(item);
+  }
+  for(const team of alliances){
+    for(const slot of roomLanes){addSlot(team,slot);addSlot(team,slot,1);}
+    for(const slot of elevatedLanes)addSlot(team,slot,2);
   }
   function update(room,busy){
     latest=room;
     if(!room)return;
     if(!room.roster.some(p=>p.id===selected&&(room.host||p.id===room.seatId)))selected=room.seatId;
-    for(const {team,slot,card,marker,row,name,tags} of nodes){
-      const p=room.roster.find(p=>p.alliance===team&&p.slot===slot);
-      const text=p?profileName(p.profileId):'Open seat';
+    const driver=room.roster.find(p=>p.id===selected);
+    for(const {team,slot,level,button,row,name,tags} of nodes){
+      const p=room.roster.find(p=>p.alliance===team&&(level?p.habLane===slot&&p.startingLevel===level:p.slot===slot));
+      const text=p?profileName(p.profileId):level?'Open start':'Open seat';
       const detail=p?[p.id===room.seatId&&'You',p.id===room.hostId&&'Host',p.connected?(p.ready?'Ready':''):'Disconnected'].filter(Boolean).join(' · '):'';
-      if(name.textContent!==text)name.textContent=text;
-      if(tags.textContent!==detail)tags.textContent=detail;
-      row.classList.toggle('open-seat',!p);marker.classList.toggle('occupied',!!p);
-      const direction=p?((team==='red')!==(p.facing==='wall')?'→':'←'):'';
-      if(marker.textContent!==direction)marker.textContent=direction;
-      for(const node of [card,marker]){
-        node.disabled=busy||!!p&&!room.host&&p.id!==room.seatId;
-        node.dataset.player=p?.id??'';
-        node.dataset.roomDrag=String(!!p&&!node.disabled);
-        node.dataset.seatSelected=String(!!p&&selected===p.id);
-        node.setAttribute('aria-label',labelFor[team]+' HAB lane '+(slot+1)+', '+text+(detail?', '+detail:''));
-        node.setAttribute('aria-pressed',node.dataset.seatSelected);
+      if(level){
+        const direction=p?((team==='red')!==(p.facing==='wall')?'→':'←'):'';
+        if(button.textContent!==direction)button.textContent=direction;
+        button.classList.toggle('occupied',!!p);
+      }else{
+        if(name.textContent!==text)name.textContent=text;
+        if(tags.textContent!==detail)tags.textContent=detail;
+        row.classList.toggle('open-seat',!p);
       }
+      const canSelect=p&&(room.host||p.id===room.seatId);
+      const canPlace=driver&&(room.host||level&&team===driver.alliance)&&(level!==2||supportsL2(driver.profileId));
+      button.disabled=busy||!(p?canSelect:canPlace);
+      button.dataset.player=p?.id??'';
+      button.dataset.roomDrag=String(!!canSelect&&!busy);
+      button.dataset.seatSelected=String(!!p&&selected===p.id);
+      const location=level?' HAB L'+level+' lane ': ' roster seat ';
+      button.setAttribute('aria-label',labelFor[team]+location+(slot+1)+', '+text+(detail?', '+detail:''));
+      button.setAttribute('aria-pressed',button.dataset.seatSelected);
     }
   }
   function destination(node){
-    return {alliance:node.dataset.seatTeam,slot:Number(node.dataset.seatIndex)};
+    return {alliance:node.dataset.seatTeam,slot:Number(node.dataset.seatIndex),
+      startingLevel:node.dataset.level?Number(node.dataset.level):undefined};
   }
   const closest=target=>target?.closest('[data-room-slot]');
   root.addEventListener('click',event=>{
@@ -68,6 +85,7 @@ export function createLobbyLineup(root,{list,map,profileName,move}){
     if(!drag.active&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<7)return;
     if(!drag.active){
       drag.active=true;root.setPointerCapture(event.pointerId);
+      selected=drag.playerId;update(latest,false);
       const player=latest.roster.find(p=>p.id===drag.playerId);
       dragPreview.textContent=profileName(player?.profileId);
       dragPreview.hidden=false;
@@ -75,7 +93,7 @@ export function createLobbyLineup(root,{list,map,profileName,move}){
     dragPreview.style.left=event.clientX+'px';dragPreview.style.top=event.clientY+'px';
     const node=closest(document.elementFromPoint(event.clientX,event.clientY));
     hover?.classList.remove('room-seat-target');
-    hover=node&&!node.disabled?node:null;
+    hover=node&&!node.disabled&&(!node.dataset.level||!node.dataset.player)?node:null;
     hover?.classList.add('room-seat-target');
   });
   function finish(event,commit){
