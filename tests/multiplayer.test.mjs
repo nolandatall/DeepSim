@@ -288,6 +288,48 @@ test('120 Hz frames get distinct smoothly spaced local poses between 60 Hz physi
   for(let i=4;i<xs.length;i++)assert.ok(Math.abs(xs[i]-xs[i-1]-2.368/120)<1e-6);
 });
 
+test('direct host and guest preserve 120 Hz singleplayer pose spacing across incoming snapshots',()=>{
+  for(const host of [true,false]){
+    const {drivers:[driver]}=createRoomMatch([{id:'1',alliance:'red',profileId:'high-swerve'}]);
+    const view=createMultiplayerView(),command={forward:1,referenceHeading:Math.PI/2};
+    const speed=2.368,frame=1000/120,tick=1000/60,latency=host?0:18;
+    let previous,nextAt=0,sentTick=-1;
+    for(let index=0;index<126;index++){
+      const now=index*frame,serverTick=Math.max(0,Math.floor((now-latency+1e-5)/tick));
+      if(now>=nextAt&&serverTick>sentTick){
+        sentTick=serverTick;
+        const ms=serverTick*tick,robot={...driver.robot,x:-6+speed*ms/1000,z:2.4,y:0,heading:Math.PI/2,vx:speed};
+        view.receive({...driver,robot,phase:'teleop',elapsed:22+ms/1000,remoteRobots:[]},now,
+          {fast:true,host,rtt:2*latency,age:Math.max(0,now-latency-ms)});
+        nextAt+=host?tick:36+(index%4)*2;
+      }
+      const x=view.sample(now,command,true).robot.x;
+      if(index>18)assert.ok(Math.abs(x-previous-speed*frame/1000)<.001);
+      previous=x;
+    }
+  }
+});
+
+test('nearby rendered bumpers share a contact solution even across delayed snapshots',()=>{
+  const {drivers:[driver,other]}=createRoomMatch([
+    {id:'1',alliance:'red',profileId:'high-swerve'},{id:'2',alliance:'blue',profileId:'high-swerve'}
+  ]);
+  const view=createMultiplayerView(),command={forward:1,turn:.22,referenceHeading:Math.PI/2};
+  const state=(x,elapsed)=>({...driver,phase:'teleop',elapsed,
+    robot:{...driver.robot,x,y:0,z:2,heading:0,vx:2.368},
+    remoteRobots:[{...other.robot,id:'2',alliance:'blue',x:x+.90,y:0,z:2,heading:0}]});
+  const initial=state(3.7,23),originalPeerX=initial.remoteRobots[0].x;
+  view.receive(initial,0,{fast:true});
+  for(let frame=0;frame<70;frame++){
+    const now=frame*1000/120;
+    if(frame===6)view.receive(state(3.83,23.05),now,{fast:true,rtt:24});
+    if(frame===31)view.receive(state(4.12,23.20),now,{fast:true,rtt:70});
+    const rendered=view.sample(now,command,true);
+    assert.equal(bumperContact(rendered.robot,rendered.remoteRobots[0]),null);
+  }
+  assert.equal(initial.remoteRobots[0].x,originalPeerX);
+});
+
 test('cargo moves with the locally predicted bumper between snapshots without mutating the real ball',()=>{
   const {drivers:[driver]}=createRoomMatch([{id:'1',alliance:'red',profileId:'high-swerve'}]);
   const state={...driver,elapsed:23,phase:'teleop',remoteRobots:[]};
@@ -374,4 +416,30 @@ test('opposing robots collide even without a complete roster',()=>{
   assert.ok(red.robot.x>-.7);
   assert.ok(blue.robot.x>.4);
   assert.equal(bumperContact(red.robot,blue.robot),null);
+});
+
+test('equal-mass multiplayer corner hits retain visible yaw and straight impacts push a little farther',()=>{
+  function hit(spin,sign){
+    const {drivers:[a,b],field}=createRoomMatch([
+      {id:'1',alliance:'red',profileId:'high-swerve'},{id:'2',alliance:'blue',profileId:'high-swerve'}
+    ]);
+    field.pieces.length=0;
+    a.elapsed=20;a.transitionDone=true;
+    const heading=spin?0:Math.PI/2;
+    Object.assign(a.robot,{x:3.7,z:1.95,y:0,heading,held:null,vx:spin?0:2.368});
+    Object.assign(b.robot,{x:3.7+(spin?.92:1.025),z:1.95+(spin?sign*.02:0),y:0,heading,held:null});
+    const start=b.robot.x;
+    let peak=0;
+    for(let frame=0;frame<75;frame++){
+      tickRoomMatch([a,b],{1:spin?{turn:sign}:frame<2?{forward:1,referenceHeading:Math.PI/2}:{}});
+      peak=Math.max(peak,Math.abs(b.robot.impactOmega));
+      assert.equal(bumperContact(a.robot,b.robot),null);
+    }
+    return {yaw:b.robot.heading-heading,peak,displacement:b.robot.x-start};
+  }
+  const right=hit(true,1),left=hit(true,-1),straight=hit(false,1);
+  assert.ok(right.yaw>.14&&left.yaw<-.14&&right.peak>1.35);
+  assert.ok(Math.abs(right.yaw+left.yaw)<1e-5);
+  assert.ok(straight.displacement>.066&&straight.displacement<.079);
+  assert.ok(Math.abs(straight.yaw)<1e-8);
 });

@@ -25,8 +25,9 @@ function contactPoint(a,b){
  if(Math.abs(area)>1e-12)return {x:x/(3*area),z:z/(3*area)};
  return {x:(a.x+b.x)/2,z:(a.z+b.z)/2};
 }
-export function bumperContact(a,b){
+function bumperAxis(a,b){
  if(Math.min(a.y+.25,b.y+.25)<=Math.max(a.y+.025,b.y+.025))return null;
+ if(Math.abs(a.x-b.x)>1.35||Math.abs(a.z-b.z)>1.35)return null;
  const aa=axes(a),bb=axes(b),dx=b.x-a.x,dz=b.z-a.z;let depth=Infinity,normal;
  for(const n of [...aa,...bb]){
   const radius=q=>W*Math.abs(dot(n,q[0]))+L*Math.abs(dot(n,q[1]));
@@ -34,46 +35,70 @@ export function bumperContact(a,b){
   if(overlap<=0)return null;
   if(overlap<depth){depth=overlap;const sign=d<0?-1:1;normal={x:n.x*sign,z:n.z*sign};}
  }
- return {...normal,depth,point:contactPoint(a,b)};
+ return {...normal,depth};
 }
+export function bumperContact(a,b){const axis=bumperAxis(a,b);return axis&&{...axis,point:contactPoint(a,b)};}
 const chassisMass=r=>Math.max(35,Math.min(85,Number(r.massKg)||60));
 export const robotMass=r=>chassisMass(r)+Math.max(0,Math.min(170,r.payloadMassKg||0));
 export const robotInertia=r=>chassisMass(r)*(W*W+L*L)/3+Math.max(0,Number(r.payloadInertia)||0);
 export const angularVelocity=r=>(r.omega||0)+(r.impactOmega||0);
 function velocityAt(r,arm){const omega=angularVelocity(r);return {x:(r.vx||0)+omega*arm.z,z:(r.vz||0)-omega*arm.x};}
 function impulse(r,arm,j,im,ii){r.vx=(r.vx||0)+j.x*im;r.vz=(r.vz||0)+j.z*im;r.impactOmega=(r.impactOmega||0)+cross(arm,j)*ii;}
-export function resolveRobotContacts(bodies,{canMove=()=>true,locked=()=>false}={}){
+function separatePair(a,b,c,aWeight,bWeight,canMove){
+ let ia=aWeight,ib=bWeight;
+ const total=ia+ib,amount=c.depth+1e-5;
+ if(!total)return {ia,ib};
+ const canA=d=>canMove(a,a.x-c.x*d,a.z-c.z*d),canB=d=>canMove(b,b.x+c.x*d,b.z+c.z*d);
+ if(ia&&!canA(amount*ia/total))ia=0;
+ if(ib&&!canB(amount*ib/total))ib=0;
+ if(ia+ib){
+  const da=amount*ia/(ia+ib),db=amount*ib/(ia+ib);
+  if(ia&&canA(da)){a.x-=c.x*da;a.z-=c.z*da;}
+  if(ib&&canB(db)){b.x+=c.x*db;b.z+=c.z*db;}
+ }
+ return {ia,ib};
+}
+
+// Presentation corrections need the same bumper geometry with no new impulse.
+export function separateRobotBumpers(bodies,{canMove=()=>true,locked=()=>false}={}){
+ for(let iteration=0;iteration<8;iteration++){
+  let contact=false;
+  for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
+   const a=bodies[i],b=bodies[j],c=bumperAxis(a,b);
+   if(!c)continue;
+   contact=true;
+   separatePair(a,b,c,locked(a)?0:1/robotMass(a),locked(b)?0:1/robotMass(b),canMove);
+  }
+  if(!contact)return true;
+ }
+ return false;
+}
+export function resolveRobotContacts(bodies,{canMove=()=>true,locked=()=>false,multiplayer=false}={}){
  for(let iteration=0;iteration<8;iteration++)for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
   const a=bodies[i],b=bodies[j],c=bumperContact(a,b);if(!c)continue;
   const lockA=locked(a),lockB=locked(b),iia=lockA?0:1/robotInertia(a),iib=lockB?0:1/robotInertia(b);
-  let ia=lockA?0:1/robotMass(a),ib=lockB?0:1/robotMass(b);
-  const amount=c.depth+1e-5,total=ia+ib;if(!total)continue;
-  let da=amount*ia/total,db=amount*ib/total;
-  if(ia&&!canMove(a,a.x-c.x*da,a.z-c.z*da))ia=0;
-  if(ib&&!canMove(b,b.x+c.x*db,b.z+c.z*db))ib=0;
-  if(ia+ib){
-   da=amount*ia/(ia+ib);db=amount*ib/(ia+ib);
-   if(ia&&canMove(a,a.x-c.x*da,a.z-c.z*da)){a.x-=c.x*da;a.z-=c.z*da;}
-   if(ib&&canMove(b,b.x+c.x*db,b.z+c.z*db)){b.x+=c.x*db;b.z+=c.z*db;}
-  }
+  if(lockA&&lockB)continue;
+  const {ia,ib}=separatePair(a,b,c,lockA?0:1/robotMass(a),lockB?0:1/robotMass(b),canMove);
   const ra={x:c.point.x-a.x,z:c.point.z-a.z},rb={x:c.point.x-b.x,z:c.point.z-b.z},n={x:c.x,z:c.z};
   const relative=()=>{const av=velocityAt(a,ra),bv=velocityAt(b,rb);return {x:bv.x-av.x,z:bv.z-av.z};};
   const massAlong=axis=>ia+ib+cross(ra,axis)**2*iia+cross(rb,axis)**2*iib;
   const speed=dot(relative(),n),denom=massAlong(n);if(speed>=0||denom<1e-12)continue;
-  const normalImpulse=-1.05*speed/denom,jNormal={x:n.x*normalImpulse,z:n.z*normalImpulse};
+  const normalImpulse=-(multiplayer?1.11:1.05)*speed/denom,jNormal={x:n.x*normalImpulse,z:n.z*normalImpulse};
   impulse(a,ra,{x:-jNormal.x,z:-jNormal.z},ia,iia);impulse(b,rb,jNormal,ib,iib);
   const t={x:-n.z,z:n.x},tDenom=massAlong(t);
-  const friction=tDenom?Math.max(-normalImpulse*.18,Math.min(normalImpulse*.18,-dot(relative(),t)/tDenom)):0;
+  const grip=normalImpulse*(multiplayer?.22:.18);
+  const friction=tDenom?Math.max(-grip,Math.min(grip,-dot(relative(),t)/tDenom)):0;
   const jt={x:t.x*friction,z:t.z*friction};impulse(a,ra,{x:-jt.x,z:-jt.z},ia,iia);impulse(b,rb,jt,ib,iib);
+  if(multiplayer){if(ia)a.bumpCoast=.18;if(ib)b.bumpCoast=.18;}
   for(const r of [a,b])if('driveVelocity' in r)r.driveVelocity=r.vx*Math.sin(r.heading)+r.vz*Math.cos(r.heading);
  }
 }
 // Collision spin has its own state: the turn controller cannot erase it on the
 // next frame. Carpet/drivetrain resistance dissipates it independently of J/L.
-export function stepImpactRotation(r,dt,canRotate=()=>true,{driven=false}={}){
+export function stepImpactRotation(r,dt,canRotate=()=>true,{driven=false,passiveDamping=7}={}){
  const omega=r.impactOmega||0;if(!omega||dt<=0)return;
  if(Math.abs(omega)<=.002){r.impactOmega=0;return;}
- const damping=driven?28:7,remaining=Math.max(.002,Math.abs(omega)*Math.exp(-damping*dt)),next=r.heading+Math.sign(omega)*(Math.abs(omega)-remaining)/damping;
+ const damping=driven?28:passiveDamping,remaining=Math.max(.002,Math.abs(omega)*Math.exp(-damping*dt)),next=r.heading+Math.sign(omega)*(Math.abs(omega)-remaining)/damping;
  if(canRotate(next)){r.heading=Math.atan2(Math.sin(next),Math.cos(next));r.impactOmega=omega*Math.exp(-damping*dt);if(Math.abs(r.impactOmega)<.002)r.impactOmega=0;}
  else r.impactOmega=0;
 }

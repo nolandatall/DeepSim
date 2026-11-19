@@ -3,16 +3,18 @@ import {acceptInput,advance,applyCommands,pendingCommands,stage,view} from './ro
 
 let room,timer,revision=0,lastSnapshot=0;
 
-function publish(now){
-  lastSnapshot=now;
+function publish(now,sendPeers=true){
+  if(sendPeers)lastSnapshot=now;
   revision++;
-  postMessage({views:room.players.map(player=>({...view(room,player,now),revision,transport:'direct'}))});
+  const players=sendPeers?room.players:room.players.filter(player=>player.id===room.hostId);
+  postMessage({views:players.map(player=>({...view(room,player,now),revision,transport:'direct'}))});
 }
 
 function tick(){
   const now=Date.now();
-  if(now>=room.startsAt&&stage(room)==='match')advance(room,now,true,false);
+  const advanced=now>=room.startsAt&&stage(room)==='match'&&advance(room,now,true,false);
   if(now-lastSnapshot>=38)publish(now);
+  else if(advanced)publish(now,false);
   if(stage(room)==='finished'&&now-lastSnapshot===0){
     clearInterval(timer);
     // Make the final score available if a snapshot was dropped.

@@ -1,16 +1,36 @@
-import {clamp,predictRoomDrive,predictScoreApproach,wrap} from './engine.js';
+import {clamp,keepRoomBumpersApart,predictRoomDrive,predictScoreApproach,wrap} from './engine.js';
 import {createLiveView} from './live-view.js';
 import {hatchStrokeProgress,SCORING_TIMING} from './scoring-timing.js';
 
 const step=1/60;
 const poseKeys=['x','y','z','heading','pitch','roll','lift'];
+const bumperPoseKeys=['x','y','z','heading','pitch','roll'];
+const blendPose=(key,a,b,t)=>{
+  const from=a[key]||0,delta=(b[key]||0)-from;
+  return from+(key==='heading'?wrap(delta):delta)*t;
+};
 const canPredict=s=>s.mode==='match'&&(!s.assist?.type||s.assist.type==='station')&&['sandstorm','teleop','endgame'].includes(s.phase);
+
+function extendPoseBack(pose,seconds){
+  pose.x-=(pose.vx||0)*seconds;
+  pose.z-=(pose.vz||0)*seconds;
+  pose.heading=wrap(pose.heading-((pose.omega||0)+(pose.impactOmega||0))*seconds);
+}
 
 export function createMultiplayerView(){
   const live=createLiveView(),correction={},lastPose={},history=[],snapshots=[];
-  let prediction,authority,previousInput={},fixedTime,previousFrame,receivedAt,viewTime,interval,spacing,jitter,snapshotKey,localLift,direct;
-  const lastCargo=[];
+  let prediction,authority,previousInput={},fixedTime,previousFrame,receivedAt,viewTime,interval,spacing,jitter,snapshotKey,localLift,direct,localHost;
+  const lastCargo=[],lastPeers=[];
   let pendingScore=null;
+
+  function capturePrediction(){
+    Object.assign(lastPose,prediction.robot);
+    for(let index=0;index<prediction.remoteRobots.length;index++)Object.assign(lastPeers[index]??={},prediction.remoteRobots[index]);
+    for(let index=0;index<prediction.pieces.length;index++){
+      const g=prediction.pieces[index];
+      if(g.kind==='cargo'&&g.active)Object.assign(lastCargo[index]??={},g);
+    }
+  }
 
   function advance(now){
     if(pendingScore?.approach&&!authority.assist&&now-pendingScore.at>650){
@@ -18,38 +38,33 @@ export function createMultiplayerView(){
       prediction.assist=null;
     }
     // Discard stale input after a suspended tab resumes or the room goes quiet.
-    if(now-fixedTime>200){fixedTime=now;history.length=0;Object.assign(lastPose,prediction.robot);return;}
+    if(now-fixedTime>200){fixedTime=now;history.length=0;capturePrediction();return;}
     while(fixedTime+step*1000<=now){
       fixedTime+=step*1000;
       history.push({at:fixedTime,input:previousInput});
       if(history.length>48)history.shift();
-      Object.assign(lastPose,prediction.robot);
-      for(let index=0;index<prediction.pieces.length;index++){
-        const g=prediction.pieces[index];
-        if(g.kind==='cargo'&&g.active)Object.assign(lastCargo[index]??={},g);
-      }
+      capturePrediction();
       if(canPredict(prediction)&&now-receivedAt<700)predictRoomDrive(prediction,previousInput,step);
     }
   }
 
   function predictedPose(key,now){
-    const from=lastPose[key]||0,to=prediction.robot[key]||0;
-    const delta=key==='heading'?wrap(to-from):to-from;
-    return from+delta*clamp((now-fixedTime)/(step*1000),0,1);
+    return blendPose(key,lastPose,prediction.robot,clamp((now-fixedTime)/(step*1000),0,1));
   }
 
-  function receive(state,now,{rtt=0,age=0,actionAck=0,fast=false}={}){
+  function receive(state,now,{rtt=0,age=0,actionAck=0,fast=false,host=false}={}){
     direct=fast;
+    localHost=fast&&host;
     if(authority===state)return;
     if(!authority){
       fixedTime=previousFrame=now;
-      spacing=direct?40:120;jitter=0;viewTime=state.elapsed*1000;
+      spacing=localHost?17:direct?40:120;jitter=0;viewTime=state.elapsed*1000;
       localLift=state.robot.lift;
     }else advance(now);
     const last=snapshots.at(-1);
     if(!last||state.elapsed>last.elapsed){
       if(last){
-        const gap=clamp(now-interval,25,600);
+        const gap=clamp(now-interval,localHost?8:25,600);
         jitter+=.2*(Math.abs(gap-spacing)-jitter);
         spacing+=.15*(gap-spacing);
       }
@@ -65,22 +80,29 @@ export function createMultiplayerView(){
     authority=state;
     if(pendingScore?.id<=actionAck)pendingScore=null;
     prediction={...state,robot:{...state.robot},assist:state.assist&&{...state.assist},
-      predictCargo:true,pieces:state.pieces.map(piece=>({...piece}))};
+      predictPeers:direct,predictCargo:true,pieces:state.pieces.map(piece=>({...piece})),
+      remoteRobots:state.remoteRobots.map(robot=>({...robot}))};
     if(state.robot.climb)prediction.robot.climb=structuredClone(state.robot.climb);
     receivedAt=now;
     const backTo=now-clamp(rtt/2+age,0,300);
+    capturePrediction();
+    let finalDuration=0;
     if(canPredict(state)){
       for(const frame of history)if(frame.at>backTo){
         if(pendingScore?.approach&&frame.at>=pendingScore.at&&!prediction.assist)prediction.assist={...pendingScore.approach};
-        predictRoomDrive(prediction,frame.input,step);
+        capturePrediction();
+        finalDuration=Math.min(step,(frame.at-backTo)/1000);
+        predictRoomDrive(prediction,frame.input,finalDuration);
       }
       if(pendingScore?.approach&&!prediction.assist)prediction.assist={...pendingScore.approach};
     }
-    Object.assign(lastPose,prediction.robot);
-    for(let index=0;index<prediction.pieces.length;index++)Object.assign(lastCargo[index]??={},prediction.pieces[index]);
+    if(smooth&&finalDuration<step){
+      extendPoseBack(lastPose,step-finalDuration);
+      for(const peer of lastPeers)if(!peer.climb)extendPoseBack(peer,step-finalDuration);
+    }
     const nearby=smooth&&Math.hypot(before.x-prediction.robot.x,before.z-prediction.robot.z)<.9;
     for(const key of poseKeys){
-      const delta=nearby?(before[key]||0)+(correction[key]||0)-(prediction.robot[key]||0):0;
+      const delta=nearby?(before[key]||0)+(correction[key]||0)-predictedPose(key,now):0;
       correction[key]=key==='heading'?wrap(delta):delta;
     }
   }
@@ -93,7 +115,7 @@ export function createMultiplayerView(){
     previousFrame=now;
     // Use the server's timeline for the other robots and moving pieces.
     // Keep a small buffer and gradually recover its depth after slow packets.
-    const delay=clamp(spacing*1.12+jitter*1.6,direct?43:100,direct?130:420);
+    const delay=clamp(spacing*1.12+jitter*1.6,localHost?20:direct?43:100,direct?130:420);
     const target=authority.elapsed*1000+Math.min(now-interval,spacing)-delay;
     viewTime=Math.min(authority.elapsed*1000,viewTime+frameMs*clamp(1+(target-viewTime)/160,0,1.7));
     while(snapshots.length>2&&snapshots[1].elapsed*1000<=viewTime)snapshots.shift();
@@ -113,6 +135,28 @@ export function createMultiplayerView(){
         robot[key]=key==='lift'&&!aim?localLift:predictedPose(key,now)+correction[key];
       }
       const alpha=clamp((now-fixedTime)/(step*1000),0,1);
+      if(direct&&now-receivedAt<180){
+        for(let index=0;index<prediction.remoteRobots.length;index++){
+          const next=prediction.remoteRobots[index],peer=buffered.remoteRobots[index],last=lastPeers[index];
+          if(!peer||peer.id!==next.id||next.climb)continue;
+          const near=1-clamp((Math.hypot(next.x-robot.x,next.z-robot.z)-1.27)/.58,0,1);
+          if(!near)continue;
+          for(const key of bumperPoseKeys){
+            const pose=blendPose(key,last,next,alpha);
+            const from=peer[key]||0,delta=pose-from;
+            peer[key]=from+(key==='heading'?wrap(delta):delta)*near;
+          }
+        }
+      }
+      if(!keepRoomBumpersApart(authority,robot,buffered.remoteRobots)){
+        // A wall can prevent a purely visual separation. Use the coherent
+        // room snapshot rather than showing two interpenetrating bodies.
+        for(const key of bumperPoseKeys)robot[key]=authority.robot[key];
+        for(const [index,peer] of buffered.remoteRobots.entries()){
+          const confirmed=authority.remoteRobots[index];
+          if(peer.id===confirmed?.id)for(const key of bumperPoseKeys)peer[key]=confirmed[key];
+        }
+      }
       for(let index=0;index<prediction.pieces.length;index++){
         const cargo=prediction.pieces[index],base=lastCargo[index];
         const pose=buffered.pieces[index];
@@ -143,7 +187,7 @@ export function createMultiplayerView(){
     if(approach)prediction.assist={...approach};
   },scorePending:()=>!!pendingScore,reset(){
     authority=prediction=snapshotKey=null;
-    snapshots.length=history.length=lastCargo.length=0;
+    snapshots.length=history.length=lastCargo.length=lastPeers.length=0;
     previousInput={};
     pendingScore=null;
     live.reset();

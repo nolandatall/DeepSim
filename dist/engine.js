@@ -1,5 +1,5 @@
 import {SCORING_TIMING,hatchStrokeProgress} from './scoring-timing.js';
-import {bumperContact,resolveRobotContacts,stepImpactRotation,robotInertia} from './robot-contacts.js';
+import {bumperContact,resolveRobotContacts,separateRobotBumpers,stepImpactRotation,robotInertia} from './robot-contacts.js';
 import {supportedPartner,BUDDY_CRAWL_SPEED,BUDDY_DECK,buddyDeckHeight,BUDDY_FRAME,buddyWorld,deckSlot,buddySweepBlocked,buddyFrameSegments} from './buddy-platforms.js';
 import {loadingStationOverlap,loadingStationBlocked,STATION_APPROACH_X} from './loading-stations.js';
 import {normalizeHandling} from './handling-presets.js';
@@ -127,6 +127,17 @@ function assemblyFits(s,pose){
 function partnerCanMove(r,x,z,heading=r.heading){
  const candidate={...r,x,z,heading};
  return (!robotBlocked(x,z,heading)||robotOverlap(x,z,heading)<robotOverlap(r.x,r.z,r.heading)-1e-8)&&canTraverse(r,candidate);
+}
+const roomImpactDamping=9.5;
+function roomContactRules(stateFor){
+ return {
+  canMove:(r,x,z)=>partnerCanMove(r,x,z)&&habDriveAllowed(stateFor(r),{...r,x,z},r),
+  locked:r=>!!r.climb,
+  multiplayer:true
+ };
+}
+export function keepRoomBumpersApart(s,robot,peers){
+ return separateRobotBumpers([robot,...peers],roomContactRules(r=>r===robot?s:{mode:s.mode,alliance:r.alliance}));
 }
 function resolveRobots(s){
  if(!s.partners.length)return;
@@ -411,6 +422,7 @@ function stopForReset(s){
   s.transitionDone=true;
   for(const robot of [s.robot,...s.partners]){
     robot.vx=0;robot.vz=0;robot.omega=0;robot.impactOmega=0;
+    if(robot.bumpCoast)robot.bumpCoast=0;
   }
   s.robot.driveVelocity=0;s.robot.liftVelocity=0;
 }
@@ -480,10 +492,24 @@ export function tick(s,input={},dt=1/60){
 function bodyPose({x,y,z,heading,pitch=0,roll=0}){return {x,y,z,heading,pitch,roll};}
 function manualDrive(s,p,input,dt){
   const r=s.robot,oldHeading=r.heading;
-  updateDrive(r,p,input,s.speedScale,s.turnScale||1,s.acceleration||12,s.driveFrame,dt);
+  const bumped=r.bumpCoast>0;
+  if(bumped)r.bumpCoast=Math.max(0,r.bumpCoast-dt);
+  updateDrive(r,p,input,s.speedScale,s.turnScale||1,s.acceleration||12,s.driveFrame,dt,bumped?1.55:1.8);
   if(s.buddyDeployment>.02){const delta=wrap(r.heading-oldHeading);r.heading=oldHeading+clamp(delta,-.35*dt,.35*dt);r.omega=clamp(r.omega,-.35,.35);}
   if(!assemblyFits(s,r)||(robotBlocked(r.x,r.z,r.heading)&&robotOverlap(r.x,r.z,r.heading)>=robotOverlap(r.x,r.z,oldHeading)-1e-8)||heldCargoBlocked(r,r.x,r.z,r.heading)||!habDriveAllowed(s,r,{...r,heading:oldHeading})||!canTraverse({...r,heading:oldHeading},r)){r.heading=oldHeading;r.omega=0;}
   moveRobot(s,r.vx,r.vz,dt);
+}
+function impactTurn(s,r,dt,driven,passiveDamping){
+  stepImpactRotation(r,dt,heading=>partnerCanMove(r,r.x,r.z,heading)&&(r!==s.robot||habDriveAllowed(s,{...r,heading})),{driven,passiveDamping});
+}
+function previewPeerMotion(peer,dt){
+  if(peer.climb)return;
+  const s={mode:'match',alliance:peer.alliance,robot:peer};
+  impactTurn(s,peer,dt,Math.abs(peer.omega||0)>.15,roomImpactDamping);
+  const heading=wrap(peer.heading+(peer.omega||0)*dt);
+  if(partnerCanMove(peer,peer.x,peer.z,heading)&&habDriveAllowed(s,{...peer,heading}))peer.heading=heading;
+  const x=peer.x+(peer.vx||0)*dt,z=peer.z+(peer.vz||0)*dt;
+  if(partnerCanMove(peer,x,z)&&habDriveAllowed(s,{...peer,x,z})){peer.x=x;peer.z=z;}
 }
 // Predict local poses. Only the room can attach a hatch, release a shot or award points.
 export function predictRoomDrive(s,input,dt){
@@ -495,6 +521,7 @@ export function predictRoomDrive(s,input,dt){
   }
   const previous={...r};
   const p=profileFor(s);
+  impactTurn(s,r,dt,Math.abs(input.turn||0)>.08,roomImpactDamping);
   if(s.assist){
     const a=s.assist;
     if(a.stage!=='approach')return;
@@ -508,11 +535,18 @@ export function predictRoomDrive(s,input,dt){
     manualDrive(s,p,input,dt);
     if(s.action?.type==='shoot')updateLift(r,p,1.04-r.y,dt);
   }
-  for(const other of s.remoteRobots){
-    const contact=bumperContact(r,other);
-    if(contact&&contact.depth>(bumperContact(previous,other)?.depth||0)+1e-5){
-      Object.assign(r,previous,{vx:0,vz:0,omega:0,driveVelocity:0});
-      break;
+  if(s.predictPeers){
+    s.peerPreviewTime=(s.peerPreviewTime||0)+dt;
+    const nearby=s.remoteRobots.filter(other=>Math.abs(other.x-r.x)<1.85&&Math.abs(other.z-r.z)<1.85);
+    if(s.peerPreviewTime<.15)for(const other of nearby)previewPeerMotion(other,dt);
+    resolveRobotContacts([r,...nearby],roomContactRules(body=>body===r?s:{mode:s.mode,alliance:body.alliance}));
+  }else{
+    for(const other of s.remoteRobots){
+      const contact=bumperContact(r,other);
+      if(contact&&contact.depth>(bumperContact(previous,other)?.depth||0)+1e-5){
+        Object.assign(r,previous,{vx:0,vz:0,omega:0,driveVelocity:0});
+        break;
+      }
     }
   }
   if(s.predictCargo)previewCargoPush(s,previous,p,dt);
@@ -524,7 +558,10 @@ function advanceRobot(s,input,dt){
   for(const body of [r,...s.partners]){
    const held=body===r?!!r.climb||s.buddyUnloading||s.buddyRaised:!!body.loaded;
    if(held)body.impactOmega=0;
-   else stepImpactRotation(body,dt,heading=>partnerCanMove(body,body.x,body.z,heading)&&(body!==r||habDriveAllowed(s,{...r,heading})),{driven:body===r});
+   else{
+    const roomDriver=body===r&&multiplayerDrivers.has(s);
+    impactTurn(s,body,dt,body===r&&(!roomDriver||Math.abs(input.turn||0)>.08),roomDriver?roomImpactDamping:7);
+   }
   }
   const manual=Math.abs(input.forward||0)+Math.abs(input.strafe||0)+Math.abs(input.turn||0)>.01;
   if(manual&&s.assist){const transferring=s.assist.type!=='station'&&s.assist.stage==='transfer'&&s.assist.stageTime>.25;s.assist=null;if(transferring)drop(s);announce(s,transferring?'Transfer interrupted — piece dropped.':'Manual control — auto-align cancelled.');}
@@ -618,12 +655,21 @@ export function tickRoomMatch(drivers,inputs,dt=1/60){
     for(const port of world.ports)port.cooldown=Math.max(0,port.cooldown-dt);
     for(const driver of drivers)advanceRobot(driver,inputs[driver.playerId]||{},dt);
   }
-  if(phase!=='field-reset')resolveRobotContacts(drivers.map(driver=>driver.robot),{
-    canMove:(robot,x,z)=>partnerCanMove(robot,x,z)&&habDriveAllowed(drivers.find(driver=>driver.robot===robot),{...robot,x,z}),
-    locked:robot=>!!robot.climb
-  });
+  const bodies=drivers.map(driver=>driver.robot),rules=roomContactRules(robot=>drivers.find(driver=>driver.robot===robot));
+  if(phase!=='field-reset')resolveRobotContacts(bodies,rules);
   updateFlights(world,dt);
   updatePieces(world,dt,previous,drivers);
+  if(phase!=='field-reset'&&!separateRobotBumpers(bodies,rules)){
+    // A pin against the field can have no legal separating translation.
+    // Keep the last legal footprint instead of carrying overlap into the next tick.
+    for(let i=0;i<bodies.length;i++){
+      const robot=bodies[i];
+      if(!robot.climb&&bodies.some(other=>other!==robot&&bumperContact(robot,other))){
+        Object.assign(robot,previous[i],{vx:0,vz:0,omega:0,driveVelocity:0});
+      }
+    }
+    separateRobotBumpers(bodies,rules);
+  }
 }
 export function applyDuelAction(driver,action){
   if(frozen(driver))return;

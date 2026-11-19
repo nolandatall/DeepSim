@@ -29,7 +29,7 @@ const settings=createSettings({onSave:applySettings,onOpen:()=>input.clear(),onC
 let padPrevious=new Set(),lastHintKeys=null;
 const liveView=createLiveView(),pacer=createFramePacer(),visualChanged=createVisualChangeTracker();
 const networkView=createMultiplayerView();
-let online=false,onlineCountdown=0,onlineInput={};
+let online=false,onlineCountdown=0,onlineInput={},directHost=false;
 const countdownRemaining=()=>online?onlineCountdown:countdown.remaining;
 const starting=()=>countdownRemaining()>0;
 const targetIndicator=createTargetIndicator($('target-bearing'),$('target-distance'));
@@ -128,8 +128,8 @@ const multiplayer=createMultiplayerClient({
       scene?.resetOverview();
       networkView.reset();
     }
-    state=room.state;onlineCountdown=room.countdown;
-    networkView.receive(state,performance.now(),{rtt:Math.max(0,rtt-(room.processingMs||0)),age:room.snapshotAgeMs,actionAck:room.actionAck,fast:room.transport==='direct'});
+    state=room.state;onlineCountdown=room.countdown;directHost=room.transport==='direct'&&room.host;
+    networkView.receive(state,performance.now(),{rtt:Math.max(0,rtt-(room.processingMs||0)),age:room.snapshotAgeMs,actionAck:room.actionAck,fast:room.transport==='direct',host:directHost});
     if(first){setScreen('game');$('viewport').focus();}
     if(!first&&oldPhase!==state.phase){playCue('phase',settings.get().volume);if(oldPhase==='sandstorm')cameraMode='follow';}
     if(state.noticeId!==lastNoticeId){
@@ -225,7 +225,7 @@ $('pause-leave').addEventListener('click',requestExit);
 $('pause-dialog').addEventListener('cancel',e=>{e.preventDefault();resumeSession();});
 function requestExit(){
   if(!pauseActive||!$('pause-dialog').open)return;
-  input.clear();capture(true);exitWithoutSave=false;$('exit-note').textContent=online?'Your robot will stop. The match will continue for the other players.':settings.get().autoSave?'Your replay will be saved in this browser.':'Automatic replay saving is off.';$('confirm-exit').textContent='Exit to menu';$('exit-dialog').showModal();
+  input.clear();capture(true);exitWithoutSave=false;$('exit-note').textContent=online?(directHost?'You are hosting this direct match. Leaving ends it for everyone.':'Your robot will stop. The match will continue for the other players.'):settings.get().autoSave?'Your replay will be saved in this browser.':'Automatic replay saving is off.';$('confirm-exit').textContent='Exit to menu';$('exit-dialog').showModal();
 }
 function keepPlaying(){$('exit-dialog').close();input.clear();$('pause-resume').focus();}
 $('keep-playing').addEventListener('click',keepPlaying);$('exit-dialog').addEventListener('cancel',e=>{e.preventDefault();keepPlaying();});
