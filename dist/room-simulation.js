@@ -11,7 +11,7 @@ export function stage(room){
   if(!room.match)return 'lobby';
   return room.match.drivers[0].mode==='finished'?'finished':'match';
 }
-export function view(room,member,now){
+export function view(room,member,now,includeState=true){
   const result={
     code:room.code,seatId:member.id,alliance:member.alliance,host:member.id===room.hostId,
     roster:room.players.map(({id,alliance,profileId,seen})=>({id,alliance,profileId,connected:now-seen<CONNECTED_MS})),
@@ -19,7 +19,7 @@ export function view(room,member,now){
     stage:stage(room),actionAck:member.actionAck||0,
     snapshotAgeMs:room.match?Math.max(0,now-room.simulatedAt):0
   };
-  if(room.match){
+  if(room.match&&includeState){
     const {field,drivers}=room.match;
     const own=drivers.find(driver=>driver.playerId===member.id);
     if(own){

@@ -20,7 +20,7 @@ function extendPoseBack(pose,seconds){
 
 export function createMultiplayerView(){
   const live=createLiveView(),correction={},lastPose={},history=[],snapshots=[];
-  let prediction,authority,previousInput={},fixedTime,previousFrame,receivedAt,viewTime,interval,spacing,jitter,snapshotKey,localLift,direct,localHost;
+  let prediction,authority,previousInput={},fixedTime,previousFrame,receivedAt,viewTime,interval,spacing,jitter,snapshotKey,localLift,direct,server,localHost;
   const lastCargo=[],lastPeers=[],displayedCargo=[];
   let pendingScore=null;
 
@@ -90,8 +90,9 @@ export function createMultiplayerView(){
     displayedCargo.length=buffered.pieces.length;
   }
 
-  function receive(state,now,{rtt=0,age=0,actionAck=0,fast=false,host=false}={}){
+  function receive(state,now,{rtt=0,age=0,actionAck=0,fast=false,server:hosted=false,host=false}={}){
     direct=fast;
+    server=hosted;
     localHost=fast&&host;
     if(authority===state)return;
     if(!authority){
@@ -118,11 +119,11 @@ export function createMultiplayerView(){
     authority=state;
     if(pendingScore?.id<=actionAck)pendingScore=null;
     prediction={...state,robot:{...state.robot},assist:state.assist&&{...state.assist},
-      predictPeers:direct,predictCargo:true,pieces:state.pieces.map(piece=>({...piece})),
+      predictPeers:direct||server,predictCargo:true,pieces:state.pieces.map(piece=>({...piece})),
       remoteRobots:state.remoteRobots.map(robot=>({...robot}))};
     if(state.robot.climb)prediction.robot.climb=structuredClone(state.robot.climb);
     receivedAt=now;
-    const backTo=now-clamp(rtt/2+age,0,300);
+    const backTo=now-clamp(rtt/2+age,0,server?520:300);
     capturePrediction();
     let finalDuration=0;
     if(canPredict(state)){
@@ -138,7 +139,7 @@ export function createMultiplayerView(){
       extendPoseBack(lastPose,step-finalDuration);
       for(const peer of lastPeers)if(!peer.climb)extendPoseBack(peer,step-finalDuration);
     }
-    const nearby=smooth&&Math.hypot(before.x-prediction.robot.x,before.z-prediction.robot.z)<.9;
+    const nearby=smooth&&Math.hypot(before.x-prediction.robot.x,before.z-prediction.robot.z)<(server?2:.9);
     for(const key of poseKeys){
       const delta=nearby?(before[key]||0)+(correction[key]||0)-predictedPose(key,now):0;
       correction[key]=key==='heading'?wrap(delta):delta;
@@ -168,12 +169,19 @@ export function createMultiplayerView(){
       const climb=prediction.robot.climb;
       const aim=prediction.assist?.stage==='approach'||authority.action?.type==='shoot'||climb;
       Object.assign(robot,authority.robot,{climb});
+      const decay=1-Math.exp(-frameMs/(server?210:110));
+      // Spread late server corrections over several display frames so they
+      // cannot undo immediate steering with a single large snap.
+      const correctionDistance=Math.hypot(correction.x,correction.z);
+      const planarDecay=server&&correctionDistance>0?Math.min(decay,.001*frameMs/correctionDistance):decay;
       for(const key of poseKeys){
-        correction[key]*=Math.exp(-Math.min(100,frameMs)/110);
+        if(key==='x'||key==='z')correction[key]*=1-planarDecay;
+        else if(server&&key==='heading')correction[key]-=clamp(correction[key]*decay,-frameMs*.002,frameMs*.002);
+        else correction[key]*=1-decay;
         robot[key]=key==='lift'&&!aim?localLift:predictedPose(key,now)+correction[key];
       }
       const alpha=clamp((now-fixedTime)/(step*1000),0,1);
-      if(direct&&now-receivedAt<180){
+      if((direct||server)&&now-receivedAt<180){
         for(let index=0;index<prediction.remoteRobots.length;index++){
           const next=prediction.remoteRobots[index],peer=buffered.remoteRobots[index],last=lastPeers[index];
           if(!peer||peer.id!==next.id||next.climb)continue;

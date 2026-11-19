@@ -2,7 +2,7 @@ import {createRoomMatch,PROFILES,serializeRoomMatch} from './dist/engine.js';
 import {stage,view,acceptInput,pendingCommands,applyCommands,advance} from './dist/room-simulation.js';
 
 const CONNECTED_MS=8500;
-const SERVER_STEP_MS=50;
+const SERVER_STEP_MS=1000/30;
 const SERVER_CLOCK_FAILOVER_MS=170;
 const ROOM_TTL=15*60_000;
 const TEAMS=['red','blue'];
@@ -100,7 +100,8 @@ function replace(room,player,message,now,randomHex){
 export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)),b=>b.toString(16).padStart(2,'0')).join('')}={}){
   function reply(room,player,receivedAt,created,revision=0,knownRevision){
     const sentAt=clock();
-    const result={...view(room,player,sentAt),revision,processingMs:sentAt-receivedAt};
+    const unchanged=room.transport==='server'&&knownRevision===revision&&stage(room)==='match';
+    const result={...view(room,player,sentAt,!unchanged),revision,processingMs:sentAt-receivedAt};
     if(result.stage==='lobby'&&player.direct){
       result.directSeats=room.players.filter(p=>p.direct&&p.id!==room.hostId).map(p=>p.id);
       if(result.host)result.answers=room.players.filter(p=>p.answer).map(p=>({id:p.id,sdp:p.answer}));
@@ -113,7 +114,7 @@ export function createRoomAPI(store,{clock=Date.now,randomHex=size=>Array.from(c
     }
     if(room.transport==='server'){
       result.transport='server';
-      if(result.stage==='match'&&knownRevision===revision){delete result.state;result.unchanged=true;}
+      if(unchanged)result.unchanged=true;
     }
     if(created)result.token=player.token;
     return json(result);

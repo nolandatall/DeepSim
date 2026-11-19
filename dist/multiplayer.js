@@ -1,6 +1,9 @@
 import {PROFILES} from './engine.js';
 import {createDirectRoom} from './direct-room.js';
 
+const SERVER_POLL_MS=33;
+const pollingLanes=['regular','extra','third'];
+
 export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   const get=id=>document.getElementById(id);
   const dialog=get('multiplayer-dialog'), entry=get('multiplayer-entry'), lobby=get('multiplayer-lobby');
@@ -22,7 +25,7 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     };
   }
   let seat=null,room=null,actions=[],sequence=0,actionId=0,busy=false,timer,failedSince=0,generation=0;
-  const inFlight={regular:null,extra:null,urgent:null};
+  const inFlight={regular:null,extra:null,third:null,urgent:null};
   let lastInput={},lastSentAt=0,lastSuccessAt=0,lastCommandSent=0,lastMailboxAt=0,serverTimer;
   const transport=get('multiplayer-transport');
   let direct,waitingForLinks=false;
@@ -100,9 +103,9 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
     if(next.transport==='server'&&next.stage==='match'&&!serverTimer){
       clearTimeout(timer);
       serverTimer=setInterval(()=>{
-        if(!inFlight.regular)sync();
-        else if(!inFlight.extra)sync('extra');
-      },55);
+        const lane=pollingLanes.find(key=>!inFlight[key]);
+        if(lane)sync(lane);
+      },SERVER_POLL_MS);
     }
     if(next.stage==='finished'&&serverTimer){clearInterval(serverTimer);serverTimer=null;}
     if(next.transport==='direct'&&!fromDirect){
@@ -135,7 +138,7 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   }
   async function command(body){
     if(busy)return;
-    inFlight.regular=inFlight.extra=inFlight.urgent=null;
+    inFlight.regular=inFlight.extra=inFlight.third=inFlight.urgent=null;
     setBusy(true);
     clearTimeout(timer);
     const current=generation;
@@ -206,7 +209,7 @@ export function createMultiplayerClient({input,onMatch,onEnd,onConnection}){
   }
   function leave(notify=true){
     ++generation;
-    inFlight.regular=inFlight.extra=inFlight.urgent=null;
+    inFlight.regular=inFlight.extra=inFlight.third=inFlight.urgent=null;
     clearTimeout(timer);
     clearInterval(serverTimer);serverTimer=null;
     const oldSeat=seat;

@@ -344,6 +344,31 @@ test('direct host and guest preserve 120 Hz singleplayer pose spacing across inc
   }
 });
 
+test('late server corrections converge without teleporting or reversing a moving robot',()=>{
+  const {drivers:[driver]}=createRoomMatch([{id:'1',alliance:'red',profileId:'high-swerve'}]);
+  const speed=2.368,frameMs=1000/120,lateFrame=52;
+  const state=(x,elapsed)=>({...driver,elapsed,phase:'teleop',pieces:[],remoteRobots:[],
+    robot:{...driver.robot,x,z:2.4,y:0,heading:Math.PI/2,vx:speed}});
+  const view=createMultiplayerView(),input={forward:1,referenceHeading:Math.PI/2};
+  view.receive(state(-6,23),0,{server:true});
+  let previous=-6;
+  for(let i=1;i<=232;i++){
+    const now=i*frameMs;
+    if(i>=lateFrame&&(i-lateFrame)%15===0){
+      const elapsed=(i-lateFrame)*frameMs/1000;
+      view.receive(state(-6.56+speed*elapsed,23.17+elapsed),now,{server:true,rtt:320,age:125});
+    }
+    const robot=view.sample(now,input,true).robot;
+    if(i>5&&i<125){
+      assert.ok(robot.x>previous,'late data cannot make the robot move backwards against held steering');
+      assert.ok(robot.x-previous<.032,'each visible step stays close to normal drive speed');
+    }
+    previous=robot.x;
+  }
+  const error=previous-(-6.56+speed*((232-lateFrame)*frameMs+285-frameMs*2)/1000);
+  assert.ok(Math.abs(error)<.1,'the displayed position converges to the server timing');
+});
+
 test('nearby rendered bumpers share a contact solution even across delayed snapshots',()=>{
   const {drivers:[driver,other]}=createRoomMatch([
     {id:'1',alliance:'red',profileId:'high-swerve'},{id:'2',alliance:'blue',profileId:'high-swerve'}
