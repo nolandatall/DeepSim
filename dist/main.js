@@ -195,7 +195,7 @@ window.addEventListener('keydown',e=>{
   if($('controls-dialog').open||$('abort-dialog').open||e.metaKey||e.ctrlKey||e.altKey)return;
   if(pauseActive){if(e.code==='Escape'){e.preventDefault();if(!e.repeat)resumeSession();}return;}
   if(e.code==='Escape'){e.preventDefault();if(e.repeat)return;if(replay)exitReplay();else if(screen==='game')openPause();else if(screen==='robots'){refreshPreview();setScreen(hangarReturn);}else if(screen==='setup'||screen==='replays')openMenu();return;}
-  if(screen!=='game'||e.target.matches('select,input'))return;
+  if(screen!=='game'||e.target?.matches?.('select,input,textarea,[contenteditable="true"]'))return;
   const code=canonicalKey(settings.get(),e.code);if(!code)return;
   const movement=['KeyW','KeyA','KeyS','KeyD','KeyJ','KeyL'],actions=['KeyE','KeyK','KeyQ','KeyH','KeyC','KeyB','Backquote','Space','Tab','Digit1','Digit2','Digit3'];
   if(!movement.includes(code)&&!actions.includes(code))return;e.preventDefault();const first=input.down(code);if(replay){if(first&&code==='Tab')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}
