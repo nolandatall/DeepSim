@@ -1,12 +1,23 @@
 import {PROFILES} from './engine.js';
 import {createDirectRoom} from './direct-room.js';
 import {unpackRoomPorts} from './room-ports.js';
+import {unpackRoomPieces} from './room-pieces.js';
 import {elevatedLanes,roomLanes,roomOptions} from './room-lineup.js';
 import {canStartL2} from './starts.js';
 import {createLobbyLineup} from './lobby-lineup.js';
 
 const SERVER_POLL_MS=25;
 const pollingLanes=['regular','extra','third','fourth','fifth','sixth'];
+
+async function roomJSON(url,options={}){
+  // Also support Firefox releases without AbortSignal.timeout.
+  const deadline=new AbortController();
+  const timer=setTimeout(()=>deadline.abort(),3500);
+  try{
+    const response=await fetch(url,{...options,signal:deadline.signal,cache:'no-store'});
+    return {response,result:await response.json().catch(()=>null)};
+  }finally{clearTimeout(timer);}
+}
 
 export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onConnection}){
   const get=id=>document.getElementById(id);
@@ -48,13 +59,11 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   });
 
   async function request(body){
-    const response=await fetch('/api/multiplayer',{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
-      signal:AbortSignal.timeout(3500),cache:'no-store'
+    const {response,result}=await roomJSON('/api/multiplayer',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
     });
-    const result=await response.json().catch(()=>null);
     if(!response.ok||!result)throw Object.assign(new Error(result?.error||'The room server could not be reached.'),{status:response.status});
-    if(result.state?.portsV1)result.state=unpackRoomPorts(result.state);
+    if(result.state)result.state=unpackRoomPieces(unpackRoomPorts(result.state));
     return result;
   }
   function setBusy(value){
@@ -131,7 +140,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     };
     const receive=next=>{
       if(stream!==serverStream)return;
-      if(next.state?.portsV1)next.state=unpackRoomPorts(next.state);
+      if(next.state)next.state=unpackRoomPieces(unpackRoomPorts(next.state));
       actions=actions.filter(action=>action.id>(next.actionAck||0));
       lastSuccessAt=performance.now();
       failedSince=0;
@@ -141,7 +150,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
       expectFrame(2500);
       const response=await fetch('/api/multiplayer',{
         method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',
-        body:JSON.stringify({...seat,round:room.round,type:'stream'}),signal:stream.signal
+        body:JSON.stringify({...seat,round:room.round,type:'stream',compactPieces:true}),signal:stream.signal
       });
       if(!response.ok)return;
       if(response.headers.get('Content-Type')!=='application/x-ndjson'){
@@ -227,9 +236,9 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     if(seat||screen.hidden)return;
     const current=generation;
     try{
-      const response=await fetch('/api/multiplayer?rooms=1',{cache:'no-store',signal:AbortSignal.timeout(3500)});
-      if(!response.ok)throw Error();
-      const {rooms}=await response.json();
+      const {response,result}=await roomJSON('/api/multiplayer?rooms=1');
+      if(!response.ok||!Array.isArray(result?.rooms))throw Error();
+      const {rooms}=result;
       if(current!==generation||seat)return;
       network.textContent=rooms.length?'':'No rooms are open right now.';
       if(directory.dataset.rooms!==JSON.stringify(rooms)){
@@ -305,7 +314,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     const sentAt=performance.now();
     const currentInput=input(),server=room?.transport==='server';
     const commands=actions.slice(0,8);
-    let body={...seat,round:room?.round,type:'server-sync',compactPorts:true,knownRevision:room?.state?room.revision:undefined};
+    let body={...seat,round:room?.round,type:'server-sync',compactPorts:true,compactPieces:true,knownRevision:room?.state?room.revision:undefined};
     if(receivingPush)body.mailboxOnly=true;
     if(!server||driveEdge||commands.length||sentAt-lastMailboxAt>=210||steeringChanged(currentInput,lastInput,.07)){
       lastInput=currentInput;

@@ -1,3 +1,6 @@
+import {packRoomPorts,unpackRoomPorts} from './room-ports.js';
+import {packRoomPieces,unpackRoomPieces} from './room-pieces.js';
+
 const controlLabel='deepsim-control',snapshotLabel='deepsim-snapshot';
 const directOptions=()=>({iceServers:['localhost','127.0.0.1'].includes(location.hostname)?[]:[{urls:'stun:stun.cloudflare.com:3478'}]});
 const canUnzip=typeof DecompressionStream==='function';
@@ -45,9 +48,11 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
       if(match.host){
         if(key==='control'&&message.type==='input'){
           link.zip=message.zip===true;
+          link.compact=message.compact===true;
           worker?.postMessage({type:'input',id:link.id,seq:message.seq,input:message.input,commands:message.commands});
         }
       }else if(key==='snapshot'&&message.state&&message.code===match.code&&message.seatId===match.seatId&&message.revision>latest){
+        message.state=unpackRoomPieces(unpackRoomPorts(message.state));
         latest=message.revision;
         lastFrame=performance.now();
         finished=message.stage==='finished';
@@ -110,7 +115,7 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
 
   function sendInput(){
     if(!match||ending)return;
-    const message={...controls(),type:'input',seq:++seq,zip:canUnzip};
+    const message={...controls(),type:'input',seq:++seq,zip:canUnzip,compact:true};
     if(match.host)worker?.postMessage({...message,id:match.seatId});
     else{
       const channel=links.get('host')?.control;
@@ -122,7 +127,8 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
   async function sendSnapshot(link,view){
     const channel=link?.snapshot;
     if(channel?.readyState!=='open'||channel.bufferedAmount>=28_000||link.encoding)return;
-    const text=JSON.stringify(view);
+    const state=link.compact?packRoomPieces(packRoomPorts(view.state)):view.state;
+    const text=JSON.stringify({...view,state});
     try{
       if(link.zip&&typeof CompressionStream==='function'){
         link.encoding=true;

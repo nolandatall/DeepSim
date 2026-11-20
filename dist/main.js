@@ -5,6 +5,7 @@ import {createMatchCountdown} from './match-countdown.js';
 import {createHandlingPresets,handlingDefaults} from './handling-presets.js';
 import {loadSetupPreferences,saveSetupPreferences} from './setup-preferences.js';
 import {resultBreakdown} from './match-results.js';
+import {descriptions as foulDescriptions} from './match-rules.js';
 import {createSettings} from './settings-ui.js';
 import {canonicalKey,gamepadInput,keyName,DEFAULT_KEYS} from './settings-core.js';
 import {playCue} from './sound.js';
@@ -301,6 +302,11 @@ function updateUI(){
   $('fps-hud').hidden=!settings.get().showFps;$('fps-hud').textContent=(scene?.performance().fps||0)+' FPS';touchControls.hidden=!settings.get().touch||screen!=='game'||!!replay;
   const performanceInfo=scene?.performance();if(performanceInfo){$('performance-status').value=performanceInfo.fps+' FPS · Auto '+performanceInfo.scale+'%';$('performance-status').title=performanceInfo.calls+' draw calls';}
   $('red-score').textContent=s.score.red;$('blue-score').textContent=s.score.blue;
+  const call=s.rules?.latest,penalty=$('penalty-status');
+  const penaltyText=call&&s.elapsed-call.time<6?[call.team.toUpperCase()+' '+call.rule,foulDescriptions[call.rule],
+    call.points?'+'+call.points+' '+call.beneficiary.toUpperCase():null,call.card?call.card.toUpperCase()+' CARD':null].filter(Boolean).join(' · '):'';
+  if(penalty.textContent!==penaltyText)penalty.textContent=penaltyText;
+  penalty.hidden=!penaltyText;
   const phaseNames={'sandstorm':'SANDSTORM','field-reset':'FIELD RESET','teleop':'TELEOP','endgame':'ENDGAME','sandbox':'SANDBOX','settling':'ASSESSING SCORE','finished':'FINAL'};
   $('phase-label').textContent=replay?'REPLAY':counting?'STARTING IN':phaseNames[s.phase]||'SANDBOX';
   $('timer').textContent=replay?formatTime(replay.frames[replayIndex].time):counting?String(Math.ceil(countdownRemaining())):s.mode==='sandbox'?'∞':formatTime(Math.max(0,Math.ceil(150-s.matchTime)));
@@ -308,19 +314,19 @@ function updateUI(){
   $('session-mode').textContent=replay?'REPLAY':online?'MULTIPLAYER / '+s.alliance.toUpperCase():sessionMode==='sandbox'?'SINGLEPLAYER / SANDBOX':'SINGLEPLAYER / MATCH';$('active-robot').textContent=p.name;$('drive-description').textContent=p.drive==='swerve'?'Camera-relative swerve':'Tank / differential drive';$('move-hint').textContent=p.drive==='swerve'?'CAMERA DRIVE':'W/S DRIVE';
 
   $('camera-button').disabled=storm;
-  $('score-key-hint').textContent=status.manualShip?'RELEASE CARGO':r.held==='cargo'&&status.port?.structure==='ship'?'SHOOT CARGO':'ALIGN & SCORE';
+  $('score-key-hint').textContent=status.defenseShot?'SHOOT CARGO':status.manualShip?'RELEASE CARGO':r.held==='cargo'&&status.port?.structure==='ship'?'SHOOT CARGO':'ALIGN & SCORE';
   $('blind-veil').hidden=!(storm&&s.sandstormView==='blind');
   $('held-icon').textContent=r.held==='hatch'?'◉':r.held==='cargo'?'●':'○';$('held-icon').style.color=r.held==='cargo'?'#ff913d':r.held==='hatch'?'#fff8d1':'#91a8ce';
   $('held-label').textContent=r.held==='hatch'?'Hatch panel held':r.held==='cargo'?'Cargo held':s.action?.type==='shoot'?'Preparing shot…':s.action||s.assist?.type==='station'?'Intaking…':'Empty intake';$('piece-label').textContent=(s.selectedPiece==='hatch'?'Hatch panel':'Cargo')+' selected · K to switch';
   document.querySelectorAll('[data-piece]').forEach(b=>{const active=b.dataset.piece===s.selectedPiece;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||stopped||p.hatchOnly&&b.dataset.piece==='cargo';});
   document.querySelectorAll('[data-level]').forEach(b=>{const active=Number(b.dataset.level)===r.level;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||stopped||Number(b.dataset.level)>p.maxLevel;});
-  $('target-hint').textContent=r.climb?'Climbing…':s.action?.type==='shoot'?'Raising intake to shoot…':['climb','buddy'].includes(s.assist?.type)?'Aligning to HAB…':s.assist?'Aligning…':!r.held?pickup?'E · intake '+(pickup.type==='floor'?'floor ':'station ')+pickup.kind:'E · intake a game piece':status.ready?(r.held==='cargo'&&status.port?.structure==='ship'?'Space · shoot cargo':'Space · align & score'):status.reason==='occupied'?'Bay full · choose another':status.manualShip?'Space · release into cargo bay':r.level>1?`Move closer to rocket L${r.level}`:'Move closer to a scoring bay';$('target-hint').title=status.message;
+  $('target-hint').textContent=r.climb?'Climbing…':s.action?.type==='shoot'?'Raising intake to shoot…':['climb','buddy'].includes(s.assist?.type)?'Aligning to HAB…':s.assist?'Aligning…':!r.held?pickup?'E · intake '+(pickup.type==='floor'?'floor ':'station ')+pickup.kind:'E · intake a game piece':status.ready?(r.held==='cargo'&&status.port?.structure==='ship'?'Space · shoot cargo':'Space · align & score'):status.defenseShot?status.message:status.reason==='occupied'?'Bay full · choose another':status.manualShip?'Space · release into cargo bay':r.level>1?`Move closer to rocket L${r.level}`:'Move closer to a scoring bay';$('target-hint').title=status.message;
   if(online&&networkView.scorePending())$('target-hint').textContent='Scoring request…';
   $('target-name').textContent=(status.highlight||status.reason==='occupied')&&status.port?portLabel(status.port,r.held||s.selectedPiece):s.assist?.type==='station'?'Loading station · fixed intake height':status.manualShip?`Cargo ship · manual release from L${r.level}`:r.level>1?`Elevator L${r.level}`:'';
   const mechanism=mechanismProgress(s,p),progressPanel=$('lift-status').closest('.lift-progress');
   progressPanel.hidden=!mechanism.visible;progressPanel.classList.toggle('moving',mechanism.visible);progressPanel.classList.toggle('intaking',mechanism.intaking);progressPanel.classList.toggle('aligning',!!mechanism.aligning);$('lift-status').textContent=mechanism.label;$('lift-height').value=mechanism.value;$('lift-fill').style.width=mechanism.progress*100+'%';
   $('collect-button').disabled=!!replay||!!r.held||!!s.action||!!s.assist||!!r.climb||stopped;$('place-button').disabled=status.reason==='occupied'||!!replay||!r.held||!!s.action||!!r.climb||stopped;
-  $('place-button').firstChild.textContent=s.assist&&s.assist.type!=='climb'?'Cancel ':status.manualShip?'Release ':r.held==='cargo'&&status.port?.structure==='ship'?'Shoot ':'Score ';$('hatch-count').textContent=s.scored.hatch;$('cargo-count').textContent=s.scored.cargo;
+  $('place-button').firstChild.textContent=s.assist&&s.assist.type!=='climb'?'Cancel ':status.defenseShot?'Shoot ':status.manualShip?'Release ':r.held==='cargo'&&status.port?.structure==='ship'?'Shoot ':'Score ';$('hatch-count').textContent=s.scored.hatch;$('cargo-count').textContent=s.scored.cargo;
   $('climb-mode-label').textContent=`L${s.climbTarget}`;$('climb-mode').disabled=!!replay||!!r.climb||s.assist?.type==='climb'||stopped||p.climbLevel<3||s.buddyArmed||s.buddyRaised;$('climb-button').disabled=!!replay||stopped||s.phase==='sandstorm'||!!r.climb||s.buddyUnloading||!s.buddyArmed&&s.buddyDeployment>.001;
   $('climb-hint').textContent=r.climb?'Climb in progress':habLevel(s)===3&&s.mode==='match'?'L3 parked · drive-off is sandbox only':habLevel(s)>0?`On L${habLevel(s)}`:'';$('sandbox-note').hidden=true;
   $('buddy-panel').hidden=!p.buddyCapacity;$('buddy-button').disabled=!!replay||stopped||s.phase==='sandstorm'||!!r.climb||s.buddyRaised||s.buddyUnloading;$('buddy-button').firstChild.textContent=s.buddyArmed?'Unload partners ':'Deploy platforms ';$('buddy-status').textContent=s.buddyRaised?`${s.partners.filter(p=>p.loaded).length} partners supported above L3`:s.buddyUnloading?'Partners driving down ramps…':s.buddyArmed?s.buddyObstructed?'Clear the ramp deployment area':s.buddyDeployment<.999?'Deploying support forks…':`${s.partners.filter(p=>p.loaded).length}/2 aboard · crawl drive · H climbs`:'B: center at front of HAB, face your wall';
@@ -328,7 +334,8 @@ function updateUI(){
   for(const id of ['result-replay','result-save','result-again'])$(id).hidden=online;
   for(const id of ['live-turn-speed','live-acceleration','live-align-time'])$(id).disabled=online;
   if(screen==='results'){
-  const result=resultBreakdown(state);$('result-title').textContent=state.matchType==='practice'?'Session complete.':'Match complete.';
+  const result=resultBreakdown(state);$('result-title').textContent=result.dq?'Disqualified':state.matchType==='practice'?'Session complete.':'Match complete.';
+  $('result-penalties').textContent='Red +'+(state.rules?.points.red||0)+' · Blue +'+(state.rules?.points.blue||0);
   $('result-score').textContent=result.total;$('result-hatches').textContent=`${result.hatches} · ${result.hatchPoints} pts`;$('result-cargo').textContent=`${result.cargo} · ${result.cargoPoints} pts`;$('result-presets').textContent=`${result.presetCargo} · ${result.presetPoints} pts`;$('result-sandstorm').textContent=result.sandstorm+' pts';$('result-hab').textContent=result.climbLevel?`L${result.climbLevel} · ${result.climbPoints} pts`:'No climb · 0 pts';$('result-buddy').textContent=`${result.buddyCount} · ${result.buddyPoints} pts`;
   $('result-rp-label').textContent=state.matchType==='playoff'?'Playoff · no RP':state.matchType==='practice'?'Sandbox · no RP':'Practice qualification RP';$('result-rp').textContent=result.rp?`${result.rp.total} / 4`:'—';$('result-rp-details').textContent=result.rp?`Result ${result.rp.result} · HAB docking ${result.rp.docking} · Complete rocket ${result.rp.rocket}`:'';$('result-context').textContent=online?`Red ${state.score.red} · Blue ${state.score.blue}`:result.rp?'Singleplayer practice: RP use the displayed alliance scores.':'';
   }

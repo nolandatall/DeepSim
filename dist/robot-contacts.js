@@ -73,9 +73,10 @@ export function separateRobotBumpers(bodies,{canMove=()=>true,locked=()=>false}=
  }
  return false;
 }
-export function resolveRobotContacts(bodies,{canMove=()=>true,locked=()=>false,multiplayer=false}={}){
+export function resolveRobotContacts(bodies,{canMove=()=>true,locked=()=>false,multiplayer=false,onContact}={}){
  for(let iteration=0;iteration<8;iteration++)for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
   const a=bodies[i],b=bodies[j],c=bumperContact(a,b);if(!c)continue;
+  if(iteration===0)onContact?.(i,j,c);
   const lockA=locked(a),lockB=locked(b),iia=lockA?0:1/robotInertia(a),iib=lockB?0:1/robotInertia(b);
   if(lockA&&lockB)continue;
   const {ia,ib}=separatePair(a,b,c,lockA?0:1/robotMass(a),lockB?0:1/robotMass(b),canMove);

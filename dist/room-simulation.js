@@ -34,7 +34,8 @@ export function view(room,member,now,includeState=true){
     const {field,drivers}=room.match;
     const own=drivers.find(driver=>driver.playerId===member.id);
     if(own){
-      result.state={...own,...field,events:[],remoteRobots:drivers.filter(driver=>driver!==own).map(driver=>({
+      const {ruleFlags,...visible}=own;
+      result.state={...visible,...field,events:[],remoteRobots:drivers.filter(driver=>driver!==own).map(driver=>({
         ...driver.robot,alliance:driver.alliance,profileId:driver.profileId,id:driver.playerId,intakingPiece:driver.action?.pieceIndex
       }))};
     }

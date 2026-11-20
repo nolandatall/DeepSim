@@ -1,14 +1,15 @@
 import {createRoomAPI,SERVER_CLOCK_FAILOVER_MS} from '../multiplayer-room.mjs';
 import {assetPrefix,assets} from './generated-assets.js';
 import {packRoomPorts,unpackRoomPorts} from '../dist/room-ports.js';
+import {packRoomPieces,unpackRoomPieces} from '../dist/room-pieces.js';
 
 function roomPayload(room){
   const {match}=room;
-  return JSON.stringify(match?{...room,match:{...match,field:packRoomPorts(match.field)}}:room);
+  return JSON.stringify(match?{...room,match:{...match,field:packRoomPieces(packRoomPorts(match.field))}}:room);
 }
 function readRoom(payload){
   const room=JSON.parse(payload);
-  if(room.match?.field.portsV1)room.match.field=unpackRoomPorts(room.match.field);
+  if(room.match)room.match.field=unpackRoomPieces(unpackRoomPorts(room.match.field));
   return room;
 }
 
@@ -51,12 +52,12 @@ export function databaseRoomStore(db){
       // for the clock seat or a guest whose request can take over the clock.
       const read=db.prepare(`SELECT revision,payload,
         CASE WHEN ? - json_extract(r.payload,'$.simulatedAt') >= ?
-          OR EXISTS (SELECT 1 FROM json_each(r.payload,'$.players') p
+          OR (? - json_extract(r.payload,'$.simulatedAt') >= 25 AND EXISTS (SELECT 1 FROM json_each(r.payload,'$.players') p
             WHERE json_extract(p.value,'$.id')=json_extract(r.payload,'$.clockSeat')
-              AND json_extract(p.value,'$.token')=?)
+              AND json_extract(p.value,'$.token')=?))
           THEN (SELECT json_group_array(json_object('id',i.seat_id,'at',i.received_at,'packet',json(i.packet)))
             FROM multiplayer_inputs i WHERE i.room_code=r.code) END AS inbox
-        FROM multiplayer_rooms r WHERE r.code=? AND r.expires_at>?`).bind(now,SERVER_CLOCK_FAILOVER_MS,token,code,now);
+        FROM multiplayer_rooms r WHERE r.code=? AND r.expires_at>?`).bind(now,SERVER_CLOCK_FAILOVER_MS,now,token,code,now);
       let row;
       if(packet){
         const input=db.prepare(`INSERT INTO multiplayer_inputs(room_code,seat_id,seq,received_at,packet)

@@ -1,6 +1,7 @@
 import {createRoomMatch,PROFILES,serializeRoomMatch} from './dist/engine.js';
 import {stage,view,acceptInput,pendingCommands,applyCommands,advance} from './dist/room-simulation.js';
 import {packRoomPorts} from './dist/room-ports.js';
+import {packRoomPieces} from './dist/room-pieces.js';
 import {alliances as TEAMS,assignedSeats,assignedStarts,elevatedLanes,roomLanes,roomOptions} from './dist/room-lineup.js';
 import {canStartL2} from './dist/starts.js';
 import {createRoomStreams} from './multiplayer-streams.mjs';
@@ -237,7 +238,7 @@ function stepServerRoom(room,inbox,time){
 }
 
 export function createRoomAPI(store,{clock=Date.now,push=false,randomHex=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)),b=>b.toString(16).padStart(2,'0')).join('')}={}){
-  function frame(room,player,receivedAt,created,revision=0,knownRevision,compactPorts=false){
+  function frame(room,player,receivedAt,created,revision=0,knownRevision,encoding={}){
     const sentAt=clock();
     const unchanged=room.transport==='server'&&knownRevision===revision&&stage(room)==='match';
     const result={...view(room,player,sentAt,!unchanged),revision,processingMs:sentAt-receivedAt};
@@ -256,7 +257,10 @@ export function createRoomAPI(store,{clock=Date.now,push=false,randomHex=size=>A
       result.transport='server';
       if(push)result.push=true;
       if(unchanged)result.unchanged=true;
-      else if(compactPorts&&result.state)result.state=packRoomPorts(result.state);
+      else if(result.state){
+        if(encoding.compactPorts)result.state=packRoomPorts(result.state);
+        if(encoding.compactPieces)result.state=packRoomPieces(result.state);
+      }
     }
     if(created)result.token=player.token;
     return result;
@@ -264,7 +268,7 @@ export function createRoomAPI(store,{clock=Date.now,push=false,randomHex=size=>A
   const reply=(...args)=>json(frame(...args));
   const streams=push?createRoomStreams({
     clock,
-    frame:(room,player,now,revision)=>frame(room,player,now,false,revision,undefined,true),
+    frame:(room,player,now,revision,compactPieces)=>frame(room,player,now,false,revision,undefined,{compactPorts:true,compactPieces}),
     async tick(code,now){
       const saved=await store.read(code,now);
       if(!saved)return null;
@@ -284,7 +288,7 @@ export function createRoomAPI(store,{clock=Date.now,push=false,randomHex=size=>A
     const {room,revision,inbox}=saved;
     const member=room.players.find(candidate=>candidate.token===message.token&&!candidate.left);
     if(!member)return error('Your seat is no longer available.',401);
-    const compact=message.compactPorts===true;
+    const compact={compactPorts:message.compactPorts===true,compactPieces:message.compactPieces===true};
     if(round!==(room.round||0)||stage(room)==='lobby')return reply(room,member,now,false,revision,undefined,compact);
     if(room.transport!=='server')return error('This match uses a different connection.',409);
     const streaming=streams?.active(code);
@@ -357,9 +361,9 @@ export function createRoomAPI(store,{clock=Date.now,push=false,randomHex=size=>A
         if(!streams)return error('Live updates are unavailable on this host.',404);
         if(!player||player.left)return error('Your seat is no longer available.',401);
         if(room.transport!=='server'||stage(room)!=='match'||message.round!==(room.round||0)){
-          return reply(room,player,now,false,revision,undefined,true);
+          return reply(room,player,now,false,revision,undefined,{compactPorts:true,compactPieces:message.compactPieces===true});
         }
-        return streams.subscribe(saved,player.id,now);
+        return streams.subscribe(saved,player.id,now,message.compactPieces===true);
       }
       // When several drivers reach D1 together, return the committed snapshot.
       // The next packet carries the latest steering and any unacknowledged commands.

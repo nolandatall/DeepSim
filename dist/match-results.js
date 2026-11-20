@@ -10,11 +10,13 @@ export function rankingPoints(s){
  if(s.matchType==='playoff'||s.matchType==='practice'||s.mode==='sandbox')return null;
  return Object.fromEntries(['red','blue'].map(alliance=>{
   const other=alliance==='red'?'blue':'red',result=s.score[alliance]>s.score[other]?2:s.score[alliance]===s.score[other]?1:0;
-  const docking=(s.habPoints?.[alliance]||0)>=15?1:0,rocket=completeRocket(s.ports,alliance)?1:0;
+  const docking=(s.habPoints?.[alliance]||0)>=15?1:0,rocket=(completeRocket(s.ports,alliance)||s.rules?.rocketRP[alliance])?1:0;
   return [alliance,{result,docking,rocket,total:result+docking+rocket}];
  }));
 }
 export function resultBreakdown(s){
  const b=s.breakdown||{},hatches=s.scored?.hatch||0,cargo=s.scored?.cargo||0;
- return {hatches,cargo,hatchPoints:hatches*2,cargoPoints:cargo*3,presetCargo:Math.round((b.preset||0)/3),presetPoints:b.preset||0,sandstorm:b.sandstorm||0,climbPoints:b.hab||0,climbLevel:({0:0,3:1,6:2,12:3})[b.hab||0]||0,buddyPoints:b.buddy||0,buddyCount:Math.round((b.buddy||0)/12),total:s.score[s.alliance],rp:s.rankingPoints?.[s.alliance]??rankingPoints(s)?.[s.alliance]??null};
+ const dq=s.rules?.cards?.[s.matchType==='playoff'?s.alliance:s.playerId??'local']==='red';
+ const total=dq?0:s.score[s.alliance],rp=dq&&s.matchType==='qualification'?{result:0,docking:0,rocket:0,total:0}:s.rankingPoints?.[s.alliance]??rankingPoints(s)?.[s.alliance]??null;
+ return {hatches,cargo,hatchPoints:hatches*2,cargoPoints:cargo*3,presetCargo:Math.round((b.preset||0)/3),presetPoints:b.preset||0,sandstorm:b.sandstorm||0,climbPoints:b.hab||0,climbLevel:({0:0,3:1,6:2,12:3})[b.hab||0]||0,buddyPoints:b.buddy||0,buddyCount:Math.round((b.buddy||0)/12),total,rp,dq};
 }

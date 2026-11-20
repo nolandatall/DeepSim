@@ -25,12 +25,12 @@ export function createRoomStreams({clock,tick,frame}){
         const {room,revision}=saved,current=stage(room);
         const frames=new Map();
         for(const listener of live.listeners){
-          const {id,round,controller}=listener;
+          const {id,round,controller,compactPieces}=listener;
           const player=room.players.find(p=>p.id===id&&!p.left);
           if(!player){controller.close();live.listeners.delete(listener);continue;}
           const ended=round!==(room.round||0)||current!=='match';
           if(controller.desiredSize>0||ended){
-            if(!frames.has(id))frames.set(id,encode(frame(room,player,now,revision)));
+            if(!frames.has(id))frames.set(id,encode(frame(room,player,now,revision,compactPieces)));
             controller.enqueue(frames.get(id));
           }
           if(ended){controller.close();live.listeners.delete(listener);}
@@ -44,16 +44,16 @@ export function createRoomStreams({clock,tick,frame}){
   }
 
   const encode=value=>encoder.encode(JSON.stringify(value)+'\n');
-  function subscribe({room,revision},id,now){
+  function subscribe({room,revision},id,now,compactPieces){
     const live=start(room.code);
     const previous=[...live.listeners].find(listener=>listener.id===id);
     if(previous){previous.controller.close();live.listeners.delete(previous);}
     let listener;
     const body=new ReadableStream({
       start(controller){
-        listener={id,round:room.round||0,controller};
+        listener={id,round:room.round||0,controller,compactPieces};
         const player=room.players.find(p=>p.id===id);
-        controller.enqueue(encode(frame(room,player,now,revision)));
+        controller.enqueue(encode(frame(room,player,now,revision,compactPieces)));
         live.listeners.add(listener);
       },
       cancel(){live.listeners.delete(listener);}

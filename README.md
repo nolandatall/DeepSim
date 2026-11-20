@@ -1,4 +1,4 @@
-# DeepSim 0.9.53
+# DeepSim 0.9.54
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -28,6 +28,8 @@ On the Node server, choose the same **Server** option to run a room on the persi
 The public build runs on the existing Sites origin, with the browser assets served alongside the room API. Room state is stored in D1 and versioned writes prevent overlapping requests from replacing each other's work. The server simulates the shared field, collisions and scoring on its own clock. The browser predicts local driving and the scoring approach at 60 Hz, and uses buffered interpolation for other robots and moving pieces. Key transitions and actions can send a priority request alongside the regular updates. The response acknowledges each processed action and includes the resulting state, so retries and out-of-order responses do not replay button presses or overwrite newer steering. Drive input held when scoring starts is ignored until the driver changes it or the approach finishes. An out-of-range multiplayer hatch attempt keeps the panel in the intake. This release supports up to six human drivers with standard robot handling. Buddy platforms and multiplayer replay capture are future work.
 
 Publish future builds using the existing Sites project and the Worker build from `npm run build`. Install the build dependency with `npm ci` when needed. Preserve the `DB` binding and applied migrations.
+
+Timed matches apply 2019 robot fouls and tech fouls to the scoreboard. Protected HAB contact can award a Level 3 climb, and qualification rocket interference can award the Complete Rocket ranking point. The defense calls use the opposite cargo ship line and the robot's bumpers. Pinning and incidental contact are inferred from motion and collision geometry. Sandbox stays available for unrestricted practice. [FIRST 2019 Game Manual, Section 8](https://firstfrc.blob.core.windows.net/frc2019/Manual/Sections/Section08.pdf)
 
 Multiplayer renders the local drivetrain, nearby cargo contacts, alignment and climb between physics steps. Motion from other players uses a buffer that grows with network jitter. Game pieces stay in the shared simulation until an intake or score is confirmed. The room catches up on delayed requests with bounded fixed steps and checks input expiry against each step. With render resolution set to Auto, multiplayer adapts its pixel budget to the viewport and measured frame cadence. Explicit resolution settings still apply.
 
