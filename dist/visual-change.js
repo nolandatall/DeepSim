@@ -1,3 +1,5 @@
+import {showPinFoul} from './pin-timing.js';
+
 const robotKeys=['x','y','z','heading','pitch','roll','lift','placementProgress'],pieceKeys=['x','y','z','rx','ry','rz','spin','squashX','squashY','squashZ'];
 // Compare pooled scalar slots instead of allocating/stringifying a nested copy
 // of every game piece and port on every animation callback.
@@ -15,8 +17,12 @@ export function createVisualChangeTracker(){
   const pins=s.rules?.pins;
   put(pins?.length||0);
   if(pins?.length){
-    number(pins.some(pin=>pin.pausedAt==null||pin.releasedAt!=null)?s.pinTime??s.elapsed:0);
-    for(const pin of pins){put(pin.target);put(pin.pinner);put(pin.fouled);number(pin.start);number(pin.releasedAt);number(pin.pausedAt);number(pin.pausedFor);}
+    const time=s.pinTime??s.elapsed;
+    number(pins.some(pin=>pin.pausedAt==null||pin.releasedAt!=null)?time:0);
+    for(const pin of pins){
+      put(pin.target);put(pin.pinner);put(showPinFoul(pin,time));number(pin.foulContactSeconds);
+      number(pin.start);number(pin.releasedAt);number(pin.pausedAt);number(pin.pausedFor);
+    }
   }
   for(const key of ['flights','partners']){put(s[key]?.length||0);for(const p of s[key]||[]){put(p.kind);put(p.id);put(p.portId);put(p.loaded);for(const k of ['x','y','z','heading','time'])number(p[k]);}}
   if(i!==length){length=i;values.length=i;changed=true;}return changed;

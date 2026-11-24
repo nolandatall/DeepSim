@@ -1,11 +1,12 @@
 {
   "name": "deepsim",
-  "version": "0.9.61",
+  "version": "0.9.62",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
     "start:lan": "node server.mjs --lan",
+    "benchmark:multiplayer": "node scripts/benchmark-multiplayer.mjs",
     "test": "node --test tests/*.test.mjs",
     "build": "node scripts/build-hosted.mjs"
   },

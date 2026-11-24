@@ -2,6 +2,7 @@ import {createRoomAPI,SERVER_CLOCK_FAILOVER_MS} from '../multiplayer-room.mjs';
 import {assetPrefix,assets} from './generated-assets.js';
 import {packRoomPorts,unpackRoomPorts} from '../dist/room-ports.js';
 import {packRoomPieces,unpackRoomPieces} from '../dist/room-pieces.js';
+import {forwardMatchRequest} from './regional-match.js';
 
 function roomPayload(room){
   const {match}=room;
@@ -83,10 +84,11 @@ export default {
     const path=new URL(request.url).pathname;
     if(path==='/api/multiplayer'){
       try{
+        if(env.DEEPSIM_NODE_ORIGIN)return await forwardMatchRequest(request,env.DEEPSIM_NODE_ORIGIN);
         if(!env.DB)return Response.json({error:'Room storage is unavailable.'},{status:503});
         return await createRoomAPI(databaseRoomStore(env.DB))(request);
       }catch(err){
-        console.error('Multiplayer storage request failed:',err.message);
+        console.error('Multiplayer request failed:',err.message);
         return Response.json({error:'Room server is temporarily unavailable.'},{status:503});
       }
     }

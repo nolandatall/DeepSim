@@ -261,21 +261,23 @@ function replace(room,player,message,now,randomHex){
 // Consume each seat's most recent packet on the same authoritative clock,
 // whether it is driven by a live room process or by the hosted fallback.
 function stepServerRoom(room,inbox,time){
+  let changed=false;
   for(const entry of inbox.sort((a,b)=>a.at-b.at)){
     const player=room.players.find(p=>p.id===entry.id&&!p.left);
     if(!player||(entry.packet.round??0)!==(room.round||0)||entry.packet.seq<=player.seq)continue;
     const at=Math.min(time,Math.max(room.startsAt,entry.at));
-    advance(room,at,true,false);
+    if(advance(room,at,true,false))changed=true;
     if(stage(room)!=='match')break;
     const commands=pendingCommands(player,entry.packet);
-    acceptInput(player,{...entry.packet,driveEdge:true},at);
+    if(acceptInput(player,{...entry.packet,driveEdge:true},at))changed=true;
     if(commands.length)applyCommands(room,player,commands,at,false);
   }
-  if(stage(room)==='match')advance(room,time,true,false);
-  room.match=serializeRoomMatch(room.match);
+  if(stage(room)==='match'&&advance(room,time,true,false))changed=true;
+  if(changed)room.match=serializeRoomMatch(room.match);
+  return changed;
 }
 
-export function createRoomAPI(store,{clock=Date.now,push=false,defaultConnection=roomDefaults.connection,randomHex=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)),b=>b.toString(16).padStart(2,'0')).join('')}={}){
+export function createRoomAPI(store,{clock=Date.now,push=false,snapshotHz,defaultConnection=roomDefaults.connection,randomHex=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)),b=>b.toString(16).padStart(2,'0')).join('')}={}){
   function frame(room,player,receivedAt,created,revision=0,knownRevision,encoding={}){
     const sentAt=clock();
     const unchanged=room.transport==='server'&&knownRevision===revision&&stage(room)==='match';
@@ -306,14 +308,14 @@ export function createRoomAPI(store,{clock=Date.now,push=false,defaultConnection
   }
   const reply=(...args)=>json(frame(...args));
   const streams=push?createRoomStreams({
-    clock,
+    clock,snapshotHz,
     frame:(room,player,now,revision,compactPieces)=>frame(room,player,now,false,revision,undefined,{compactPorts:true,compactPieces}),
     async tick(code,now){
       const saved=await store.read(code,now);
       if(!saved)return null;
       const {room,revision,inbox}=saved;
       if(room.transport!=='server'||stage(room)!=='match'||now<room.startsAt)return saved;
-      stepServerRoom(room,[...inbox.values()],now);
+      if(!stepServerRoom(room,[...inbox.values()],now))return undefined;
       if(!await store.write(room,revision,now+ROOM_TTL))return undefined;
       return {room,revision:revision+1};
     }
@@ -322,8 +324,10 @@ export function createRoomAPI(store,{clock=Date.now,push=false,defaultConnection
     const round=message.round??0;
     const packet=message.packet&&{...message.packet,round};
     if(packet&&(!Number.isSafeInteger(packet.seq)||packet.seq<1||!Number.isSafeInteger(round)||round<0||JSON.stringify(packet).length>1600))return error('Invalid driver input.',400);
-    const saved=await store.exchange(code,message.token,now,packet);
+    const mailboxOnly=message.mailboxOnly===true&&streams?.active(code);
+    const saved=await store.exchange(code,message.token,now,packet,{round,mailboxOnly});
     if(!saved)return error('Room not found. Check the code with your host.',404);
+    if(saved.queued)return json({queued:true});
     const {room,revision,inbox}=saved;
     const member=room.players.find(candidate=>candidate.token===message.token&&!candidate.left);
     if(!member)return error('Your seat is no longer available.',401);
@@ -446,7 +450,7 @@ export function createMemoryRoomStore(){
       rooms.set(room.code,{room:structuredClone(room),revision:revision+1,expires,inbox:rooms.get(room.code).inbox});
       return true;
     },
-    async exchange(code,token,now,packet){
+    async exchange(code,token,now,packet,{round,mailboxOnly}={}){
       const row=rooms.get(code);
       if(!row||row.expires<=now)return null;
       const player=row.room.players.find(p=>p.token===token&&!p.left);
@@ -454,6 +458,9 @@ export function createMemoryRoomStore(){
       if(packet&&player&&row.room.transport==='server'&&packet.round===(row.room.round||0)&&
         ((prior?.round??0)!==packet.round||packet.seq>(prior?.seq||0))){
         row.inbox.set(player.id,{id:player.id,at:now,packet:structuredClone(packet)});
+      }
+      if(mailboxOnly&&player&&round===(row.room.round||0)&&row.room.transport==='server'&&stage(row.room)==='match'){
+        return {queued:true};
       }
       return {room:structuredClone(row.room),revision:row.revision,inbox:structuredClone([...row.inbox.values()])};
     }

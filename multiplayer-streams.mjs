@@ -1,8 +1,6 @@
 import {stage} from './dist/room-simulation.js';
 
-const SNAPSHOT_MS=1000/30;
-
-export function createRoomStreams({clock,tick,frame}){
+export function createRoomStreams({clock,tick,frame,snapshotHz=30}){
   const rooms=new Map(),encoder=new TextEncoder();
 
   function start(code){
@@ -39,7 +37,7 @@ export function createRoomStreams({clock,tick,frame}){
       }catch{
         stop(); // Clients can fall back to the ordinary room API if a stream closes.
       }finally{live.running=false;}
-    },SNAPSHOT_MS);
+    },1000/snapshotHz);
     return live;
   }
 

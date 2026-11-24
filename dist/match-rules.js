@@ -178,12 +178,14 @@ export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt
           }
           if(pin.pausedAt==null&&pinContactSeconds(pin,s.elapsed)+1e-8>=pin.next-pin.start){
             call(s,'G18',pin.next>pin.start+PIN_LIMIT_SECONDS&&(g9||g10));
+            pin.lastFoulAt=s.elapsed;
             pin.next+=PIN_LIMIT_SECONDS;
           }
         }
+        const fouled=pin.next>pin.start+PIN_LIMIT_SECONDS;
         pins.push({target:otherId,pinner:s.playerId,start:pin.start,
           releasedAt:pin.releasedAt,pausedAt:pin.pausedAt,pausedFor:pin.pausedFor,
-          fouled:pin.next>pin.start+PIN_LIMIT_SECONDS});
+          lastFoulAt:pin.lastFoulAt,foulContactSeconds:fouled?pin.next-pin.start-PIN_LIMIT_SECONDS:undefined,fouled});
       }
       if(reach.front>.02){
         const x=r.x+Math.sin(r.heading)*(.49+reach.front),z=r.z+Math.cos(r.heading)*(.49+reach.front),

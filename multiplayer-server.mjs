@@ -3,8 +3,8 @@ import {pipeline,Readable} from 'node:stream';
 import {constants,createGzip} from 'node:zlib';
 import {createMemoryRoomStore,createRoomAPI} from './multiplayer-room.mjs';
 
-export function createMultiplayer({defaultConnection}={}){
-  const handleRoom=createRoomAPI(createMemoryRoomStore(),{push:true,defaultConnection,randomHex:size=>randomBytes(size).toString('hex')});
+export function createMultiplayer({defaultConnection,snapshotHz}={}){
+  const handleRoom=createRoomAPI(createMemoryRoomStore(),{push:true,defaultConnection,snapshotHz,randomHex:size=>randomBytes(size).toString('hex')});
   return {async handle(req,res,route){
     if(route!=='/api/multiplayer'){res.writeHead(404);res.end();return;}
     // HTTPS hosts terminate TLS at the proxy before forwarding to Node.

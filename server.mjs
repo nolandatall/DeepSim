@@ -5,7 +5,10 @@ import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {networkInterfaces} from 'node:os';
 import {createMultiplayer} from './multiplayer-server.mjs';
-const multiplayer=createMultiplayer({defaultConnection:process.env.DEEPSIM_DEFAULT_CONNECTION});
+const multiplayer=createMultiplayer({
+  defaultConnection:process.env.DEEPSIM_DEFAULT_CONNECTION,
+  snapshotHz:process.env.DEEPSIM_SNAPSHOT_HZ==='60'?60:30
+});
 const root = path.resolve(fileURLToPath(new URL('./dist/', import.meta.url)));
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.ttf': 'font/ttf' };
 const server = http.createServer(async (req, res) => {
