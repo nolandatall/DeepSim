@@ -21,7 +21,7 @@ async function roomJSON(url,options={}){
   }finally{clearTimeout(timer);}
 }
 
-export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onConnection}){
+export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onConnection,onChooseRobot}){
   const get=id=>document.getElementById(id);
   const screen=get('multiplayer-screen'), entry=get('multiplayer-entry'), lobby=get('multiplayer-lobby');
   const codeField=get('multiplayer-code'), status=get('multiplayer-status'), network=get('multiplayer-network');
@@ -51,11 +51,12 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   openDirect();
   const profiles=PROFILES.filter(p=>!p.buddyCapacity);
   const supportsL2=id=>canStartL2(profiles.find(p=>p.id===id)||{});
-  for(const p of profiles)profile.append(new Option(p.name,p.id));
-  profile.value='high-swerve';
+  let profileId='high-swerve';
+  const profileName=id=>profiles.find(p=>p.id===id)?.name||'Robot';
+  const profileLabel=get('multiplayer-robot-name');
   const lineup=createLobbyLineup(lobby,{
     list:team=>get('multiplayer-'+team),map:get('multiplayer-field-map'),
-    profileName:id=>profiles.find(p=>p.id===id)?.name||'Robot',
+    profileName,
     supportsL2,
     move:destination=>command({type:'seat',...destination})
   });
@@ -117,7 +118,9 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     const own=room.roster.find(player=>player.id===room.seatId);
     if(!own)return;
     shipSetup.render('match',own.alliance,roomShipPresets(room.shipPresets));
-    if(profile.value!==own.profileId)profile.value=own.profileId;
+    profileId=own.profileId;
+    const name=profileName(profileId);
+    if(profileLabel.textContent!==name)profileLabel.textContent=name;
     if(alliance.value!==own.alliance)alliance.value=own.alliance;
     get('multiplayer-alliance-choice').hidden=!room.host;
     get('multiplayer-level-choice').hidden=!supportsL2(own.profileId);
@@ -262,7 +265,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
           button.type='button';button.className='secondary-button';
           button.textContent=item.visibility==='private'?'Enter code':item.counts.red+item.counts.blue>=6?'Full':'Join';
           button.disabled=button.textContent==='Full';
-          button.onclick=()=>item.visibility==='private'?codeField.focus():command({type:'join-public',id:item.id,profileId:profile.value});
+          button.onclick=()=>item.visibility==='private'?codeField.focus():command({type:'join-public',id:item.id,profileId});
           row.append(name,detail,button);
           return row;
         }));
@@ -275,7 +278,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   }
   function open(defaultProfile){
     if(seat){refreshLobby();return;}
-    if(profiles.some(p=>p.id===defaultProfile))profile.value=defaultProfile;
+    if(profiles.some(p=>p.id===defaultProfile))profileId=defaultProfile;
     refreshLobby();
     if(/^[a-fA-F0-9]{10}$/.test(invite||'')){codeField.value=invite.toUpperCase();codeField.focus();}
     else title.focus();
@@ -283,7 +286,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     status.textContent='';
     if(/^[a-fA-F0-9]{16}$/.test(publicInvite||'')){
       const id=publicInvite;publicInvite=null;
-      command({type:'join-public',id,profileId:profile.value}).then(joined=>{if(!joined)loadDirectory();});
+      command({type:'join-public',id,profileId}).then(joined=>{if(!joined)loadDirectory();});
       return;
     }
     loadDirectory();
@@ -380,7 +383,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     onConnection('');
     if(oldSeat&&notify)request({...oldSeat,type:'leave'}).catch(()=>{});
   }
-  get('multiplayer-create').onclick=()=>command({type:'create',profileId:profile.value,options:{
+  get('multiplayer-create').onclick=()=>command({type:'create',profileId,options:{
     name:get('multiplayer-name').value,visibility:get('multiplayer-create-access').value
   }});
   get('multiplayer-refresh').onclick=loadDirectory;
@@ -413,11 +416,10 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   };
   get('multiplayer-form').onsubmit=event=>{
     event.preventDefault();
-    command({type:'join',code:codeField.value,profileId:profile.value});
+    command({type:'join',code:codeField.value,profileId});
   };
-  const configure=()=>command({type:'configure',alliance:alliance.value,profileId:profile.value});
-  alliance.onchange=configure;
-  profile.onchange=configure;
+  alliance.onchange=()=>command({type:'configure',alliance:alliance.value,profileId});
+  profile.onclick=()=>{if(room?.stage==='lobby')onChooseRobot(profileId,room.alliance);};
   facing.onchange=()=>{
     const own=room?.roster.find(p=>p.id===room.seatId);
     if(own)command({type:'seat',playerId:own.id,alliance:own.alliance,slot:own.habLane,startingLevel:own.startingLevel,facing:facing.value});
@@ -485,7 +487,11 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     if(key==='referenceHeading'&&!a.forward&&!a.strafe)return false;
     return Math.abs((a[key]||0)-(b[key]||0))>threshold;
   });
-  return {open,leave,canAbort,returnRoom:onError=>command({type:'return-room'},onError),async abortMatch(){
+  return {open,leave,canAbort,returnRoom:onError=>command({type:'return-room'},onError),
+  chooseRobot(id,onError){
+    if(room?.stage!=='lobby')return false;
+    return id===profileId||command({type:'configure',profileId:id},onError);
+  },async abortMatch(){
     if(!canAbort()||busy)return;
     const current=generation;
     setBusy(true);

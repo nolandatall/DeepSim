@@ -39,7 +39,7 @@ let screen='menu',selectedProfile=rememberedSetup.profileId,selectedAlliance=rem
 let state=createState(),preview=createState(),hasSession=false,pauseActive=false,scene,lastNoticeId=0;
 let replaySampler=null,replayVisual=null,replaySpeed=1;
 let frames=[],lastCaptured=-1,replay=null,replayIndex=0,replayClock=0,replayPlaying=false,wasPlayingOnExit=false;
-let hangarReturn='setup',hangarSelection=selectedProfile,toastTimeout;
+let hangarReturn='setup',hangarSelection=selectedProfile,hangarPreview,toastTimeout;
 let robotPhotos={},startPose=rememberedSetup.startPose,startPicker;
 let shipPresetsByMode=rememberedSetup.shipPresets,shipPresets=shipPresetsByMode[selectedMode],shipSetup,replayLibrary,sessionId='',sessionCreatedAt=0,exitWithoutSave=false;
 const cameras=DRIVER_CAMERAS;
@@ -53,7 +53,8 @@ function setScreen(value){
   input.clear();updateUI();
 }
 function capture(force=false){if(!hasSession||replay||online)return;if(force||state.elapsed-lastCaptured>=.2){frames.push({time:state.elapsed,state:snapshot(state)});if(frames.length>4500)frames.shift();lastCaptured=state.elapsed;}}
-const visibleState=()=>replay?(replayVisual||replay.frames[replayIndex].state):['menu','setup','robots','replays','multiplayer'].includes(screen)?preview:state;
+const visibleState=()=>replay?(replayVisual||replay.frames[replayIndex].state):
+  screen==='robots'&&hangarPreview?hangarPreview:['menu','setup','robots','replays','multiplayer'].includes(screen)?preview:state;
 function refreshPreview(id=selectedProfile){preview=createState(id,selectedAlliance,Number($('speed').value)/100,'sandbox',options());if(id===selectedProfile&&screen!=='robots'){startPose={x:preview.robot.x,z:preview.robot.z,heading:preview.robot.heading};$('starting-level').value=String(preview.startingLevel);rememberSetup();}updateUI();}
 function rememberSetup(handlingOnly=false){
  const handling=handlingPresets.snapshot();
@@ -62,7 +63,7 @@ function rememberSetup(handlingOnly=false){
  rememberedSetup=saveSetupPreferences({profileId:selectedProfile,alliance:selectedAlliance,mode:selectedMode,startingLevel:Number($('starting-level').value),startPose,preload:$('preload').value,matchType:$('match-type').value,sandstormView:$('sandstorm-view').value,shipPresets:shipPresetsByMode,handling});
 }
 function openSetup(){replay=null;refreshPreview();setScreen('setup');}
-function openMenu(){if(online||screen==='multiplayer'){multiplayer.leave();online=false;hasSession=false;}replay=null;countdown.start('sandbox');setScreen('menu');}
+function openMenu(){if(online||screen==='multiplayer'||screen==='robots'&&hangarReturn==='multiplayer'){multiplayer.leave();online=false;hasSession=false;}replay=null;countdown.start('sandbox');setScreen('menu');}
 function options(){shipPresets=normalizeShipPresets(shipPresets,selectedMode);return {massKg:Number($('robot-weight').value),matchType:$('match-type').value,alignTimeScale:Number($('align-time').value)/100,shipPresets,startPose,preload:$('preload').value,startingLevel:Number($('starting-level').value),sandstormView:$('sandstorm-view').value,turnScale:Number($('turn-speed').value)/100,acceleration:Number($('acceleration').value)/100*12};}
 function startSession(){
   rememberSetup();
@@ -81,21 +82,58 @@ originalRobotPanel.innerHTML='<span class="eyebrow">YOUR ROBOT</span><div class=
 for(const p of PROFILES){
   const b=document.createElement('button');b.className='profile-button';b.dataset.profile=p.id;
   b.innerHTML=`<div class="profile-top"><img class="robot-photo" data-photo="${p.id}" alt="${p.name} robot model"><span><strong>${p.name}</strong><small>${p.drive.toUpperCase()} · ${p.maxLevel===3?'ALL LEVELS':p.maxLevel===2?'LOW + MID':'LOW LEVEL'}</small></span><span class="profile-check">✓</span></div><p class="profile-description">${p.description}</p><div class="profile-stats"><span>FLOOR HATCH <b>${p.floorHatch?'YES':'NO'}</b></span><span>HAB <b>L${p.climbLevel}</b></span></div>`;
-  b.addEventListener('click',()=>{hangarSelection=p.id;loadHandling(p.id);refreshPreview(p.id);updateHangar();});robotList.append(b);
+  b.addEventListener('click',()=>{
+    hangarSelection=p.id;
+    if(hangarReturn==='multiplayer')hangarPreview=createState(p.id,hangarPreview.alliance);
+    else{loadHandling(p.id);refreshPreview(p.id);}
+    updateHangar();
+  });robotList.append(b);
 }
-function openHangar(){hangarReturn=screen;hangarSelection=selectedProfile;setScreen('robots');updateHangar();}
+function openHangar(profileId=selectedProfile,alliance=selectedAlliance){
+  hangarReturn=screen;hangarSelection=profileId;
+  hangarPreview=screen==='multiplayer'?createState(profileId,alliance):null;
+  setScreen('robots');updateHangar();
+  robotList.querySelector('[aria-pressed="true"]')?.focus();
+}
 function updateHangar(){
   const p=PROFILES.find(p=>p.id===hangarSelection),d=handlingDefaults(p);
-  document.querySelectorAll('[data-profile]').forEach(b=>{const active=b.dataset.profile===p.id;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.querySelector('.profile-check').style.visibility=active?'visible':'hidden';});
+  let visible=0;
+  for(const b of robotList.querySelectorAll('[data-profile]')){
+    const active=b.dataset.profile===p.id;
+    b.hidden=hangarReturn==='multiplayer'&&!!PROFILES.find(profile=>profile.id===b.dataset.profile)?.buddyCapacity;
+    if(!b.hidden)visible++;
+    b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
+    b.querySelector('.profile-check').style.visibility=active?'visible':'hidden';
+  }
+  hangar.querySelector('.pill').textContent=String(visible).padStart(2,'0')+' ARCHETYPES';
   $('hangar-name').textContent=p.name;$('hangar-description').textContent=p.description;$('hangar-photo').src=robotPhotos[p.id]||'';
   $('hangar-capabilities').innerHTML=`<span>Drivetrain <b>${p.drive==='tank'?'Tank / differential':'Camera-relative swerve'}</b></span><span>Scoring reach <b>Level ${p.maxLevel}</b></span><span>Floor cargo <b>${p.floorCargo?'Yes':'No'}</b></span><span>Floor hatch <b>${p.floorHatch?'Yes':'No'}</b></span><span>HAB climb <b>Level ${p.climbLevel}</b></span><span>L2 drive-off <b>${p.hab2Drop?'Yes':'No'}</b></span><span>Mechanism accuracy <b>${Math.round(p.accuracy*100)}%</b></span><span>Default drive <b>${(p.speed*d.speedScale).toFixed(2)} m/s</b></span><span>Default turn <b>${Math.round(p.turn*d.turnScale*180/Math.PI)}°/s</b></span><span>Default auto-align time <b>${Math.round(d.alignTimeScale*100)}%</b></span>`;
 }
 startPicker=createStartPicker($('start-picker'),pose=>{startPose={x:pose.x,z:pose.z,heading:pose.heading};$('starting-level').value=String(pose.level);refreshPreview();});
 $('starting-level').addEventListener('change',()=>{startPose=null;refreshPreview();});
 for(const id of ['preload','match-type','sandstorm-view'])$(id).addEventListener('change',()=>refreshPreview());
-$('change-robot').addEventListener('click',openHangar);
-$('hangar-back').addEventListener('click',()=>{loadHandling(selectedProfile);refreshPreview();setScreen(hangarReturn);});
-$('use-robot').addEventListener('click',()=>{selectedProfile=hangarSelection;loadHandling(selectedProfile);if(PROFILES.find(p=>p.id===selectedProfile).hatchOnly&&$('preload').value==='cargo')$('preload').value='hatch';setScreen(hangarReturn);refreshPreview();});
+$('change-robot').addEventListener('click',()=>openHangar());
+function closeHangar(){
+  if(hangarReturn==='multiplayer'){
+    setScreen('multiplayer');$('multiplayer-profile').focus();
+  }else{
+    loadHandling(selectedProfile);refreshPreview();setScreen(hangarReturn);$('change-robot').focus();
+  }
+}
+$('hangar-back').addEventListener('click',closeHangar);
+$('use-robot').addEventListener('click',async()=>{
+  if(hangarReturn==='multiplayer'){
+    const button=$('use-robot');
+    button.disabled=true;
+    try{
+      if(await multiplayer.chooseRobot(hangarSelection,message=>toast(message))&&screen==='robots'&&hangarReturn==='multiplayer')closeHangar();
+    }finally{button.disabled=false;}
+    return;
+  }
+  selectedProfile=hangarSelection;loadHandling(selectedProfile);
+  if(PROFILES.find(p=>p.id===selectedProfile).hatchOnly&&$('preload').value==='cargo')$('preload').value='hatch';
+  setScreen(hangarReturn);refreshPreview();
+});
 $('brand').addEventListener('click',e=>{e.preventDefault();if(replay)exitReplay();else if(screen==='game'&&hasSession)openPause();else openMenu();});
 $('singleplayer-button').addEventListener('click',openSetup);$('setup-back').addEventListener('click',openMenu);
 $('start-session').addEventListener('click',startSession);
@@ -166,6 +204,7 @@ const multiplayer=createMultiplayerClient({
     countdown.start('sandbox');setScreen('multiplayer');$('multiplayer-title').focus();
   },
   onExit:openMenu,
+  onChooseRobot:openHangar,
   onEnd(message){
     closeMatchDialogs();openMenu();toast(message);
   },
@@ -200,7 +239,7 @@ window.addEventListener('keydown',e=>{
   if($('exit-dialog').open){if(e.code==='Escape'){e.preventDefault();if(!e.repeat)keepPlaying();}return;}
   if($('controls-dialog').open||$('abort-dialog').open||$('replay-exit-dialog').open||e.metaKey||e.ctrlKey||e.altKey)return;
   if(pauseActive){if(e.code==='Escape'){e.preventDefault();if(!e.repeat)resumeSession();}return;}
-  if(e.code==='Escape'){e.preventDefault();if(e.repeat)return;if(replay)exitReplay();else if(screen==='game')openPause();else if(screen==='robots'){refreshPreview();setScreen(hangarReturn);}else if(screen==='setup'||screen==='replays')openMenu();return;}
+  if(e.code==='Escape'){e.preventDefault();if(e.repeat)return;if(replay)exitReplay();else if(screen==='game')openPause();else if(screen==='robots')closeHangar();else if(screen==='setup'||screen==='replays')openMenu();return;}
   if(screen!=='game'||e.target?.matches?.('select,input,textarea,[contenteditable="true"]'))return;
   const code=canonicalKey(settings.get(),e.code);if(!code)return;
   const movement=['KeyW','KeyA','KeyS','KeyD','KeyJ','KeyL'],actions=['KeyE','KeyK','KeyQ','KeyH','KeyC','KeyB','Backquote','Space','Tab','Digit1','Digit2','Digit3'];
@@ -327,7 +366,7 @@ function updateUI(){
   const call=s.rules?.latest,penalty=$('penalty-status');
   const banner=$('foul-banner');
   const foulType=call?.points===10?'TECH FOUL':call?.points===3?'FOUL':'';
-  const headline=call&&s.elapsed-call.time<3.5?(foulType?(call.rule==='G18'?'PIN ':'')+foulType:call.card?call.card.toUpperCase()+' CARD':''):'';
+  const headline=call&&s.elapsed-call.time<3.5?(foulType||(call.card?call.card.toUpperCase()+' CARD':'')):'';
   if(banner.textContent!==headline)banner.textContent=headline;
   if(headline&&banner.dataset.team!==call.team)banner.dataset.team=call.team;
   banner.hidden=!headline;
