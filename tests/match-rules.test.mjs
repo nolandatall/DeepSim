@@ -4,6 +4,7 @@ import {createState,createRoomMatch,drop,place,profileFor,robotBlocked,tick,tick
 import {judgeMatch} from '../dist/match-rules.js';
 import {pinProgress} from '../dist/pin-timing.js';
 import {createPinRings} from '../dist/pin-rings.js';
+import {resultBreakdown} from '../dist/match-results.js';
 import {Scene} from '../dist/vendor/three.module.js';
 import {packRoomPieces,unpackRoomPieces} from '../dist/room-pieces.js';
 
@@ -133,6 +134,31 @@ test('G18 leaves a legal moving bumper push alone and calls a pin after five sec
   assert.equal(a.rules.points.blue,3);
 });
 
+test('a prolonged pin gives the opponent foul points while both alliances keep their playoff scores',()=>{
+  const drivers=room('red','blue'),[a,b]=drivers;
+  for(const driver of drivers)driver.matchType='playoff';
+  a.score.red=8;
+  Object.assign(a.robot,{x:-1.88,z:2});
+  Object.assign(b.robot,{x:-1,z:2});
+  for(const elapsed of [125,130,135,140,145]){
+    a.elapsed=b.elapsed=elapsed;
+    judgeMatch(drivers,drivers.map(s=>({...s.robot})),{0:{strafe:1,referenceHeading:0}},
+      [[0,1,{depth:.01}]],profileFor,()=>true,1/60);
+  }
+  assert.equal(a.rules.calls,4);
+  assert.equal(a.rules.points.blue,12);
+  assert.equal(a.rules.latest.points,3);
+  assert.equal(a.rules.cards,undefined);
+
+  // A room saved before the update can still contain a card in its ledger.
+  a.rules.cards={red:'red'};
+  a.elapsed=158;
+  tickRoomMatch(drivers,{});
+  assert.equal(a.phase,'finished');
+  assert.equal(resultBreakdown(a).total,8);
+  assert.equal(resultBreakdown(b).total,12);
+});
+
 test('G18 measures the bumper gap, retains short retreats, and penalizes an early re-pin',()=>{
   const drivers=room('red','blue'),[a,b]=drivers;
   const contacts=[[0,1,{depth:.01}]],input={0:{strafe:1,referenceHeading:0}};
@@ -179,14 +205,21 @@ test('G18 ends a pin without a foul when the opponent follows a real retreat',()
   assert.equal(a.rules.points.blue,0);
 });
 
-test('the pin ring follows the pinned robot and displays the authoritative foul in red',()=>{
-  const [a,b]=room('red','blue'),scene=new Scene(),draw=createPinRings(scene);
+test('drivers on both sides can see the countdown and foul ring over field geometry',()=>{
+  const [a,b,teammate]=room('red','blue','blue'),scene=new Scene(),draw=createPinRings(scene);
+  Object.assign(b.robot,{x:-1,z:2.5});
   const pin={target:b.playerId,pinner:a.playerId,start:a.elapsed-.5,fouled:false};
   a.rules.pins=[pin];
-  a.remoteRobots=[{...b.robot,id:b.playerId}];
-  draw(a,'game');
+  for(const driver of [a,b,teammate]){
+    driver.remoteRobots=[a,b,teammate].filter(peer=>peer!==driver).map(peer=>({...peer.robot,id:peer.playerId}));
+    draw(driver,'game');
+    const [group]=scene.children;
+    assert.equal(group.visible,true);
+    assert.equal(group.position.x,b.robot.x);
+    assert.equal(group.position.z,b.robot.z);
+  }
   const [group]=scene.children,arc=group.children[1],partial=arc.geometry.drawRange.count;
-  assert.equal(group.position.x,b.robot.x);
+  assert.ok(group.children.every(mesh=>mesh.material.depthTest===false));
   assert.ok(partial>0&&partial<arc.geometry.index.count);
   assert.equal(arc.material.color.getHex(),0xffd374);
   pin.fouled=true;

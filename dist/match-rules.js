@@ -15,37 +15,30 @@ const defenseEdge=(r,team)=>direction(other(team))*r.x+projection(r)>=SHIP_AFT;
 const defenseWhole=(r,team)=>direction(other(team))*r.x-projection(r)>SHIP_AFT;
 const active=s=>s.mode==='match'&&['sandstorm','teleop','endgame'].includes(s.phase);
 export const inDefenseZone=s=>active(s)&&defenseEdge(s.robot,s.alliance);
-export const newMatchRules=()=>({points:{red:0,blue:0},rocketRP:{},habAwards:{},cards:{},latest:null,calls:0});
+export const newMatchRules=()=>({points:{red:0,blue:0},rocketRP:{},habAwards:{},latest:null,calls:0});
 
 export const descriptions={
   G3:'Crossed the defense line in Sandstorm',G9:'Extra defender',G10:'Mechanism extended on defense',
   G11:'Cargo launched on defense',G12:'Robot above the HAB height limit',G13:'Contact in opponent HAB',
-  G14:'Partner carried outside own HAB',
   G16:'Opponent rocket contact in final 20 seconds',G18:'Pinning an opponent',G20:'Mechanism contact inside opponent frame',
   G23:'Climb lifted bumpers outside own HAB',G24:'Mechanism extended more than 30 inches'
 };
 
-function call(s,rule,tech=false,{card,cardOnly=false,...extra}={}){
-  const ledger=s.rules,beneficiary=other(s.alliance),points=cardOnly?0:tech?10:3;
-  if(card){
-    const seat=s.matchType==='playoff'?s.alliance:s.playerId??'local';
-    const previous=ledger.cards[seat];
-    card=previous?'red':card;
-    ledger.cards[seat]=card;
-  }
+function call(s,rule,tech=false,extra){
+  const ledger=s.rules,beneficiary=other(s.alliance),points=tech?10:3;
   ledger.points[beneficiary]+=points;
   s.score[beneficiary]+=points;
-  ledger.latest={id:++ledger.calls,rule,team:s.alliance,beneficiary,points,time:s.elapsed,card,...extra};
+  ledger.latest={id:++ledger.calls,rule,team:s.alliance,beneficiary,points,time:s.elapsed,...extra};
   if(rule==='G16')ledger.rocketRP[beneficiary]=true;
 }
 export function judgeCargoLaunch(s){
   if(s.rules&&inDefenseZone(s))call(s,'G11');
 }
 
-function judgeOnce(s,key,condition,rule,tech=false,extra){
+function judgeOnce(s,key,condition,rule,tech=false){
   const flags=s.ruleFlags;
   if(condition){
-    if(!flags[key])call(s,rule,tech,extra);
+    if(!flags[key])call(s,rule,tech);
     flags[key]=true;
   }else delete flags[key];
 }
@@ -146,9 +139,7 @@ export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt
     const fullHab=ownHab(r,s.alliance)||ownHab(r,other(s.alliance));
     const height=r.y+Math.max(p.maxLevel>1?1.286:.876,r.lift+.156);
     const tooTall=fullHab&&height>1.9812;
-    judgeOnce(s,'height',tooTall,'G12',false,{card:s.robot.climb||flags.previousHeight?'yellow':undefined});
-    if(tooTall)flags.previousHeight=true;
-    judgeOnce(s,'carried',teamSign*r.x+projection(r)<habLine&&s.partners.some(p=>p.loaded),'G14',false,{card:'yellow',cardOnly:true});
+    judgeOnce(s,'height',tooTall,'G12');
     judgeOnce(s,'bumper',!ownHab(r,s.alliance)&&r.climb&&r.y>.24&&r.climb.stage!=='retract','G23');
     judgeOnce(s,'reach',Math.max(reach.front,reach.side)>.762,'G24');
     if(s.phase==='endgame')judgeRocket(s,intent,dt);
@@ -174,7 +165,6 @@ export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt
             call(s,'G18',pin.next>pin.start+PIN_LIMIT_SECONDS&&(g9||g10));
             pin.next+=PIN_LIMIT_SECONDS;
           }
-          if(!pin.red&&s.elapsed-pin.start>15){call(s,'G18',false,{card:'red',cardOnly:true});pin.red=true;}
         }
         pins.push({target:otherId,pinner:s.playerId,start:pin.start,
           releasedAt:pin.releasedAt,fouled:pin.next>pin.start+PIN_LIMIT_SECONDS});
@@ -184,7 +174,7 @@ export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt
           dx=x-rr.x,dz=z-rr.z,cs=Math.cos(rr.heading),sn=Math.sin(rr.heading),y=r.y+r.lift;
         const within=Math.abs(dx*cs-dz*sn)<.39&&Math.abs(dx*sn+dz*cs)<.43;
         judgeOnce(s,'frame'+otherId,within&&y>=rr.y+.20&&y<=rr.y+Math.max(.7,rr.lift+.13)&&
-          (toward(intent,r,rr.x,rr.z)>.25||r.placementProgress>.15),'G20',true,{card:'yellow'});
+          (toward(intent,r,rr.x,rr.z)>.25||r.placementProgress>.15),'G20',true);
       }else delete flags['frame'+otherId];
     }
     if(item.pin){delete flags.defenseNext;continue;}

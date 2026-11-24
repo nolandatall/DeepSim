@@ -11,12 +11,12 @@ export function createPinRings(scene){
     const group=new THREE.Group();
     group.rotation.x=-Math.PI/2;
     const track=new THREE.Mesh(new THREE.RingGeometry(.700,.794,segments),
-      new THREE.MeshBasicMaterial({color:0x161c2c,side:THREE.DoubleSide,transparent:true,opacity:.72,depthWrite:false}));
+      new THREE.MeshBasicMaterial({color:0x3e4b61,side:THREE.DoubleSide,transparent:true,opacity:.75,depthTest:false,depthWrite:false}));
     const arc=new THREE.Mesh(new THREE.RingGeometry(.710,.784,segments,1,Math.PI/2),
-      new THREE.MeshBasicMaterial({side:THREE.DoubleSide,depthWrite:false}));
-    track.renderOrder=4;
-    arc.renderOrder=5;
-    arc.material.transparent=true;
+      new THREE.MeshBasicMaterial({side:THREE.DoubleSide,transparent:true,opacity:.92,depthTest:false,depthWrite:false}));
+    // Keep the countdown readable from either driver's side of the contact.
+    track.renderOrder=6;
+    arc.renderOrder=7;
     group.add(track,arc);
     scene.add(group);
     return {group,arc};

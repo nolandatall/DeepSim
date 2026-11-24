@@ -366,12 +366,12 @@ function updateUI(){
   const call=s.rules?.latest,penalty=$('penalty-status');
   const banner=$('foul-banner');
   const foulType=call?.points===10?'TECH FOUL':call?.points===3?'FOUL':'';
-  const headline=call&&s.elapsed-call.time<3.5?(foulType||(call.card?call.card.toUpperCase()+' CARD':'')):'';
+  const headline=call&&s.elapsed-call.time<3.5?foulType:'';
   if(banner.textContent!==headline)banner.textContent=headline;
   if(headline&&banner.dataset.team!==call.team)banner.dataset.team=call.team;
   banner.hidden=!headline;
   const penaltyText=call&&s.elapsed-call.time<6?[call.team.toUpperCase()+' '+call.rule,foulDescriptions[call.rule],
-    call.points?'+'+call.points+' '+call.beneficiary.toUpperCase():null,call.card?call.card.toUpperCase()+' CARD':null].filter(Boolean).join(' · '):'';
+    call.points?'+'+call.points+' '+call.beneficiary.toUpperCase():null].filter(Boolean).join(' · '):'';
   if(penalty.textContent!==penaltyText)penalty.textContent=penaltyText;
   penalty.hidden=!penaltyText;
   const pinStatus=$('pin-status'),pins=s.rules?.pins;
@@ -409,7 +409,7 @@ function updateUI(){
   $('result-room').hidden=!online;
   for(const id of ['live-turn-speed','live-acceleration','live-align-time'])$(id).disabled=online;
   if(screen==='results'){
-  const result=resultBreakdown(state);$('result-title').textContent=result.dq?'Disqualified':state.matchType==='practice'?'Session complete.':'Match complete.';
+  const result=resultBreakdown(state);$('result-title').textContent=state.matchType==='practice'?'Session complete.':'Match complete.';
   $('result-penalties').textContent='Red +'+(state.rules?.points.red||0)+' · Blue +'+(state.rules?.points.blue||0);
   $('result-score').textContent=result.total;$('result-hatches').textContent=`${result.hatches} · ${result.hatchPoints} pts`;$('result-cargo').textContent=`${result.cargo} · ${result.cargoPoints} pts`;$('result-presets').textContent=`${result.presetCargo} · ${result.presetPoints} pts`;$('result-sandstorm').textContent=result.sandstorm+' pts';$('result-hab').textContent=result.climbLevel?`L${result.climbLevel} · ${result.climbPoints} pts`:'No climb · 0 pts';$('result-buddy').textContent=`${result.buddyCount} · ${result.buddyPoints} pts`;
   $('result-rp-label').textContent=state.matchType==='playoff'?'Playoff · no RP':state.matchType==='practice'?'Sandbox · no RP':'Practice qualification RP';$('result-rp').textContent=result.rp?`${result.rp.total} / 4`:'—';$('result-rp-details').textContent=result.rp?`Result ${result.rp.result} · HAB docking ${result.rp.docking} · Complete rocket ${result.rp.rocket}`:'';$('result-context').textContent=online?`Red ${state.score.red} · Blue ${state.score.blue}`:result.rp?'Singleplayer practice: RP use the displayed alliance scores.':'';

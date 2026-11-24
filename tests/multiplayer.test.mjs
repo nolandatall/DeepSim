@@ -85,15 +85,18 @@ test('alliance members share per-bay presets, with cargo defaults and server-enf
 test('persistent rooms push simulation state, acknowledge input and return both drivers to the lobby on abort',{timeout:4000},async()=>{
   let now=10000;
   const handle=createRoomAPI(createMemoryRoomStore(),{
-    push:true,clock:()=>now,randomHex:size=>randomBytes(size).toString('hex')
+    push:true,defaultConnection:'server',clock:()=>now,randomHex:size=>randomBytes(size).toString('hex')
   });
   const post=body=>handle(new Request('http://localhost/api/multiplayer',{
     method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)
   }));
   const from=(seat,type,body)=>post({code:seat.code,token:seat.token,type,...body});
-  const host=await (await post({type:'create',server:true})).json();
-  const guest=await (await post({type:'join',code:host.code,server:true})).json();
-  const started=await (await from(host,'start',{useServer:true})).json();
+  const host=await (await post({type:'create',server:true,direct:true,options:{name:'Regional room'}})).json();
+  const guest=await (await post({type:'join',code:host.code,server:true,direct:true})).json();
+  assert.equal(host.options.connection,'server');
+  await from(guest,'signal',{sdp:'v=0\r\nanswer'});
+  const started=await (await from(host,'start',{directPeers:[guest.seatId]})).json();
+  assert.equal(started.transport,'server');
   assert.equal(started.push,true);
   const {round}=started;
   assert.equal((await post({code:host.code,type:'stream',round})).status,401);

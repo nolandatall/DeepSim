@@ -16,7 +16,6 @@ export function rankingPoints(s){
 }
 export function resultBreakdown(s){
  const b=s.breakdown||{},hatches=s.scored?.hatch||0,cargo=s.scored?.cargo||0;
- const dq=s.rules?.cards?.[s.matchType==='playoff'?s.alliance:s.playerId??'local']==='red';
- const total=dq?0:s.score[s.alliance],rp=dq&&s.matchType==='qualification'?{result:0,docking:0,rocket:0,total:0}:s.rankingPoints?.[s.alliance]??rankingPoints(s)?.[s.alliance]??null;
- return {hatches,cargo,hatchPoints:hatches*2,cargoPoints:cargo*3,presetCargo:Math.round((b.preset||0)/3),presetPoints:b.preset||0,sandstorm:b.sandstorm||0,climbPoints:b.hab||0,climbLevel:({0:0,3:1,6:2,12:3})[b.hab||0]||0,buddyPoints:b.buddy||0,buddyCount:Math.round((b.buddy||0)/12),total,rp,dq};
+ const total=s.score[s.alliance],rp=s.rankingPoints?.[s.alliance]??rankingPoints(s)?.[s.alliance]??null;
+ return {hatches,cargo,hatchPoints:hatches*2,cargoPoints:cargo*3,presetCargo:Math.round((b.preset||0)/3),presetPoints:b.preset||0,sandstorm:b.sandstorm||0,climbPoints:b.hab||0,climbLevel:({0:0,3:1,6:2,12:3})[b.hab||0]||0,buddyPoints:b.buddy||0,buddyCount:Math.round((b.buddy||0)/12),total,rp};
 }

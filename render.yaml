@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: deepsim
+    runtime: node
+    region: oregon
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run start:lan
+    healthCheckPath: /api/multiplayer
+    envVars:
+      - key: DEEPSIM_DEFAULT_CONNECTION
+        value: server

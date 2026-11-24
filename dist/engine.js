@@ -737,9 +737,6 @@ export function tickRoomMatch(drivers,inputs,dt=1/60){
     }
     if(world.elapsed>=158-1e-8){
       for(const driver of drivers){driver.elapsed=158;finish(driver);}
-      if(world.matchType==='playoff')for(const alliance of ['red','blue']){
-        if(world.rules?.cards?.[alliance]==='red')world.score[alliance]=0;
-      }
       const finalRanking=rankingPoints(world);
       for(const driver of drivers)driver.rankingPoints=finalRanking;
       return;
@@ -823,13 +820,10 @@ export function validateReplay(data){
       for(const team of ['red','blue']){
         clean.rules.points[team]=clamp(Number(s.rules.points?.[team])||0,0,99999);
         clean.rules.rocketRP[team]=s.rules.rocketRP?.[team]===true;
-        if(['yellow','red'].includes(s.rules.cards?.[team]))clean.rules.cards[team]=s.rules.cards[team];
       }
-      if(['yellow','red'].includes(s.rules.cards?.local))clean.rules.cards.local=s.rules.cards.local;
       const last=s.rules.latest;
-      if(last&&Object.hasOwn(foulDescriptions,last.rule)&&['red','blue'].includes(last.team)&&[0,3,10].includes(last.points)&&Number.isFinite(last.time))
-        clean.rules.latest={rule:last.rule,team:last.team,beneficiary:last.team==='red'?'blue':'red',points:last.points,time:last.time,
-          card:['yellow','red'].includes(last.card)?last.card:undefined};
+      if(last&&Object.hasOwn(foulDescriptions,last.rule)&&['red','blue'].includes(last.team)&&[3,10].includes(last.points)&&Number.isFinite(last.time))
+        clean.rules.latest={rule:last.rule,team:last.team,beneficiary:last.team==='red'?'blue':'red',points:last.points,time:last.time};
     }
     clean.mode=['match','finished','sandbox'].includes(s.mode)?s.mode:'sandbox';clean.matchType=['qualification','playoff','practice'].includes(s.matchType)?s.matchType:clean.mode==='sandbox'?'practice':'qualification';clean.habPoints={red:clamp(Number(s.habPoints?.red)||0,0,100),blue:clamp(Number(s.habPoints?.blue)||0,0,100)};clean.rankingPoints=clean.mode==='finished'?rankingPoints(clean):null;clean.habEvaluationAt=Number.isFinite(s.habEvaluationAt)?clamp(s.habEvaluationAt,153,158):undefined;clean.matchTime=clamp(Number(s.matchTime)||0,0,150);clean.elapsed=frame.time;clean.phase=s.phase||'sandbox';clean.breakdown=s.breakdown&&Object.values(s.breakdown).every(Number.isFinite)?s.breakdown:clean.breakdown;
     return {time:frame.time,state:clean};

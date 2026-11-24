@@ -2,7 +2,7 @@ import {createRoomMatch,PROFILES,serializeRoomMatch} from './dist/engine.js';
 import {stage,view,acceptInput,pendingCommands,applyCommands,advance} from './dist/room-simulation.js';
 import {packRoomPorts} from './dist/room-ports.js';
 import {packRoomPieces} from './dist/room-pieces.js';
-import {alliances as TEAMS,assignedSeats,assignedStarts,elevatedLanes,roomLanes,roomOptions} from './dist/room-lineup.js';
+import {alliances as TEAMS,assignedSeats,assignedStarts,elevatedLanes,roomDefaults,roomLanes,roomOptions} from './dist/room-lineup.js';
 import {canStartL2} from './dist/starts.js';
 import {roomShipPresets,shipBays} from './dist/ship-presets.js';
 import {createRoomStreams} from './multiplayer-streams.mjs';
@@ -266,7 +266,7 @@ function stepServerRoom(room,inbox,time){
   room.match=serializeRoomMatch(room.match);
 }
 
-export function createRoomAPI(store,{clock=Date.now,push=false,randomHex=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)),b=>b.toString(16).padStart(2,'0')).join('')}={}){
+export function createRoomAPI(store,{clock=Date.now,push=false,defaultConnection=roomDefaults.connection,randomHex=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)),b=>b.toString(16).padStart(2,'0')).join('')}={}){
   function frame(room,player,receivedAt,created,revision=0,knownRevision,encoding={}){
     const sentAt=clock();
     const unchanged=room.transport==='server'&&knownRevision===revision&&stage(room)==='match';
@@ -370,7 +370,10 @@ export function createRoomAPI(store,{clock=Date.now,push=false,randomHex=size=>A
       const player=member('1','red',message.profileId,now,randomHex,message.direct,message.server);
       for(let attempt=0;attempt<3;attempt++){
         const room={code:randomHex(5).toUpperCase(),hostId:player.id,nextId:1,players:[player]};
-        if(message.options)Object.assign(room,{directoryId:randomHex(8),options:roomOptions(message.options)});
+        if(message.options)room.directoryId=randomHex(8);
+        if(message.options||defaultConnection!==roomDefaults.connection){
+          room.options=roomOptions({connection:defaultConnection,...message.options});
+        }
         if(await store.insert(room,now+ROOM_TTL))return reply(room,player,now,true);
       }
       return error('Could not open a room. Try again shortly.',503);
