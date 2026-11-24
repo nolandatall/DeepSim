@@ -560,8 +560,17 @@ function tryDriveHeading(s,r,heading){
 function manualDrive(s,p,input,dt){
   const r=s.robot,oldHeading=r.heading;
   const bumped=r.bumpCoast>0;
-  if(bumped)r.bumpCoast=Math.max(0,r.bumpCoast-dt);
-  updateDrive(r,p,input,s.speedScale,s.turnScale||1,s.acceleration||12,s.driveFrame,dt,bumped?1.55:1.8);
+  let neutralBrake=bumped?1.55:1.8;
+  if(bumped){
+    r.bumpCoast=Math.max(0,r.bumpCoast-dt);
+    // Let the ramp carry a bump's downhill momentum while the wheels coast.
+    if(r.y<.23&&(r.pitch||r.roll)){
+      const sin=Math.sin(oldHeading),cos=Math.cos(oldHeading);
+      const descent=r.pitch*(r.vx*sin+r.vz*cos)-r.roll*(r.vx*cos-r.vz*sin);
+      if(descent>.02)neutralBrake=.85;
+    }
+  }
+  updateDrive(r,p,input,s.speedScale,s.turnScale||1,s.acceleration||12,s.driveFrame,dt,neutralBrake);
   if(s.buddyDeployment>.02){const delta=wrap(r.heading-oldHeading);r.heading=oldHeading+clamp(delta,-.35*dt,.35*dt);r.omega=clamp(r.omega,-.35,.35);}
   const heading=r.heading;r.heading=oldHeading;
   if(!tryDriveHeading(s,r,heading))r.omega=0;

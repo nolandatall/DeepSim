@@ -1,5 +1,5 @@
 import {SHIP_AFT} from './ship-layout.js';
-import {ROBOT_HALF_WIDTH,ROBOT_HALF_LENGTH,ROBOT_CONTACT_MARGIN} from './hab.js';
+import {canTraverse,ROBOT_HALF_WIDTH,ROBOT_HALF_LENGTH,ROBOT_CONTACT_MARGIN} from './hab.js';
 import {BUDDY_FRAME,buddyFramePose} from './buddy-platforms.js';
 import {bumpersNearContact,bumpersSeparatedBy,bumpersWithin} from './robot-contacts.js';
 import {PIN_LIMIT_SECONDS,PIN_RELEASE_METERS,PIN_RESET_SECONDS} from './pin-timing.js';
@@ -88,6 +88,24 @@ function recordHabContact(s,opponent){
   if(s.matchTime+1e-8>=120)s.rules.habAwards[opponent.playerId]=true;
 }
 
+function canPin(pusher,victim,robots,blocked){
+  const {r,intent}=pusher,rr=victim.r;
+  if(toward(intent,r,rr.x,rr.z)<=.20||toward(victim.motion,r,rr.x,rr.z)>=.24)return false;
+  const dx=rr.x-r.x,dz=rr.z-r.z,scale=.09/(Math.hypot(dx,dz)||1);
+  const escape={...rr,x:rr.x+dx*scale,z:rr.z+dz*scale};
+  return !!rr.climb||blocked(escape.x,escape.z,escape.heading)||!canTraverse(rr,escape)||
+    robots.some(third=>third!==pusher&&third!==victim&&bumpersWithin(escape,third.r,0));
+}
+
+function startPin(pusher,victim){
+  const {s,flags}=pusher,id=victim.s.playerId;
+  flags.pins??={};
+  const pin=flags.pins[id];
+  if(pin&&pin.releasedAt==null)return;
+  if(pin&&s.elapsed-pin.releasedAt+1e-8<PIN_RESET_SECONDS)call(s,'G18');
+  flags.pins[id]={start:s.elapsed,next:s.elapsed+PIN_LIMIT_SECONDS};
+}
+
 export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt){
   if(!active(robots[0])||!robots[0].rules)return;
   const pins=robots[0].rules.pins=[];
@@ -101,30 +119,24 @@ export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt
     return {s,r,p,previous:previous[i],flags,intent,motion,edge,extension:extension(s,p),pin:false};
   });
 
-  // Read the same bumper contacts used for physical collision response.
-  for(const [i,j,contact] of contacts){
+  for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
     const a=list[i],b=list[j];
     if(a.s.alliance===b.s.alliance)continue;
+    const contact=contacts.some(([first,second])=>first===i&&second===j);
+    // Tilted bumpers can be held just outside the solver's penetration range.
+    if(!contact&&!bumpersNearContact(a.r,b.r,.025))continue;
     for(const [defender,opponent] of [[a,b],[b,a]]){
-      const {s,r,flags}=defender,otherId=opponent.s.playerId;
+      const {s,r,flags}=defender,rr=opponent.r;
       const aligned=toward(opponent.intent,opponent.r,r.x,r.z);
-      if(defender.edge&&!defenseEdge(defender.previous,s.alliance)&&aligned>.20)flags.forced=s.elapsed;
-      if(ownHab(opponent.r,opponent.s.alliance))recordHabContact(s,opponent.s);
-      const victimSpeed=toward(opponent.motion,r,opponent.r.x,opponent.r.z);
-      const dx=opponent.r.x-r.x,dz=opponent.r.z-r.z,norm=Math.hypot(dx,dz)||1;
-      const escape={...opponent.r,x:opponent.r.x+dx/norm*.09,z:opponent.r.z+dz/norm*.09};
-      const trapped=blocked(escape.x,escape.z,escape.heading)||list.some(third=>third!==defender&&third!==opponent&&bumpersWithin(escape,third.r,0));
-      if(contact.depth>0&&toward(defender.intent,r,opponent.r.x,opponent.r.z)>.20&&victimSpeed<.24&&
-        (trapped||toward(opponent.intent,opponent.r,r.x,r.z)>.20)){
-        flags.pins??={};
-        flags.pins[otherId]??={start:s.elapsed,next:s.elapsed+PIN_LIMIT_SECONDS};
-        const pin=flags.pins[otherId];
-        if(pin.releasedAt!=null){
-          if(s.elapsed-pin.releasedAt+1e-8<PIN_RESET_SECONDS)call(s,'G18');
-          flags.pins[otherId]={start:s.elapsed,next:s.elapsed+PIN_LIMIT_SECONDS};
-        }
-      }
+      if(contact&&defender.edge&&!defenseEdge(defender.previous,s.alliance)&&aligned>.20)flags.forced=s.elapsed;
+      const pressing=toward(defender.intent,r,rr.x,rr.z)>.18||toward(defender.motion,r,rr.x,rr.z)>.18;
+      if((contact||pressing)&&ownHab(rr,opponent.s.alliance))recordHabContact(s,opponent.s);
     }
+    const aPin=a.flags.pins?.[b.s.playerId],bPin=b.flags.pins?.[a.s.playerId];
+    if((aPin&&aPin.releasedAt==null)||(bPin&&bPin.releasedAt==null))continue;
+    const aCanPin=canPin(a,b,list,blocked),bCanPin=canPin(b,a,list,blocked);
+    if(aCanPin&&(!bCanPin||ownHab(b.r,b.s.alliance)))startPin(a,b);
+    else if(bCanPin&&(!aCanPin||ownHab(a.r,a.s.alliance)))startPin(b,a);
   }
 
   for(const item of list){
@@ -146,10 +158,6 @@ export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt
     for(const opponent of list){
       if(s===opponent.s||s.alliance===opponent.s.alliance)continue;
       const otherId=opponent.s.playerId,rr=opponent.r;
-      // The ramp changes bumper height at the facing edges. A pressing robot
-      // within contact tolerance can be stopped short of solver penetration.
-      const pressing=toward(intent,r,rr.x,rr.z)>.18||toward(item.motion,r,rr.x,rr.z)>.18;
-      if(pressing&&ownHab(rr,opponent.s.alliance)&&bumpersNearContact(r,rr,.025))recordHabContact(s,opponent.s);
       if(flags['hab'+otherId]&&!bumpersWithin(r,rr,.07)&&!bumpersNearContact(r,rr,.07))delete flags['hab'+otherId];
       const pin=flags.pins?.[otherId];
       if(pin){

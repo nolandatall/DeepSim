@@ -26,8 +26,8 @@ function contactPoint(a,b){
  return {x:(a.x+b.x)/2,z:(a.z+b.z)/2};
 }
 function bumperAxis(a,b,clearance=0,checkHeight=true){
- if(checkHeight&&Math.min(a.y+.25,b.y+.25)<=Math.max(a.y+.025,b.y+.025))return null;
  if(Math.abs(a.x-b.x)>1.35||Math.abs(a.z-b.z)>1.35)return null;
+ if(checkHeight&&Math.abs(facingHeight(a,b)-facingHeight(b,a))>=.225)return null;
  const aa=axes(a),bb=axes(b),dx=b.x-a.x,dz=b.z-a.z;let depth=Infinity,normal;
  for(const n of [...aa,...bb]){
   const radius=q=>W*Math.abs(dot(n,q[0]))+L*Math.abs(dot(n,q[1]));
@@ -40,6 +40,7 @@ function bumperAxis(a,b,clearance=0,checkHeight=true){
 export function bumperContact(a,b){const axis=bumperAxis(a,b);return axis&&{...axis,point:contactPoint(a,b)};}
 export const bumpersWithin=(a,b,clearance)=>!!bumperAxis(a,b,clearance);
 function facingHeight(robot,other){
+ if(!robot.pitch&&!robot.roll)return robot.y;
  const [across,forward]=axes(robot),delta={x:other.x-robot.x,z:other.z-robot.z};
  const x=Math.max(-W,Math.min(W,dot(delta,across))),z=Math.max(-L,Math.min(L,dot(delta,forward)));
  const pitch=robot.pitch||0,roll=robot.roll||0;

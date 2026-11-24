@@ -8,5 +8,5 @@ export function pinProgress(pin,elapsed){
   const limit=released?PIN_RESET_SECONDS:PIN_LIMIT_SECONDS;
   const progress=Math.max(0,Math.min(1,age/limit));
   if(released)return {progress,color:0x78d9ff};
-  return {progress:pin.fouled?1:Math.min(.99,progress),color:age>=4||pin.fouled?0xff4c59:0xffd374};
+  return {progress:pin.fouled?1:Math.min(.99,progress),color:progress>=.5||pin.fouled?0xff4c59:0xffd374};
 }

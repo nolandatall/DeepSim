@@ -9,6 +9,7 @@ import {shipCargoRest} from '../dist/ship-layout.js';
 import {bumperContact} from '../dist/robot-contacts.js';
 import {unpackRoomPorts} from '../dist/room-ports.js';
 import {shipBays} from '../dist/ship-presets.js';
+import {groundPose} from '../dist/hab.js';
 
 function endpoints(store=createMemoryRoomStore()){
   let now=0;
@@ -835,6 +836,26 @@ test('equal-mass multiplayer corner hits retain visible yaw and straight impacts
   assert.ok(Math.abs(right.yaw+left.yaw)<1e-5);
   assert.ok(straight.displacement>.066&&straight.displacement<.079);
   assert.ok(Math.abs(straight.yaw)<1e-8);
+});
+
+test('bumper contact carries a pushed robot down the side of either HAB ramp',()=>{
+  for(const alliance of ['red','blue']){
+    const side=alliance==='red'?-1:1;
+    const {drivers}=createRoomMatch([
+      {id:'push',alliance:alliance==='red'?'blue':'red',profileId:'high-swerve'},
+      {id:'passive',alliance,profileId:'high-swerve'}
+    ]);
+    const [pusher,passive]=drivers;
+    for(const driver of drivers)Object.assign(driver,{elapsed:48,matchTime:45,phase:'teleop',transitionDone:true});
+    Object.assign(pusher.robot,{x:side*6.8,z:.105,heading:0,y:0,held:null});
+    Object.assign(passive.robot,{x:side*6.8,z:1.12,heading:0,y:0,held:null});
+    for(let i=0;i<30;i++)for(const {robot} of drivers)groundPose(robot,1/60);
+    for(let i=0;i<180;i++)tickRoomMatch(drivers,{push:{forward:1,referenceHeading:0}});
+    assert.ok(passive.robot.z>1.65,'the passive robot moves past the side lip');
+    assert.ok(passive.robot.y<.23,'the bumper push cannot lift the robot onto a high deck');
+    assert.equal(bumperContact(pusher.robot,passive.robot),null);
+    assert.deepEqual(pusher.rules.pins,[]);
+  }
 });
 
 test('off-center pushes pivot an idle robot against either HAB riser without lifting it onto the next level',()=>{

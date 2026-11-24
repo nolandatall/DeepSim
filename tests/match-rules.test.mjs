@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createState,createRoomMatch,drop,place,profileFor,robotBlocked,tick,tickRoomMatch} from '../dist/engine.js';
 import {judgeMatch} from '../dist/match-rules.js';
+import {groundPose} from '../dist/hab.js';
 import {pinProgress} from '../dist/pin-timing.js';
 import {createPinRings} from '../dist/pin-rings.js';
 import {resultBreakdown} from '../dist/match-results.js';
@@ -134,6 +135,33 @@ test('G18 leaves a legal moving bumper push alone and calls a pin after five sec
   assert.equal(a.rules.points.blue,3);
 });
 
+test('only the driver trapping an opposing robot against a HAB riser gets a pin count',()=>{
+  for(const alliance of ['red','blue']){
+    const opponent=alliance==='red'?'blue':'red',side=opponent==='red'?-1:1;
+    const drivers=room(alliance,opponent),[pusher,victim]=drivers;
+    Object.assign(pusher.robot,{x:side*5.64,z:0,heading:0,held:null});
+    Object.assign(victim.robot,{x:side*6.54,z:0,heading:0,held:null});
+    for(let i=0;i<30;i++)for(const {robot} of drivers)groundPose(robot,1/60);
+    const inputs={0:{strafe:side,referenceHeading:0},1:{strafe:-side,referenceHeading:0}};
+    // Both drivers press into almost touching bumpers at the ramp edge.
+    judgeMatch(drivers,drivers.map(s=>({...s.robot})),inputs,[],profileFor,robotBlocked,1/60);
+    assert.deepEqual(pusher.rules.pins.map(pin=>[pin.pinner,pin.target]),[[pusher.playerId,victim.playerId]]);
+    assert.deepEqual(pusher.rules.points,{[alliance]:0,[opponent]:3});
+    for(let i=0;i<301;i++)tickRoomMatch(drivers,inputs);
+    assert.equal(pusher.rules.latest.rule,'G18');
+    assert.equal(pusher.rules.latest.team,alliance);
+    assert.deepEqual(pusher.rules.points,{[alliance]:0,[opponent]:6});
+  }
+});
+
+test('opposing drive inputs alone cannot start a pin in open space',()=>{
+  const drivers=room('red','blue'),[a,b]=drivers;
+  a.robot.x=-1.88;b.robot.x=-1;
+  const input={0:{strafe:1,referenceHeading:0},1:{strafe:-1,referenceHeading:0}};
+  judgeMatch(drivers,drivers.map(s=>({...s.robot})),input,[[0,1,{depth:.02}]],profileFor,robotBlocked,1/60);
+  assert.deepEqual(a.rules.pins,[]);
+});
+
 test('a prolonged pin gives the opponent foul points while both alliances keep their playoff scores',()=>{
   const drivers=room('red','blue'),[a,b]=drivers;
   for(const driver of drivers)driver.matchType='playoff';
@@ -169,7 +197,8 @@ test('G18 measures the bumper gap, retains short retreats, and penalizes an earl
   step(0,true);
   const pin=a.rules.pins[0];
   assert.equal(pin.target,b.playerId);
-  assert.equal(pinProgress(pin,pin.start+4.5).color,0xff4c59);
+  assert.equal(pinProgress(pin,pin.start+2.49).color,0xffd374);
+  assert.equal(pinProgress(pin,pin.start+2.5).color,0xff4c59);
   assert.ok(pinProgress(pin,pin.start+5).progress<1);
   a.robot.x=b.robot.x-2.70;
   step(5,false);
