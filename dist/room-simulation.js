@@ -1,3 +1,4 @@
+import {roomShipPresets} from './ship-presets.js';
 import {applyDuelAction,linkMatch,serializeRoomMatch,tickRoomMatch} from './engine.js';
 import {assignedSeats,assignedStarts,roomOptions} from './room-lineup.js';
 
@@ -28,6 +29,7 @@ export function view(room,member,now,includeState=true){
   };
   if(current==='lobby'){
     result.options=roomOptions(room.options);
+    result.shipPresets=roomShipPresets(room.shipPresets);
     if(result.options.visibility==='public')result.publicId=room.directoryId;
   }
   if(room.match&&includeState){

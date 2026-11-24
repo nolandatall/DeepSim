@@ -2,6 +2,7 @@ import {canStartL2,defaultStart} from './starts.js';
 
 export const alliances=['red','blue'];
 export const roomLanes=[0,1,2];
+export const seatRoles=['Alliance captain','First pick','Second pick'];
 export const elevatedLanes=[0,2];
 export const roomDefaults={name:'Deep Space room',visibility:'private',connection:'auto',matchType:'playoff',preload:'hatch',sandstormView:'robot'};
 

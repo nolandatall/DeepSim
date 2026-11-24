@@ -1,4 +1,4 @@
-import {alliances,elevatedLanes,roomLanes} from './room-lineup.js';
+import {alliances,elevatedLanes,roomLanes,seatRoles} from './room-lineup.js';
 
 const labelFor={red:'Red',blue:'Blue'};
 
@@ -23,9 +23,10 @@ export function createLobbyLineup(root,{list,map,profileName,supportsL2,move}){
       button.style.top=[36.6,50,63.4][slot]+'%';
       map.append(button);
     }else{
-      const row=document.createElement('li'),name=document.createElement('span'),tags=document.createElement('span');
+      const row=document.createElement('li'),driverLabel=document.createElement('span'),role=document.createElement('small'),name=document.createElement('span'),tags=document.createElement('span');
+      role.className='driver-role';role.textContent=seatRoles[slot];
       button.className='driver-slot';tags.className='driver-tags';
-      button.append(name,tags);row.append(button);list(team).append(row);
+      driverLabel.append(role,name);button.append(driverLabel,tags);row.append(button);list(team).append(row);
       Object.assign(item,{row,name,tags});
     }
     nodes.push(item);
@@ -61,8 +62,8 @@ export function createLobbyLineup(root,{list,map,profileName,supportsL2,move}){
       button.dataset.player=p?.id??'';
       button.dataset.roomDrag=String(!!canSelect&&!busy);
       button.dataset.seatSelected=String(!!p&&selected===p.id);
-      const location=level?' HAB L'+level+' lane ': ' roster seat ';
-      button.setAttribute('aria-label',labelFor[team]+location+(slot+1)+', '+text+(detail?', '+detail:''));
+      const location=level?'HAB L'+level+' lane '+(slot+1):seatRoles[slot];
+      button.setAttribute('aria-label',labelFor[team]+' '+location+', '+text+(detail?', '+detail:''));
       button.setAttribute('aria-pressed',button.dataset.seatSelected);
     }
   }

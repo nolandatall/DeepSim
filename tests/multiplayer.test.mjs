@@ -23,6 +23,39 @@ function endpoints(store=createMemoryRoomStore()){
     step:ms=>{now+=ms;},read:code=>store.read(code,now)};
 }
 
+test('alliance members share per-bay presets, with cargo defaults and server-enforced ownership',async()=>{
+  for(const connection of ['direct','server']){
+    const {post,from}=endpoints();
+    const direct=connection==='direct';
+    const host=await post({type:'create',server:true,direct});
+    const blue=await post({type:'join',code:host.code,server:true,direct});
+    const red=await post({type:'join',code:host.code,server:true,direct});
+    const sideA='red-ship-0.63--0.708',sideB='red-ship-1.42-0.708',front='red-ship-front-0.37';
+    assert.equal(host.shipPresets[sideA],'cargo');
+    assert.equal((await from(blue,'ship-presets',{changes:{[sideA]:'hatch'}})).status,400);
+    assert.equal((await from(red,'ship-presets',{changes:{[front]:'hatch'}})).status,400);
+    const edits=await Promise.all([
+      from(host,'ship-presets',{changes:{[sideA]:'hatch'}}),
+      from(red,'ship-presets',{changes:{[sideB]:'hatch'}})
+    ]);
+    assert.ok(edits.every(edit=>edit.status===200));
+    const synced=await from(red,'sync');
+    assert.equal(synced.shipPresets[sideA],'hatch');
+    assert.equal(synced.shipPresets[sideB],'hatch');
+    if(direct)for(const guest of [blue,red])await from(guest,'signal',{sdp:'v=0\r\nanswer'});
+    const started=await from(host,'start',{useServer:!direct,directPeers:[blue.seatId,red.seatId]});
+    assert.equal(started.transport,connection);
+    const ports=direct?createRoomMatch(started.roster,{...started.options,shipPresets:started.shipPresets}).field.ports:started.state.ports;
+    for(const id of [sideA,sideB]){
+      const port=ports.find(p=>p.id===id);
+      assert.equal(port.nullHatch,true);
+      assert.equal(port.cargo,false);
+    }
+    assert.equal(ports.find(p=>p.id===front).cargo,true);
+    assert.equal((await from(red,'ship-presets',{changes:{[sideA]:'cargo'}})).status,409);
+  }
+});
+
 test('persistent rooms push simulation state, acknowledge input and return both drivers to the lobby on abort',{timeout:4000},async()=>{
   let now=10000;
   const handle=createRoomAPI(createMemoryRoomStore(),{

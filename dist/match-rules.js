@@ -1,6 +1,7 @@
 import {SHIP_AFT} from './ship-layout.js';
 import {ROBOT_HALF_WIDTH,ROBOT_HALF_LENGTH,ROBOT_CONTACT_MARGIN} from './hab.js';
 import {BUDDY_FRAME,buddyFramePose} from './buddy-platforms.js';
+import {bumpersWithin} from './robot-contacts.js';
 
 // FIRST 2019 Game and Season Manual, sections 4.2, 5.3 and 8.
 const other=team=>team==='red'?'blue':'red';
@@ -107,8 +108,8 @@ export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt
       if(defender.edge&&!defenseEdge(defender.previous,s.alliance)&&aligned>.20)flags.forced=s.elapsed;
       if(ownHab(opponent.r,opponent.s.alliance)){
         const key='hab'+otherId;
-        if(s.elapsed-(flags[key]??-Infinity)>.25)call(s,'G13');
-        flags[key]=s.elapsed;
+        if(!flags[key])call(s,'G13');
+        flags[key]=true;
         if(s.matchTime+1e-8>=120)s.rules.habAwards[otherId]=true;
       }
       const victimSpeed=toward({x:(opponent.r.x-opponent.previous.x)/dt,z:(opponent.r.z-opponent.previous.z)/dt},r,opponent.r.x,opponent.r.z);
@@ -148,6 +149,8 @@ export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt
     for(const opponent of list){
       if(s===opponent.s||s.alliance===opponent.s.alliance)continue;
       const otherId=opponent.s.playerId,rr=opponent.r;
+      // Keep the same call latched through tiny gaps from contact separation.
+      if(flags['hab'+otherId]&&!bumpersWithin(r,rr,.07))delete flags['hab'+otherId];
       const pin=flags.pins?.[otherId];
       if(pin){
         const distance=Math.hypot(r.x-rr.x,r.z-rr.z);

@@ -25,19 +25,20 @@ function contactPoint(a,b){
  if(Math.abs(area)>1e-12)return {x:x/(3*area),z:z/(3*area)};
  return {x:(a.x+b.x)/2,z:(a.z+b.z)/2};
 }
-function bumperAxis(a,b){
+function bumperAxis(a,b,clearance=0){
  if(Math.min(a.y+.25,b.y+.25)<=Math.max(a.y+.025,b.y+.025))return null;
  if(Math.abs(a.x-b.x)>1.35||Math.abs(a.z-b.z)>1.35)return null;
  const aa=axes(a),bb=axes(b),dx=b.x-a.x,dz=b.z-a.z;let depth=Infinity,normal;
  for(const n of [...aa,...bb]){
   const radius=q=>W*Math.abs(dot(n,q[0]))+L*Math.abs(dot(n,q[1]));
-  const d=dx*n.x+dz*n.z,overlap=radius(aa)+radius(bb)-Math.abs(d);
+  const d=dx*n.x+dz*n.z,overlap=radius(aa)+radius(bb)+clearance-Math.abs(d);
   if(overlap<=0)return null;
   if(overlap<depth){depth=overlap;const sign=d<0?-1:1;normal={x:n.x*sign,z:n.z*sign};}
  }
  return {...normal,depth};
 }
 export function bumperContact(a,b){const axis=bumperAxis(a,b);return axis&&{...axis,point:contactPoint(a,b)};}
+export const bumpersWithin=(a,b,clearance)=>!!bumperAxis(a,b,clearance);
 const chassisMass=r=>Math.max(35,Math.min(85,Number(r.massKg)||60));
 export const robotMass=r=>chassisMass(r)+Math.max(0,Math.min(170,r.payloadMassKg||0));
 export const robotInertia=r=>chassisMass(r)*(W*W+L*L)/3+Math.max(0,Number(r.payloadInertia)||0);

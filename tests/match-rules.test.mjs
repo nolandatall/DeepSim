@@ -53,6 +53,26 @@ test('G13 uses the entire bumper footprint and only grants climb credit in endga
   }
 });
 
+test('G13 charges once for sustained contact and rearms after real separation',()=>{
+  const drivers=room('red','blue'),[a,b]=drivers;
+  Object.assign(a.robot,{x:5.60,z:3,heading:Math.PI/2});
+  Object.assign(b.robot,{x:6.52,z:3,heading:-Math.PI/2});
+  const step=contacts=>judgeMatch(drivers,drivers.map(s=>({...s.robot})),{},contacts,profileFor,robotBlocked,1/60);
+  const contacts=[[0,1,{depth:.02}]];
+  step(contacts);
+  a.robot.x-=.10;
+  a.elapsed+=.4;
+  step([]);
+  a.robot.x+=.10;
+  step(contacts);
+  assert.equal(a.rules.points.blue,3);
+  a.robot.x-=.5;
+  step([]);
+  a.robot.x+=.5;
+  step(contacts);
+  assert.equal(a.rules.points.blue,6);
+});
+
 test('G16 calls sustained rocket contact only in qualifications and the final twenty seconds',()=>{
   for(const [matchType,elapsed,turn,expected] of [['qualification',133,0,3],['qualification',131,0,0],['playoff',133,0,0],['qualification',133,1,0]]){
     const s=createState('high-swerve','red',undefined,'match',{matchType});

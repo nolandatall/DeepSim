@@ -2,6 +2,11 @@ export const SHIP_SIDE_X=[.63,1.42,2.21],SHIP_SIDE_Z=[-.708,.708],SHIP_FRONT_Z=[
 export function shipBays(alliance){
   return [...SHIP_SIDE_Z.flatMap((z,row)=>SHIP_SIDE_X.map((x,col)=>({id:`${alliance}-ship-${x}-${z}`,label:`Side ${row===0?'A':'B'}${col+1}`,front:false,row,col}))),...SHIP_FRONT_Z.map((z,col)=>({id:`${alliance}-ship-front-${z}`,label:`Front ${col+1}`,front:true,row:0,col}))];
 }
+export function roomShipPresets(selection){
+  return Object.fromEntries(['red','blue'].flatMap(team=>shipBays(team).map(bay=>[
+    bay.id,!bay.front&&selection?.[bay.id]==='hatch'?'hatch':'cargo'
+  ])));
+}
 export function normalizeShipPresets(input,mode='match'){
   const result={};for(const alliance of ['red','blue'])for(const bay of shipBays(alliance)){
     const value=input?.[bay.id];

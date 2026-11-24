@@ -694,7 +694,7 @@ export function createRoomMatch(players,settings){
     const profile=profileFor(player);
     const startPose=roomStart(profile,player,starts.get(player.id));
     const driver=createState(player.profileId,player.alliance,undefined,'match',{
-      ...options,startingLevel:startPose.level,startPose
+      ...options,shipPresets:settings?.shipPresets,startingLevel:startPose.level,startPose
     });
     driver.playerId=player.id;
     driver.partners=[];

@@ -192,3 +192,9 @@
 .multiplayer-choices h2 { grid-column: 1/-1; }
 .room-marker[data-level="2"] { border-style: solid; }
 #penalty-status { max-width: min(32vw, 21rem); color: #ffd78b; line-height: 1.35; }
+.driver-role { display: block; color: #abd0fd; font-size: .68rem; letter-spacing: .025em; margin-bottom: .18rem; }
+.foul-banner { position: absolute; inset: 5.8rem 0 auto; text-align: center; z-index: 2; pointer-events: none;
+  font-size: clamp(1.2rem, 4vw, 4rem); font-weight: 850; color: rgba(255, 96, 108, .86);
+  text-shadow: 0 2px 12px #101524, 0 0 24px #48131e; letter-spacing: .04em; }
+#room-ship-presets { margin: 0 0 1rem; }
+@media(max-width:700px) { .foul-banner { inset-block-start: 7.8rem; } }

@@ -4,6 +4,7 @@ import {packRoomPorts} from './dist/room-ports.js';
 import {packRoomPieces} from './dist/room-pieces.js';
 import {alliances as TEAMS,assignedSeats,assignedStarts,elevatedLanes,roomLanes,roomOptions} from './dist/room-lineup.js';
 import {canStartL2} from './dist/starts.js';
+import {roomShipPresets,shipBays} from './dist/ship-presets.js';
 import {createRoomStreams} from './multiplayer-streams.mjs';
 
 const CONNECTED_MS=8500;
@@ -110,6 +111,19 @@ function replace(room,player,message,now,randomHex){
       player.seen=now;
       return {member:player,dirty:true};
     }
+    case 'ship-presets': {
+      if(current!=='lobby')return {response:error('Cargo ship presets are locked for this match.',409)};
+      const changes=Object.entries(message.changes??{});
+      const bays=new Set(shipBays(player.alliance).filter(bay=>!bay.front).map(bay=>bay.id));
+      if(!changes.length||changes.some(([id,value])=>!bays.has(id)||!['cargo','hatch'].includes(value))){
+        return {response:error('Choose Cargo or NULL hatch for a side bay on your alliance ship.',400)};
+      }
+      // The room revision check merges changes to different bays even when
+      // two members save against the same lobby snapshot.
+      room.shipPresets={...room.shipPresets,...Object.fromEntries(changes)};
+      player.seen=now;
+      return {member:player,dirty:true};
+    }
     case 'ready': {
       if(current!=='lobby')return {response:error('The lobby has closed.',409)};
       player.ready=message.ready===true;
@@ -182,7 +196,7 @@ function replace(room,player,message,now,randomHex){
         const start=starts.get(p.id);
         Object.assign(p,{startingLevel:start.level,habLane:start.lane});
       }
-      room.match=serializeRoomMatch(createRoomMatch(room.players,room.options));
+      room.match=serializeRoomMatch(createRoomMatch(room.players,{...room.options,shipPresets:roomShipPresets(room.shipPresets)}));
       room.startsAt=now+3000;
       room.simulatedAt=room.startsAt;
       return {member:player,dirty:true};
@@ -251,6 +265,7 @@ export function createRoomAPI(store,{clock=Date.now,push=false,randomHex=size=>A
       result.transport='direct';
       result.startsAt=room.startsAt;
       result.options=roomOptions(room.options);
+      result.shipPresets=roomShipPresets(room.shipPresets);
       delete result.state;
     }
     if(room.transport==='server'){

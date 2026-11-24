@@ -5,6 +5,8 @@ import {unpackRoomPieces} from './room-pieces.js';
 import {elevatedLanes,roomLanes,roomOptions} from './room-lineup.js';
 import {canStartL2} from './starts.js';
 import {createLobbyLineup} from './lobby-lineup.js';
+import {createShipSetup} from './ship-setup.js';
+import {roomShipPresets} from './ship-presets.js';
 
 const SERVER_POLL_MS=25;
 const pollingLanes=['regular','extra','third','fourth','fifth','sixth'];
@@ -57,6 +59,9 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     supportsL2,
     move:destination=>command({type:'seat',...destination})
   });
+  const shipSetup=createShipSetup(get('room-ship-presets'),(_presets,changes)=>{
+    command({type:'ship-presets',changes});
+  },{allianceOnly:true});
 
   async function request(body){
     const {response,result}=await roomJSON('/api/multiplayer',{
@@ -68,6 +73,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   }
   function setBusy(value){
     busy=value;
+    shipSetup.setBusy(value);
     for(const button of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,startLevel,shuffle,optionsButton])button.disabled=value;
     if(seat&&room)lineup.update(room,value);
     if(!value&&room)start.disabled=!canStart();
@@ -110,6 +116,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     lineup.update(room,busy);
     const own=room.roster.find(player=>player.id===room.seatId);
     if(!own)return;
+    shipSetup.render('match',own.alliance,roomShipPresets(room.shipPresets));
     if(profile.value!==own.profileId)profile.value=own.profileId;
     if(alliance.value!==own.alliance)alliance.value=own.alliance;
     get('multiplayer-alliance-choice').hidden=!room.host;

@@ -303,6 +303,11 @@ function updateUI(){
   const performanceInfo=scene?.performance();if(performanceInfo){$('performance-status').value=performanceInfo.fps+' FPS · Auto '+performanceInfo.scale+'%';$('performance-status').title=performanceInfo.calls+' draw calls';}
   $('red-score').textContent=s.score.red;$('blue-score').textContent=s.score.blue;
   const call=s.rules?.latest,penalty=$('penalty-status');
+  const banner=$('foul-banner');
+  const headline=call&&s.elapsed-call.time<3.5?(call.points===10?'TECH FOUL':call.points===3?'FOUL':call.card?call.card.toUpperCase()+' CARD':''):'';
+  const bannerText=headline?call.team.toUpperCase()+' '+headline:'';
+  if(banner.textContent!==bannerText)banner.textContent=bannerText;
+  banner.hidden=!bannerText;
   const penaltyText=call&&s.elapsed-call.time<6?[call.team.toUpperCase()+' '+call.rule,foulDescriptions[call.rule],
     call.points?'+'+call.points+' '+call.beneficiary.toUpperCase():null,call.card?call.card.toUpperCase()+' CARD':null].filter(Boolean).join(' · '):'';
   if(penalty.textContent!==penaltyText)penalty.textContent=penaltyText;
