@@ -19,8 +19,8 @@ export function view(room,member,now,includeState=true){
   const result={
     code:room.code,seatId:member.id,alliance:member.alliance,host:member.id===room.hostId,
     round:room.round||0,hostId:room.hostId,
-    roster:room.players.map(({id,alliance,profileId,seen,slot,ready,facing,startingLevel,habLane})=>({
-      id,alliance,profileId,connected:now-seen<CONNECTED_MS,slot:slots?.get(id)??slot,ready:!!ready,facing,
+    roster:room.players.map(({id,alliance,profileId,seen,slot,ready,facing,startingLevel,habLane,awaitingReturn})=>({
+      id,alliance,profileId,connected:!awaitingReturn&&now-seen<CONNECTED_MS,slot:slots?.get(id)??slot,ready:!!ready,facing,
       startingLevel:starts?.get(id)?.level??startingLevel??1,habLane:starts?.get(id)?.lane??habLane??slot
     })),
     countdown:room.match?Math.max(0,(room.startsAt-now)/1000):0,

@@ -223,7 +223,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     }else{
       direct.pollLobby(next);refreshLobby();
       if(roundChanged){
-        status.textContent='The host aborted the match.';
+        status.textContent=previous?.stage==='finished'?'Back in the match room.':'The host aborted the match.';
         onConnection('');
         onLobby();
         schedule();
@@ -485,7 +485,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     if(key==='referenceHeading'&&!a.forward&&!a.strafe)return false;
     return Math.abs((a[key]||0)-(b[key]||0))>threshold;
   });
-  return {open,leave,canAbort,async abortMatch(){
+  return {open,leave,canAbort,returnRoom:onError=>command({type:'return-room'},onError),async abortMatch(){
     if(!canAbort()||busy)return;
     const current=generation;
     setBusy(true);

@@ -13,7 +13,7 @@ export const SERVER_CLOCK_FAILOVER_MS=170;
 const ROOM_TTL=15*60_000;
 const allowedProfiles=new Set(PROFILES.filter(profile=>!profile.buddyCapacity).map(profile=>profile.id));
 const supportsL2=id=>canStartL2(PROFILES.find(p=>p.id===id)||{});
-const online=(member,now)=>now-member.seen<CONNECTED_MS;
+const online=(member,now)=>!member.awaitingReturn&&now-member.seen<CONNECTED_MS;
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const error=(message,status)=>json({error:message},status);
 
@@ -50,7 +50,7 @@ function returnToLobby(room,now,directPeers){
   delete room.clockSeat;
   delete room.startsAt;
   delete room.simulatedAt;
-  // A delayed input packet from the aborted match cannot affect the rematch.
+  // A delayed input packet from the previous match cannot affect a rematch.
   room.round=(room.round||0)+1;
 }
 function replace(room,player,message,now,randomHex){
@@ -73,7 +73,8 @@ function replace(room,player,message,now,randomHex){
   const current=stage(room);
   if(current==='abandoned')return {member:player};
   if(message.type==='abort'&&(player.id!==room.hostId||player.left))return {response:error('Only the host can abort the match.',403)};
-  if(message.round!==undefined&&message.round!==(room.round||0)&&message.type!=='leave')return {member:player};
+  if(message.round!==undefined&&message.round!==(room.round||0)&&message.type!=='leave'&&
+    !(message.type==='return-room'&&current==='lobby'&&message.round===(room.round||0)-1))return {member:player};
   switch(message.type){
     case 'signal': {
       if(current!=='lobby'||!player.direct)return {response:error('The direct link setup has closed.',409)};
@@ -205,6 +206,20 @@ function replace(room,player,message,now,randomHex){
       if(current==='lobby')return {member:player};
       if(current!=='match')return {response:error('This match has already ended.',409)};
       returnToLobby(room,now,Array.isArray(message.directPeers)?message.directPeers:[]);
+      return {member:player,dirty:true};
+    }
+    case 'return-room': {
+      if(player.left)return {response:error('Your seat is no longer available.',401)};
+      if(current!=='lobby'){
+        // In Direct mode the browser owns the simulation. The room server
+        // can reopen after the full match and HAB evaluation window elapsed.
+        if(current!=='finished'&&!(room.transport==='direct'&&now>=room.startsAt+158_000))
+          return {response:error('The match is still running.',409)};
+        returnToLobby(room,now,[]);
+        for(const driver of room.players)Object.assign(driver,{awaitingReturn:true,seen:now});
+      }
+      player.seen=now;
+      delete player.awaitingReturn;
       return {member:player,dirty:true};
     }
     case 'leave':

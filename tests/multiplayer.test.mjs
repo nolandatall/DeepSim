@@ -23,6 +23,32 @@ function endpoints(store=createMemoryRoomStore()){
     step:ms=>{now+=ms;},read:code=>store.read(code,now)};
 }
 
+test('players can return from Server and Direct results to the same room and keep their seats',async()=>{
+  for(const transport of ['server','direct']){
+    const {post,from,step}=endpoints(),direct=transport==='direct';
+    const host=await post({type:'create',server:true,direct});
+    const guest=await post({type:'join',code:host.code,server:true,direct});
+    if(direct)await from(guest,'signal',{sdp:'v=0\r\nanswer'});
+    const started=await from(host,'start',{useServer:!direct,directPeers:[guest.seatId]});
+    assert.equal(started.transport,transport);
+    assert.equal((await from(guest,'return-room',{round:0})).status,409);
+    step(161_500);
+    if(!direct)assert.equal((await from(host,'server-sync')).stage,'finished');
+    const reopened=await from(guest,'return-room',{round:0});
+    assert.equal(reopened.stage,'lobby');
+    assert.equal(reopened.round,1);
+    assert.equal(reopened.code,host.code);
+    assert.equal(reopened.roster.find(p=>p.id===guest.seatId).connected,true);
+    assert.equal(reopened.roster.find(p=>p.id===host.seatId).connected,false);
+    const returnedHost=await from(host,'return-room',{round:0});
+    assert.equal(returnedHost.roster.find(p=>p.id===host.seatId).connected,true);
+    assert.equal(returnedHost.roster.find(p=>p.id===guest.seatId).connected,true);
+    const restarted=await from(host,'start',{round:1,useServer:true});
+    assert.equal(restarted.stage,'match');
+    assert.equal(restarted.roster.length,2);
+  }
+});
+
 test('alliance members share per-bay presets, with cargo defaults and server-enforced ownership',async()=>{
   for(const connection of ['direct','server']){
     const {post,from}=endpoints();
