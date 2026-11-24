@@ -1,5 +1,5 @@
-import {roomShipPresets} from './ship-presets.js';
-import {applyDuelAction,linkMatch,serializeRoomMatch,tickRoomMatch} from './engine.js';
+import {normalizeShipPresets} from './ship-presets.js';
+import {applyDuelAction,linkMatch,normalizePreload,profileFor,serializeRoomMatch,tickRoomMatch} from './engine.js';
 import {assignedSeats,assignedStarts,roomOptions} from './room-lineup.js';
 
 const STEP_MS=1000/60;
@@ -16,12 +16,14 @@ export function stage(room){
 export function view(room,member,now,includeState=true){
   const current=stage(room),slots=current==='lobby'?assignedSeats(room.players):null;
   const starts=current==='lobby'?assignedStarts(room.players):null;
+  const includePreload=current==='lobby'||room.transport==='direct';
   const result={
     code:room.code,seatId:member.id,alliance:member.alliance,host:member.id===room.hostId,
     round:room.round||0,hostId:room.hostId,
-    roster:room.players.map(({id,alliance,profileId,seen,slot,ready,facing,startingLevel,habLane,awaitingReturn})=>({
+    roster:room.players.map(({id,alliance,profileId,seen,slot,ready,facing,startingLevel,habLane,awaitingReturn,preload})=>({
       id,alliance,profileId,connected:!awaitingReturn&&now-seen<CONNECTED_MS,slot:slots?.get(id)??slot,ready:!!ready,facing,
-      startingLevel:starts?.get(id)?.level??startingLevel??1,habLane:starts?.get(id)?.lane??habLane??slot
+      startingLevel:starts?.get(id)?.level??startingLevel??1,habLane:starts?.get(id)?.lane??habLane??slot,
+      preload:includePreload?normalizePreload(preload??room.options?.preload,profileFor({profileId})):undefined
     })),
     countdown:room.match?Math.max(0,(room.startsAt-now)/1000):0,
     stage:current,actionAck:member.actionAck||0,
@@ -29,7 +31,7 @@ export function view(room,member,now,includeState=true){
   };
   if(current==='lobby'){
     result.options=roomOptions(room.options);
-    result.shipPresets=roomShipPresets(room.shipPresets);
+    result.shipPresets=normalizeShipPresets(room.shipPresets);
     if(result.options.visibility==='public')result.publicId=room.directoryId;
   }
   if(room.match&&includeState){

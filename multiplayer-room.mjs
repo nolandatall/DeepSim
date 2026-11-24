@@ -1,10 +1,10 @@
-import {createRoomMatch,PROFILES,serializeRoomMatch} from './dist/engine.js';
+import {createRoomMatch,normalizePreload,profileFor,PROFILES,serializeRoomMatch} from './dist/engine.js';
 import {stage,view,acceptInput,pendingCommands,applyCommands,advance} from './dist/room-simulation.js';
 import {packRoomPorts} from './dist/room-ports.js';
 import {packRoomPieces} from './dist/room-pieces.js';
 import {alliances as TEAMS,assignedSeats,assignedStarts,elevatedLanes,roomDefaults,roomLanes,roomOptions} from './dist/room-lineup.js';
 import {canStartL2} from './dist/starts.js';
-import {roomShipPresets,shipBays} from './dist/ship-presets.js';
+import {normalizeShipPresets,shipBays} from './dist/ship-presets.js';
 import {createRoomStreams} from './multiplayer-streams.mjs';
 
 const CONNECTED_MS=8500;
@@ -102,12 +102,21 @@ function replace(room,player,message,now,randomHex){
       if(player.alliance!==alliance){delete player.slot;resetStart(player);}
       if(!supportsL2(message.profileId)&&player.startingLevel===2)resetStart(player);
       Object.assign(player,{alliance,profileId:message.profileId,seen:now,ready:false});
+      player.preload=normalizePreload(player.preload??room.options?.preload,profileFor(player));
       setSeats(room.players);
+      return {member:player,dirty:true};
+    }
+    case 'preload': {
+      if(current!=='lobby')return {response:error('Starting pieces are locked for this match.',409)};
+      const preload=normalizePreload(message.preload,profileFor(player));
+      if(preload!==message.preload)return {response:error('Choose a starting piece supported by your robot.',400)};
+      Object.assign(player,{preload,seen:now,ready:false});
       return {member:player,dirty:true};
     }
     case 'room-options': {
       if(current!=='lobby'||player.id!==room.hostId)return {response:error('Only the host can change room options.',403)};
-      room.options=roomOptions({...room.options,...message.options});
+      // Preserve the fallback for rooms created before drivers had individual choices.
+      room.options={...roomOptions({...room.options,...message.options}),preload:room.options?.preload};
       room.directoryId??=randomHex(8);
       player.seen=now;
       return {member:player,dirty:true};
@@ -197,7 +206,7 @@ function replace(room,player,message,now,randomHex){
         const start=starts.get(p.id);
         Object.assign(p,{startingLevel:start.level,habLane:start.lane});
       }
-      room.match=serializeRoomMatch(createRoomMatch(room.players,{...room.options,shipPresets:roomShipPresets(room.shipPresets)}));
+      room.match=serializeRoomMatch(createRoomMatch(room.players,{...room.options,shipPresets:room.shipPresets}));
       room.startsAt=now+3000;
       room.simulatedAt=room.startsAt;
       return {member:player,dirty:true};
@@ -280,7 +289,7 @@ export function createRoomAPI(store,{clock=Date.now,push=false,defaultConnection
       result.transport='direct';
       result.startsAt=room.startsAt;
       result.options=roomOptions(room.options);
-      result.shipPresets=roomShipPresets(room.shipPresets);
+      result.shipPresets=normalizeShipPresets(room.shipPresets);
       delete result.state;
     }
     if(room.transport==='server'){

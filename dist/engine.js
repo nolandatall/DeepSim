@@ -42,6 +42,7 @@ const multiplayerDrivers=new WeakMap();
 const scoringDriver=(state,alliance)=>(state.alliance===alliance?state:multiplayerDrivers.get(state)?.find(driver=>driver.alliance===alliance))||state;
 const approach=(a,b,amount)=>a+clamp(b-a,-amount,amount);
 export const profileFor=s=>PROFILES.find(p=>p.id===s.profileId)||PROFILES[0];
+export const normalizePreload=(preload,profile)=>preload==='cargo'&&!profile.hatchOnly?'cargo':preload==='none'?'none':'hatch';
 export const portAnchor=(p,kind='hatch')=>kind==='cargo'&&p.structure==='rocket'?{x:Math.sign(p.x)*2.44+Math.sign(p.nx)*.025,z:Math.sign(p.z)*3.55-Math.sign(p.z)*.52,nx:0,nz:-Math.sign(p.z),y:.70+(p.level-1)*.71}:{x:p.x,z:p.z,nx:p.nx,nz:p.nz,y:kind==='cargo'?1.04:p.structure==='ship'?.48:.48+(p.level-1)*.71};
 export const validPort=p=>p.structure==='ship'?p.level===1:p.structure==='rocket'&&[1,2,3].includes(p.level);
 export const portLabel=(p,kind='hatch')=>(p.structure==='ship'?'Cargo ship':`Rocket L${p.level}`)+(kind==='hatch'?' · hatch':' · cargo');
@@ -62,13 +63,13 @@ export function createState(profileId='elevator',alliance='red',speedScale=undef
   const profile=PROFILES.find(p=>p.id===profileId)||PROFILES[0],side=alliance==='red'?-1:1;
   const handling=normalizeHandling(profile,{...options,speedScale});
   const start=resolveStart(profile,alliance,options),startingLevel=start.level;
-  const preload=options.preload==='cargo'&&!profile.hatchOnly?'cargo':options.preload==='none'?null:'hatch';
+  const preload=normalizePreload(options.preload,profile);
   const ports=makePorts(),score=applyShipPresets(ports,mode,options.shipPresets);
   return {version:12,matchType:mode==='sandbox'?'practice':options.matchType==='playoff'?'playoff':'qualification',habPoints:{red:0,blue:0},rankingPoints:null,alignTimeScale:handling.alignTimeScale,shotSeed:(Number(options.shotSeed)>>>0)||((Math.random()*4294967295)>>>0)||1,profileId:profile.id,alliance,...handling,mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
-    robot:{x:start.x,z:start.z,y:startingLevel===2?.23:.08,heading:start.heading,pitch:0,roll:0,vy:0,vx:0,vz:0,driveVelocity:0,level:1,lift:.48,liftTarget:.48,liftVelocity:0,held:mode==='match'?preload:null,omega:0,impactOmega:0,massKg:handling.massKg,climb:null},
+    robot:{x:start.x,z:start.z,y:startingLevel===2?.23:.08,heading:start.heading,pitch:0,roll:0,vy:0,vx:0,vz:0,driveVelocity:0,level:1,lift:.48,liftTarget:.48,liftVelocity:0,held:mode==='match'&&preload!=='none'?preload:null,omega:0,impactOmega:0,massKg:handling.massKg,climb:null},
     ports,pieces:[...depotCargo(),...(mode==='sandbox'?[-1,1].flatMap(side=>[-1.85,1.85].map(z=>newPiece('hatch',side*4.7,z))):[])],
     score,rules:mode==='match'?newMatchRules():null,scored:{hatch:0,cargo:0},breakdown:{preset:score[alliance],pieces:0,sandstorm:0,hab:0,buddy:0},
-    selectedPiece:profile.hatchOnly?'hatch':options.preload==='cargo'?'cargo':'hatch',events:[],notice:'',noticeId:0,assist:null,action:null,flights:[],startingLevel,l2StartDescent:mode==='match'&&startingLevel===2,sandstormAwarded:false,exitedHab:mode!=='match',climbTarget:profile.climbLevel,driveFrame:'camera',transitionDone:false,
+    selectedPiece:preload==='cargo'?'cargo':'hatch',events:[],notice:'',noticeId:0,assist:null,action:null,flights:[],startingLevel,l2StartDescent:mode==='match'&&startingLevel===2,sandstormAwarded:false,exitedHab:mode!=='match',climbTarget:profile.climbLevel,driveFrame:'camera',transitionDone:false,
     partners:profile.buddyCapacity?makePartners(alliance,mode==='match'):[],buddyArmed:false,buddyRaised:false,buddyDeployment:0,buddyRampFold:0,buddyUnloading:false};
 }
 function announce(s,text){s.notice=text;s.noticeId++;}
@@ -694,7 +695,7 @@ export function createRoomMatch(players,settings){
     const profile=profileFor(player);
     const startPose=roomStart(profile,player,starts.get(player.id));
     const driver=createState(player.profileId,player.alliance,undefined,'match',{
-      ...options,shipPresets:settings?.shipPresets,startingLevel:startPose.level,startPose
+      ...options,preload:player.preload??settings?.preload,shipPresets:settings?.shipPresets,startingLevel:startPose.level,startPose
     });
     driver.playerId=player.id;
     driver.partners=[];

@@ -1,4 +1,4 @@
-# DeepSim 0.9.58
+# DeepSim 0.9.59
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -17,7 +17,7 @@ The launcher uses an installed Node.js, or the existing Codex Node runtime on th
 3. Choose a robot and alliance. Each side has three seats. The host can start with the connected roster, including uneven teams or a solo practice match.
 4. The game uses the usual DeepSim driver controls. The match clock continues while a driver has a menu open or disconnects.
 
-The multiplayer roster labels the three seats Alliance captain, First pick, and Second pick. In the room, every driver can edit their own alliance’s cargo ship presets. Each side bay defaults to cargo and can be changed to a NULL hatch. The two front bays always start with cargo.
+The multiplayer roster labels the three seats Alliance captain, First pick, and Second pick. Each driver chooses the starting piece for their own robot under **Your setup**. In the room, every driver can edit their own alliance’s cargo ship presets. Each side bay defaults to a NULL hatch and can be changed to cargo. The two front bays always start with cargo, as specified by the 2019 field setup rules. [FIRST 2019 Game Manual, Section 5.1.1](https://firstfrc.blob.core.windows.net/frc2019/Manual/Sections/Section05.pdf)
 
 The local launcher remains available. To host on a local network, run `npm run start:lan` and use the same printed LAN address on each computer.
 

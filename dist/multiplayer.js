@@ -6,7 +6,6 @@ import {elevatedLanes,roomLanes,roomOptions} from './room-lineup.js';
 import {canStartL2} from './starts.js';
 import {createLobbyLineup} from './lobby-lineup.js';
 import {createShipSetup} from './ship-setup.js';
-import {roomShipPresets} from './ship-presets.js';
 
 const SERVER_POLL_MS=25;
 const pollingLanes=['regular','extra','third','fourth','fifth','sixth'];
@@ -32,7 +31,8 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   let lastInput={},lastSentAt=0,lastSuccessAt=0,lastCommandSent=0,lastMailboxAt=0,serverTimer;
   let serverStream,receivingPush=false,nextStreamAt=0,serverRtt=0;
   const ready=get('multiplayer-ready'),facing=get('multiplayer-facing'),shuffle=get('multiplayer-shuffle');
-  const startLevel=get('multiplayer-start-level');
+  const startLevel=get('multiplayer-start-level'),preload=get('multiplayer-preload');
+  const cargoPreload=preload.querySelector('[value="cargo"]');
   const optionsButton=get('multiplayer-options'),optionsDialog=get('room-options-dialog'),optionsForm=get('room-options-form');
   const startDialog=get('room-start-dialog'),directory=get('multiplayer-directory');
   const query=new URLSearchParams(location.search);
@@ -75,7 +75,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   function setBusy(value){
     busy=value;
     shipSetup.setBusy(value);
-    for(const button of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,startLevel,shuffle,optionsButton])button.disabled=value;
+    for(const control of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,startLevel,preload,shuffle,optionsButton])control.disabled=value;
     if(seat&&room)lineup.update(room,value);
     if(!value&&room)start.disabled=!canStart();
   }
@@ -117,7 +117,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     lineup.update(room,busy);
     const own=room.roster.find(player=>player.id===room.seatId);
     if(!own)return;
-    shipSetup.render('match',own.alliance,roomShipPresets(room.shipPresets));
+    shipSetup.render('match',own.alliance,room.shipPresets);
     profileId=own.profileId;
     const name=profileName(profileId);
     if(profileLabel.textContent!==name)profileLabel.textContent=name;
@@ -127,6 +127,9 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     const level=String(own.startingLevel||1),level2Full=openStart(own,2)===undefined;
     if(startLevel.value!==level)startLevel.value=level;
     if(startLevel.options[1].disabled!==level2Full)startLevel.options[1].disabled=level2Full;
+    const hatchOnly=profiles.some(p=>p.id===own.profileId&&p.hatchOnly);
+    if(cargoPreload.disabled!==hatchOnly)cargoPreload.disabled=hatchOnly;
+    if(preload.value!==own.preload)preload.value=own.preload;
     get('room-seat-hint').textContent=room.host
       ?'Drag drivers between seats or onto marked HAB starts. You can also select a driver and an open start.'
       :'Drag your robot to an open HAB start on your alliance, or select a start on the map.';
@@ -430,6 +433,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     const slot=openStart(own,level);
     if(slot!==undefined)command({type:'seat',playerId:own.id,alliance:own.alliance,slot,startingLevel:level});
   };
+  preload.onchange=()=>command({type:'preload',preload:preload.value});
   ready.onclick=()=>command({type:'ready',ready:ready.getAttribute('aria-pressed')!=='true'});
   shuffle.onclick=()=>command({type:'shuffle'});
   optionsButton.onclick=()=>{

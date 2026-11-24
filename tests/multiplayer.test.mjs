@@ -8,6 +8,7 @@ import {createMultiplayerQuality} from '../dist/multiplayer-quality.js';
 import {shipCargoRest} from '../dist/ship-layout.js';
 import {bumperContact} from '../dist/robot-contacts.js';
 import {unpackRoomPorts} from '../dist/room-ports.js';
+import {shipBays} from '../dist/ship-presets.js';
 
 function endpoints(store=createMemoryRoomStore()){
   let now=0;
@@ -49,7 +50,7 @@ test('players can return from Server and Direct results to the same room and kee
   }
 });
 
-test('alliance members share per-bay presets, with cargo defaults and server-enforced ownership',async()=>{
+test('side bays default to NULL hatches and alliance members can independently edit them',async()=>{
   for(const connection of ['direct','server']){
     const {post,from}=endpoints();
     const direct=connection==='direct';
@@ -57,28 +58,57 @@ test('alliance members share per-bay presets, with cargo defaults and server-enf
     const blue=await post({type:'join',code:host.code,server:true,direct});
     const red=await post({type:'join',code:host.code,server:true,direct});
     const sideA='red-ship-0.63--0.708',sideB='red-ship-1.42-0.708',front='red-ship-front-0.37';
-    assert.equal(host.shipPresets[sideA],'cargo');
-    assert.equal((await from(blue,'ship-presets',{changes:{[sideA]:'hatch'}})).status,400);
+    for(const alliance of ['red','blue'])for(const bay of shipBays(alliance)){
+      assert.equal(host.shipPresets[bay.id],bay.front?'cargo':'hatch');
+    }
+    assert.equal((await from(blue,'ship-presets',{changes:{[sideA]:'cargo'}})).status,400);
     assert.equal((await from(red,'ship-presets',{changes:{[front]:'hatch'}})).status,400);
     const edits=await Promise.all([
-      from(host,'ship-presets',{changes:{[sideA]:'hatch'}}),
-      from(red,'ship-presets',{changes:{[sideB]:'hatch'}})
+      from(host,'ship-presets',{changes:{[sideA]:'cargo'}}),
+      from(red,'ship-presets',{changes:{[sideB]:'cargo'}})
     ]);
     assert.ok(edits.every(edit=>edit.status===200));
     const synced=await from(red,'sync');
-    assert.equal(synced.shipPresets[sideA],'hatch');
-    assert.equal(synced.shipPresets[sideB],'hatch');
+    assert.equal(synced.shipPresets[sideA],'cargo');
+    assert.equal(synced.shipPresets[sideB],'cargo');
     if(direct)for(const guest of [blue,red])await from(guest,'signal',{sdp:'v=0\r\nanswer'});
     const started=await from(host,'start',{useServer:!direct,directPeers:[blue.seatId,red.seatId]});
     assert.equal(started.transport,connection);
     const ports=direct?createRoomMatch(started.roster,{...started.options,shipPresets:started.shipPresets}).field.ports:started.state.ports;
-    for(const id of [sideA,sideB]){
-      const port=ports.find(p=>p.id===id);
-      assert.equal(port.nullHatch,true);
-      assert.equal(port.cargo,false);
+    for(const alliance of ['red','blue'])for(const bay of shipBays(alliance)){
+      const port=ports.find(p=>p.id===bay.id),hasCargo=bay.front||[sideA,sideB].includes(bay.id);
+      assert.equal(port.nullHatch,!hasCargo);
+      assert.equal(port.cargo,hasCargo);
     }
-    assert.equal(ports.find(p=>p.id===front).cargo,true);
-    assert.equal((await from(red,'ship-presets',{changes:{[sideA]:'cargo'}})).status,409);
+    assert.equal((await from(red,'ship-presets',{changes:{[sideA]:'hatch'}})).status,409);
+  }
+});
+
+test('each driver selects their own starting piece for Server and Direct matches',async()=>{
+  for(const direct of [false,true]){
+    const {post,from}=endpoints();
+    const host=await post({type:'create',server:true,direct,options:{preload:'none'}});
+    const guest=await post({type:'join',code:host.code,server:true,direct});
+    const hatch=await post({type:'join',code:host.code,profileId:'hatch',server:true,direct});
+    assert.equal(host.roster[0].preload,'hatch');
+    assert.equal(host.options.preload,undefined);
+    await from(guest,'ready',{ready:true});
+    const configured=await Promise.all([
+      from(host,'preload',{preload:'cargo'}),from(guest,'preload',{preload:'none'})
+    ]);
+    assert.ok(configured.every(reply=>reply.status===200));
+    const lobby=await from(host,'room-options',{options:{preload:'hatch',sandstormView:'blind'}});
+    assert.deepEqual(lobby.roster.map(p=>p.preload),['cargo','none','hatch']);
+    assert.equal(lobby.roster.find(p=>p.id===guest.seatId).ready,false);
+    assert.equal((await from(hatch,'preload',{preload:'cargo'})).status,400);
+    if(direct)for(const seat of [guest,hatch])await from(seat,'signal',{sdp:'v=0\r\nanswer'});
+    const started=await from(host,'start',{useServer:!direct,directPeers:[guest.seatId,hatch.seatId]});
+    assert.equal(started.transport,direct?'direct':'server');
+    const held=direct?createRoomMatch(started.roster,started.options).drivers.map(p=>p.robot.held):
+      [started.state.robot.held,...started.state.remoteRobots.map(p=>p.held)];
+    assert.deepEqual(held,['cargo',null,'hatch']);
+    const returned=await from(host,'abort',{round:started.round});
+    assert.deepEqual(returned.roster.map(p=>p.preload),['cargo','none','hatch']);
   }
 });
 
@@ -168,7 +198,8 @@ test('lineup changes, ready flags, room options, and selected HAB lanes carry th
   assert.equal(shuffle.roster.filter(p=>p.alliance==='blue').length,1);
   const lineup=await from(host,'seat',{playerId:host.seatId,alliance:'blue',slot:2,facing:'wall'});
   assert.equal(lineup.roster.find(p=>p.id===host.seatId).slot,2);
-  await from(host,'room-options',{options:{connection:'server',matchType:'qualification',preload:'cargo',sandstormView:'blind'}});
+  await from(host,'room-options',{options:{connection:'server',matchType:'qualification',sandstormView:'blind'}});
+  await from(host,'preload',{preload:'cargo'});
   assert.equal((await from(host,'start',{requireReady:true})).status,409);
   assert.equal((await from(guest,'ready',{ready:true})).roster.find(p=>p.id===guest.seatId).ready,true);
   const start=await from(host,'start',{requireReady:true});

@@ -4,7 +4,7 @@ export const alliances=['red','blue'];
 export const roomLanes=[0,1,2];
 export const seatRoles=['Alliance captain','First pick','Second pick'];
 export const elevatedLanes=[0,2];
-export const roomDefaults={name:'Deep Space room',visibility:'private',connection:'auto',matchType:'playoff',preload:'hatch',sandstormView:'robot'};
+export const roomDefaults={name:'Deep Space room',visibility:'private',connection:'auto',matchType:'playoff',sandstormView:'robot'};
 
 export function roomOptions(input={}){
   return {
@@ -12,7 +12,6 @@ export function roomOptions(input={}){
     visibility:input.visibility==='public'?'public':'private',
     connection:input.connection==='server'?'server':'auto',
     matchType:input.matchType==='qualification'?'qualification':'playoff',
-    preload:['hatch','cargo','none'].includes(input.preload)?input.preload:'hatch',
     sandstormView:input.sandstormView==='blind'?'blind':'robot'
   };
 }
