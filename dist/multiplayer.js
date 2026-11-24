@@ -60,7 +60,8 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     supportsL2,
     move:destination=>command({type:'seat',...destination})
   });
-  const shipSetup=createShipSetup(get('room-ship-presets'),(_presets,changes)=>{
+  const shipPresetsPanel=get('room-ship-presets');
+  const shipSetup=createShipSetup(shipPresetsPanel,(_presets,changes)=>{
     command({type:'ship-presets',changes});
   },{allianceOnly:true});
 
@@ -309,6 +310,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
       }
       if(next.token){
         seat={code:next.code,token:next.token};sequence=actionId=lastCommandSent=lastMailboxAt=0;
+        shipPresetsPanel.open=true;
         clearTimeout(directoryTimer);
       }
       accept(next);

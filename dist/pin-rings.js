@@ -3,6 +3,7 @@ import {guardrailSafeZ} from './engine.js';
 import {pinProgress} from './pin-timing.js';
 
 const segments=96;
+const priority=pin=>pin.releasedAt!=null?0:pin.pausedAt!=null?1:2;
 
 export function createPinRings(scene){
   const rings=[];
@@ -29,7 +30,8 @@ export function createPinRings(scene){
     const visible=new Map();
     for(const pin of pins){
       const current=visible.get(pin.target);
-      if(!current||(pin.releasedAt==null&&(current.releasedAt!=null||pin.start<current.start)))visible.set(pin.target,pin);
+      if(!current||priority(pin)>priority(current)||
+        priority(pin)===priority(current)&&pin.start<current.start)visible.set(pin.target,pin);
     }
     let index=0;
     for(const [id,pin] of visible){

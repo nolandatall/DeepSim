@@ -376,9 +376,11 @@ function updateUI(){
   penalty.hidden=!penaltyText;
   const pinStatus=$('pin-status'),pins=s.rules?.pins;
   const pin=pins?.find(p=>p.pinner===s.playerId&&p.releasedAt==null)||pins?.find(p=>p.pinner===s.playerId);
-  const pinned=pins?.some(p=>p.target===s.playerId&&p.releasedAt==null);
+  const pinned=pins?.find(p=>p.target===s.playerId&&p.releasedAt==null&&p.pausedAt==null)||
+    pins?.find(p=>p.target===s.playerId&&p.releasedAt==null);
   const pinText=stopped?'':pin?.releasedAt!=null?'Wait '+Math.max(1,Math.ceil(PIN_RESET_SECONDS-(s.elapsed-pin.releasedAt)))+' s before pinning again':
-    pin?'Pin count · make 6 ft of space':pinned?'Opponent pin count active':'';
+    pin?.pausedAt!=null?'Pin count paused · make 6 ft of space':pin?'Pin count · make 6 ft of space':
+    pinned?.pausedAt!=null?'Opponent pin count paused':pinned?'Opponent pin count active':'';
   if(pinStatus.textContent!==pinText)pinStatus.textContent=pinText;
   pinStatus.hidden=!pinText;
   const phaseNames={'sandstorm':'SANDSTORM','field-reset':'FIELD RESET','teleop':'TELEOP','endgame':'ENDGAME','sandbox':'SANDBOX','settling':'ASSESSING SCORE','finished':'FINAL'};

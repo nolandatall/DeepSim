@@ -2,7 +2,7 @@ import {SHIP_AFT} from './ship-layout.js';
 import {canTraverse,ROBOT_HALF_WIDTH,ROBOT_HALF_LENGTH,ROBOT_CONTACT_MARGIN} from './hab.js';
 import {BUDDY_FRAME,buddyFramePose} from './buddy-platforms.js';
 import {bumpersNearContact,bumpersSeparatedBy,bumpersWithin} from './robot-contacts.js';
-import {PIN_LIMIT_SECONDS,PIN_RELEASE_METERS,PIN_RESET_SECONDS} from './pin-timing.js';
+import {pinContactSeconds,PIN_LIMIT_SECONDS,PIN_RELEASE_METERS,PIN_RESET_SECONDS} from './pin-timing.js';
 
 // FIRST 2019 Game and Season Manual, sections 4.2, 5.3 and 8.
 const other=team=>team==='red'?'blue':'red';
@@ -125,6 +125,8 @@ export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt
     const contact=contacts.some(([first,second])=>first===i&&second===j);
     // Tilted bumpers can be held just outside the solver's penetration range.
     if(!contact&&!bumpersNearContact(a.r,b.r,.025))continue;
+    (a.touching??=[]).push(b.s.playerId);
+    (b.touching??=[]).push(a.s.playerId);
     for(const [defender,opponent] of [[a,b],[b,a]]){
       const {s,r,flags}=defender,rr=opponent.r;
       const aligned=toward(opponent.intent,opponent.r,r.x,r.z);
@@ -169,13 +171,19 @@ export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt
           if(s.elapsed-pin.releasedAt+1e-8>=PIN_RESET_SECONDS){delete flags.pins[otherId];continue;}
         }else{
           item.pin=true;
-          if(s.elapsed+1e-8>=pin.next){
+          if(!item.touching?.includes(otherId))pin.pausedAt??=s.elapsed;
+          else if(pin.pausedAt!=null){
+            pin.pausedFor=(pin.pausedFor??0)+s.elapsed-pin.pausedAt;
+            delete pin.pausedAt;
+          }
+          if(pin.pausedAt==null&&pinContactSeconds(pin,s.elapsed)+1e-8>=pin.next-pin.start){
             call(s,'G18',pin.next>pin.start+PIN_LIMIT_SECONDS&&(g9||g10));
             pin.next+=PIN_LIMIT_SECONDS;
           }
         }
         pins.push({target:otherId,pinner:s.playerId,start:pin.start,
-          releasedAt:pin.releasedAt,fouled:pin.next>pin.start+PIN_LIMIT_SECONDS});
+          releasedAt:pin.releasedAt,pausedAt:pin.pausedAt,pausedFor:pin.pausedFor,
+          fouled:pin.next>pin.start+PIN_LIMIT_SECONDS});
       }
       if(reach.front>.02){
         const x=r.x+Math.sin(r.heading)*(.49+reach.front),z=r.z+Math.cos(r.heading)*(.49+reach.front),

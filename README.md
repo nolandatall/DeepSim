@@ -1,4 +1,4 @@
-# DeepSim 0.9.60
+# DeepSim 0.9.61
 
 Browser-based FRC 2019 strategy simulator. This local release includes separate cargo-ship end compartments, corrected carpet-level depots, slower unsecured cargo release, and thin green/red scoring guides during Sandstorm.
 
@@ -33,7 +33,7 @@ The public build runs on the existing Sites origin, with the browser assets serv
 
 Publish future builds using the existing Sites project and the Worker build from `npm run build`. Install the build dependency with `npm ci` when needed. Preserve the `DB` binding and applied migrations.
 
-Timed matches apply 2019 robot fouls and tech fouls to the scoreboard. Opponents receive 3 points for a foul and 10 for a tech foul. Protected HAB contact can award a Level 3 climb, and qualification rocket interference can award the Complete Rocket ranking point. The defense calls use the opposite cargo ship line and the robot's bumpers. Pinning and incidental contact are inferred from motion and collision geometry. Sandbox stays available for unrestricted practice. [FIRST 2019 Game Manual, Section 8](https://firstfrc.blob.core.windows.net/frc2019/Manual/Sections/Section08.pdf)
+Timed matches apply 2019 robot fouls and tech fouls to the scoreboard. Opponents receive 3 points for a foul and 10 for a tech foul. Protected HAB contact can award a Level 3 climb, and qualification rocket interference can award the Complete Rocket ranking point. The defense calls use the opposite cargo ship line and the robot's bumpers. The simulator pauses its pin countdown when bumper contact breaks and resumes it when contact returns within six feet. At six feet of bumper clearance, the blue three-second reset starts. Sandbox stays available for unrestricted practice. [FIRST 2019 Game Manual, Section 8](https://firstfrc.blob.core.windows.net/frc2019/Manual/Sections/Section08.pdf)
 
 Multiplayer renders the local drivetrain, nearby cargo contacts, alignment and climb between physics steps. Motion from other players uses a buffer that grows with network jitter. Game pieces stay in the shared simulation until an intake or score is confirmed. The room catches up on delayed requests with bounded fixed steps and checks input expiry against each step. With render resolution set to Auto, multiplayer adapts its pixel budget to the viewport and measured frame cadence. Explicit resolution settings still apply.
 

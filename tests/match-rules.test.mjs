@@ -187,7 +187,7 @@ test('a prolonged pin gives the opponent foul points while both alliances keep t
   assert.equal(resultBreakdown(b).total,12);
 });
 
-test('G18 measures the bumper gap, retains short retreats, and penalizes an early re-pin',()=>{
+test('the pin countdown pauses for short retreats and resumes with only the remaining contact time',()=>{
   const drivers=room('red','blue'),[a,b]=drivers;
   const contacts=[[0,1,{depth:.01}]],input={0:{strafe:1,referenceHeading:0}};
   Object.assign(a.robot,{x:-1.88,z:2});
@@ -200,24 +200,52 @@ test('G18 measures the bumper gap, retains short retreats, and penalizes an earl
   assert.equal(pinProgress(pin,pin.start+2.49).color,0xffd374);
   assert.equal(pinProgress(pin,pin.start+2.5).color,0xff4c59);
   assert.ok(pinProgress(pin,pin.start+5).progress<1);
+  step(2,true);
   a.robot.x=b.robot.x-2.70;
-  step(5,false);
+  step(0,false);
+  step(8,false);
+  assert.equal(a.rules.pins[0].releasedAt,undefined);
+  assert.equal(a.rules.points.blue,0);
+  const paused=pinProgress(a.rules.pins[0],a.elapsed+1);
+  assert.deepEqual(paused,{progress:.4,color:0xffd374});
+  a.robot.x=-1.88;
+  step(0,true);
+  assert.deepEqual(pinProgress(a.rules.pins[0],a.elapsed),paused);
+  assert.equal(a.rules.pins[0].pausedAt,undefined);
+  step(2.99,true);
+  assert.equal(a.rules.points.blue,0);
+  step(.01,true);
   assert.equal(a.rules.latest.rule,'G18');
   assert.equal(pinProgress(a.rules.pins[0],a.elapsed).progress,1);
+});
+
+test('the blue reset starts at a six-foot bumper gap and an early re-pin still fouls',()=>{
+  const drivers=room('red','blue'),[a,b]=drivers;
+  const contacts=[[0,1,{depth:.01}]],input={0:{strafe:1,referenceHeading:0}};
+  Object.assign(a.robot,{x:-1.88,z:2});
+  Object.assign(b.robot,{x:-1,z:2});
+  const step=(seconds,touching)=>{a.elapsed+=seconds;b.elapsed=a.elapsed;
+    judgeMatch(drivers,drivers.map(s=>({...s.robot})),input,touching?contacts:[],profileFor,()=>true,1/60);};
+  step(0,true);
+  step(2,true);
+  a.robot.x=b.robot.x-2.70;
+  step(0,false);
+  assert.deepEqual(pinProgress(a.rules.pins[0],a.elapsed),{progress:.4,color:0xffd374});
   a.robot.x=b.robot.x-2.73;
   step(.1,false);
   const releasedAt=a.rules.pins[0].releasedAt;
   assert.equal(releasedAt,a.elapsed);
-  assert.equal(pinProgress(a.rules.pins[0],releasedAt+1.5).progress,.5);
+  assert.deepEqual(pinProgress(a.rules.pins[0],releasedAt+1.5),{progress:.5,color:0x78d9ff});
   a.robot.x=-1.88;
   step(2.99,true);
-  assert.equal(a.rules.points.blue,6);
+  assert.equal(a.rules.points.blue,3);
   assert.equal(a.rules.pins[0].releasedAt,undefined);
+  assert.equal(pinProgress(a.rules.pins[0],a.elapsed).progress,0);
   a.robot.x=b.robot.x-2.73;
   step(.1,false);
   a.robot.x=-1.88;
   step(3,true);
-  assert.equal(a.rules.points.blue,6);
+  assert.equal(a.rules.points.blue,3);
 });
 
 test('G18 ends a pin without a foul when the opponent follows a real retreat',()=>{
