@@ -214,7 +214,7 @@ export function createMultiplayerView(){
         if(assist.kind==='hatch'&&assist.type!=='station')robot.placementProgress=hatchStrokeProgress(stageTime);
       }
       if(action?.stage==='transfer')action={...action,time:Math.min(action.duration-.003,action.time+ahead)};
-      return {...buffered,robot,ports:authority.ports,phase:authority.phase,assist,action};
+      return {...buffered,robot,ports:authority.ports,rules:authority.rules,pinTime:viewTime/1000,phase:authority.phase,assist,action};
     }
     return {...buffered,phase:authority.phase};
   }

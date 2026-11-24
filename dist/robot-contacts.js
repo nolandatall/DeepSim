@@ -25,8 +25,8 @@ function contactPoint(a,b){
  if(Math.abs(area)>1e-12)return {x:x/(3*area),z:z/(3*area)};
  return {x:(a.x+b.x)/2,z:(a.z+b.z)/2};
 }
-function bumperAxis(a,b,clearance=0){
- if(Math.min(a.y+.25,b.y+.25)<=Math.max(a.y+.025,b.y+.025))return null;
+function bumperAxis(a,b,clearance=0,checkHeight=true){
+ if(checkHeight&&Math.min(a.y+.25,b.y+.25)<=Math.max(a.y+.025,b.y+.025))return null;
  if(Math.abs(a.x-b.x)>1.35||Math.abs(a.z-b.z)>1.35)return null;
  const aa=axes(a),bb=axes(b),dx=b.x-a.x,dz=b.z-a.z;let depth=Infinity,normal;
  for(const n of [...aa,...bb]){
@@ -39,6 +39,30 @@ function bumperAxis(a,b,clearance=0){
 }
 export function bumperContact(a,b){const axis=bumperAxis(a,b);return axis&&{...axis,point:contactPoint(a,b)};}
 export const bumpersWithin=(a,b,clearance)=>!!bumperAxis(a,b,clearance);
+function facingHeight(robot,other){
+ const [across,forward]=axes(robot),delta={x:other.x-robot.x,z:other.z-robot.z};
+ const x=Math.max(-W,Math.min(W,dot(delta,across))),z=Math.max(-L,Math.min(L,dot(delta,forward)));
+ const pitch=robot.pitch||0,roll=robot.roll||0;
+ return robot.y+x*Math.sin(roll)*Math.cos(pitch)-z*Math.sin(pitch);
+}
+export function bumpersNearContact(a,b,clearance){
+ if(!bumperAxis(a,b,clearance,false))return false;
+ return Math.abs(facingHeight(a,b)-facingHeight(b,a))<=.225+clearance;
+}
+export function bumpersSeparatedBy(a,b,meters){
+ if(Math.hypot(a.x-b.x,a.z-b.z)<meters+2*W-1e-8||bumperAxis(a,b,0,false))return false;
+ const first=vertices(a),second=vertices(b);
+ let nearest=Infinity;
+ for(const [corners,edges] of [[first,second],[second,first]])for(const point of corners){
+  for(let i=0;i<edges.length;i++){
+   const from=edges[i],to=edges[(i+1)%edges.length],dx=to.x-from.x,dz=to.z-from.z;
+   const x=point.x-from.x,z=point.z-from.z;
+   const t=Math.max(0,Math.min(1,(x*dx+z*dz)/(dx*dx+dz*dz)));
+   nearest=Math.min(nearest,(x-t*dx)**2+(z-t*dz)**2);
+  }
+ }
+ return Math.sqrt(nearest)+1e-8>=meters;
+}
 const chassisMass=r=>Math.max(35,Math.min(85,Number(r.massKg)||60));
 export const robotMass=r=>chassisMass(r)+Math.max(0,Math.min(170,r.payloadMassKg||0));
 export const robotInertia=r=>chassisMass(r)*(W*W+L*L)/3+Math.max(0,Number(r.payloadInertia)||0);

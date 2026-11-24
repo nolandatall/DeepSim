@@ -20,12 +20,14 @@ import {createIllustratedMaterials} from './ink.js';
 import {createCargoShip,createCargoShipBridge} from './ship-model.js';
 import {createRobotModel,poseRobot,poseHatchPlacement} from './robot-model.js';
 import {createMultiplayerQuality} from './multiplayer-quality.js';
+import {createPinRings} from './pin-rings.js';
 
 export function createScene(container,initial){
   const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.15));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
   renderer.setClearColor('#111b35');renderer.toneMapping=THREE.NoToneMapping;container.appendChild(renderer.domElement);
   const scene=new THREE.Scene();scene.fog=new THREE.Fog('#111b35',35,70);
+  const drawPins=createPinRings(scene);
   const camera=new THREE.PerspectiveCamera(52,1,.035,100);
   scene.add(new THREE.HemisphereLight('#ffffff','#58647d',1.45));
   const sun=new THREE.DirectionalLight('#ffffff',2.1);sun.position.set(-3,13,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
@@ -191,6 +193,7 @@ export function createScene(container,initial){
       const port=s.ports.find(candidate=>candidate.id===opponent.placementPortId);
       if(port)poseHatchPlacement(model,portAnchor(port),opponent.placementProgress||0);
     }
+    drawPins(s,screen);
     while(pieceVisuals.length<s.pieces.length)pieceVisuals.push(null);
     for(let i=0;i<pieceVisuals.length;i++){
       const g=s.pieces[i];if(!g){if(pieceVisuals[i])pieceVisuals[i].visible=false;continue;}

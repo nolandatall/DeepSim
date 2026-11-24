@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createState,createRoomMatch,drop,place,profileFor,robotBlocked,tick,tickRoomMatch} from '../dist/engine.js';
 import {judgeMatch} from '../dist/match-rules.js';
+import {pinProgress} from '../dist/pin-timing.js';
+import {createPinRings} from '../dist/pin-rings.js';
+import {Scene} from '../dist/vendor/three.module.js';
 import {packRoomPieces,unpackRoomPieces} from '../dist/room-pieces.js';
 
 function room(...alliances){
@@ -73,6 +76,20 @@ test('G13 charges once for sustained contact and rearms after real separation',(
   assert.equal(a.rules.points.blue,6);
 });
 
+test('G13 includes the HAB ramp when tilted bumper faces meet at different chassis heights',()=>{
+  for(const [victimX,expected] of [[6.315,3],[6.295,0]]){
+    const drivers=room('red','blue'),[a,b]=drivers;
+    Object.assign(b.robot,{x:victimX,z:0,y:.25,pitch:-.125,heading:Math.PI/2});
+    Object.assign(a.robot,{x:victimX-1.02,z:0,heading:Math.PI/2});
+    const poses=drivers.map(s=>({...s.robot}));
+    judgeMatch(drivers,poses,{},[],profileFor,robotBlocked,1/60);
+    assert.equal(a.rules.points.blue,0);
+    judgeMatch(drivers,poses,{0:{forward:1,referenceHeading:Math.PI/2}},[],profileFor,robotBlocked,1/60);
+    assert.equal(a.rules.points.blue,expected);
+    assert.equal(!!a.rules.habAwards[b.playerId],!!expected);
+  }
+});
+
 test('G16 calls sustained rocket contact only in qualifications and the final twenty seconds',()=>{
   for(const [matchType,elapsed,turn,expected] of [['qualification',133,0,3],['qualification',131,0,0],['playoff',133,0,0],['qualification',133,1,0]]){
     const s=createState('high-swerve','red',undefined,'match',{matchType});
@@ -114,6 +131,71 @@ test('G18 leaves a legal moving bumper push alone and calls a pin after five sec
   a.elapsed+=.02;b.elapsed=a.elapsed;step(drivers.map(s=>({...s.robot})),()=>true);
   assert.equal(a.rules.latest.rule,'G18');
   assert.equal(a.rules.points.blue,3);
+});
+
+test('G18 measures the bumper gap, retains short retreats, and penalizes an early re-pin',()=>{
+  const drivers=room('red','blue'),[a,b]=drivers;
+  const contacts=[[0,1,{depth:.01}]],input={0:{strafe:1,referenceHeading:0}};
+  Object.assign(a.robot,{x:-1.88,z:2});
+  Object.assign(b.robot,{x:-1,z:2});
+  const step=(seconds,touching)=>{a.elapsed+=seconds;b.elapsed=a.elapsed;
+    judgeMatch(drivers,drivers.map(s=>({...s.robot})),input,touching?contacts:[],profileFor,()=>true,1/60);};
+  step(0,true);
+  const pin=a.rules.pins[0];
+  assert.equal(pin.target,b.playerId);
+  assert.equal(pinProgress(pin,pin.start+4.5).color,0xff4c59);
+  assert.ok(pinProgress(pin,pin.start+5).progress<1);
+  a.robot.x=b.robot.x-2.70;
+  step(5,false);
+  assert.equal(a.rules.latest.rule,'G18');
+  assert.equal(pinProgress(a.rules.pins[0],a.elapsed).progress,1);
+  a.robot.x=b.robot.x-2.73;
+  step(.1,false);
+  const releasedAt=a.rules.pins[0].releasedAt;
+  assert.equal(releasedAt,a.elapsed);
+  assert.equal(pinProgress(a.rules.pins[0],releasedAt+1.5).progress,.5);
+  a.robot.x=-1.88;
+  step(2.99,true);
+  assert.equal(a.rules.points.blue,6);
+  assert.equal(a.rules.pins[0].releasedAt,undefined);
+  a.robot.x=b.robot.x-2.73;
+  step(.1,false);
+  a.robot.x=-1.88;
+  step(3,true);
+  assert.equal(a.rules.points.blue,6);
+});
+
+test('G18 ends a pin without a foul when the opponent follows a real retreat',()=>{
+  const drivers=room('red','blue'),[a,b]=drivers;
+  Object.assign(a.robot,{x:-1.88,z:2});
+  Object.assign(b.robot,{x:-1,z:2});
+  judgeMatch(drivers,drivers.map(s=>({...s.robot})),{0:{strafe:1,referenceHeading:0}},
+    [[0,1,{depth:.01}]],profileFor,()=>true,1/60);
+  const previous=drivers.map(s=>({...s.robot}));
+  a.robot.x-=.02;b.robot.x-=.01;a.elapsed+=1;b.elapsed=a.elapsed;
+  judgeMatch(drivers,previous,{0:{strafe:-1,referenceHeading:0},1:{strafe:-1,referenceHeading:0}},
+    [],profileFor,()=>true,1/60);
+  assert.deepEqual(a.rules.pins,[]);
+  assert.equal(a.rules.points.blue,0);
+});
+
+test('the pin ring follows the pinned robot and displays the authoritative foul in red',()=>{
+  const [a,b]=room('red','blue'),scene=new Scene(),draw=createPinRings(scene);
+  const pin={target:b.playerId,pinner:a.playerId,start:a.elapsed-.5,fouled:false};
+  a.rules.pins=[pin];
+  a.remoteRobots=[{...b.robot,id:b.playerId}];
+  draw(a,'game');
+  const [group]=scene.children,arc=group.children[1],partial=arc.geometry.drawRange.count;
+  assert.equal(group.position.x,b.robot.x);
+  assert.ok(partial>0&&partial<arc.geometry.index.count);
+  assert.equal(arc.material.color.getHex(),0xffd374);
+  pin.fouled=true;
+  draw(a,'game');
+  assert.equal(arc.geometry.drawRange.count,arc.geometry.index.count);
+  assert.equal(arc.material.color.getHex(),0xff4c59);
+  a.rules.pins=[];
+  draw(a,'game');
+  assert.equal(group.visible,false);
 });
 
 test('compact room pieces retain stable array positions and shot metadata through JSON',()=>{

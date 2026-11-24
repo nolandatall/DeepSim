@@ -6,6 +6,7 @@ import {createHandlingPresets,handlingDefaults} from './handling-presets.js';
 import {loadSetupPreferences,saveSetupPreferences} from './setup-preferences.js';
 import {resultBreakdown} from './match-results.js';
 import {descriptions as foulDescriptions} from './match-rules.js';
+import {PIN_RESET_SECONDS} from './pin-timing.js';
 import {createSettings} from './settings-ui.js';
 import {canonicalKey,gamepadInput,keyName,DEFAULT_KEYS} from './settings-core.js';
 import {playCue} from './sound.js';
@@ -304,14 +305,22 @@ function updateUI(){
   $('red-score').textContent=s.score.red;$('blue-score').textContent=s.score.blue;
   const call=s.rules?.latest,penalty=$('penalty-status');
   const banner=$('foul-banner');
-  const headline=call&&s.elapsed-call.time<3.5?(call.points===10?'TECH FOUL':call.points===3?'FOUL':call.card?call.card.toUpperCase()+' CARD':''):'';
-  const bannerText=headline?call.team.toUpperCase()+' '+headline:'';
-  if(banner.textContent!==bannerText)banner.textContent=bannerText;
-  banner.hidden=!bannerText;
+  const foulType=call?.points===10?'TECH FOUL':call?.points===3?'FOUL':'';
+  const headline=call&&s.elapsed-call.time<3.5?(foulType?(call.rule==='G18'?'PIN ':'')+foulType:call.card?call.card.toUpperCase()+' CARD':''):'';
+  if(banner.textContent!==headline)banner.textContent=headline;
+  if(headline&&banner.dataset.team!==call.team)banner.dataset.team=call.team;
+  banner.hidden=!headline;
   const penaltyText=call&&s.elapsed-call.time<6?[call.team.toUpperCase()+' '+call.rule,foulDescriptions[call.rule],
     call.points?'+'+call.points+' '+call.beneficiary.toUpperCase():null,call.card?call.card.toUpperCase()+' CARD':null].filter(Boolean).join(' · '):'';
   if(penalty.textContent!==penaltyText)penalty.textContent=penaltyText;
   penalty.hidden=!penaltyText;
+  const pinStatus=$('pin-status'),pins=s.rules?.pins;
+  const pin=pins?.find(p=>p.pinner===s.playerId&&p.releasedAt==null)||pins?.find(p=>p.pinner===s.playerId);
+  const pinned=pins?.some(p=>p.target===s.playerId&&p.releasedAt==null);
+  const pinText=stopped?'':pin?.releasedAt!=null?'Wait '+Math.max(1,Math.ceil(PIN_RESET_SECONDS-(s.elapsed-pin.releasedAt)))+' s before pinning again':
+    pin?'Pin count · make 6 ft of space':pinned?'Opponent pin count active':'';
+  if(pinStatus.textContent!==pinText)pinStatus.textContent=pinText;
+  pinStatus.hidden=!pinText;
   const phaseNames={'sandstorm':'SANDSTORM','field-reset':'FIELD RESET','teleop':'TELEOP','endgame':'ENDGAME','sandbox':'SANDBOX','settling':'ASSESSING SCORE','finished':'FINAL'};
   $('phase-label').textContent=replay?'REPLAY':counting?'STARTING IN':phaseNames[s.phase]||'SANDBOX';
   $('timer').textContent=replay?formatTime(replay.frames[replayIndex].time):counting?String(Math.ceil(countdownRemaining())):s.mode==='sandbox'?'∞':formatTime(Math.max(0,Math.ceil(150-s.matchTime)));

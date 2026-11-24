@@ -1,7 +1,8 @@
 import {SHIP_AFT} from './ship-layout.js';
 import {ROBOT_HALF_WIDTH,ROBOT_HALF_LENGTH,ROBOT_CONTACT_MARGIN} from './hab.js';
 import {BUDDY_FRAME,buddyFramePose} from './buddy-platforms.js';
-import {bumpersWithin} from './robot-contacts.js';
+import {bumpersNearContact,bumpersSeparatedBy,bumpersWithin} from './robot-contacts.js';
+import {PIN_LIMIT_SECONDS,PIN_RELEASE_METERS,PIN_RESET_SECONDS} from './pin-timing.js';
 
 // FIRST 2019 Game and Season Manual, sections 4.2, 5.3 and 8.
 const other=team=>team==='red'?'blue':'red';
@@ -87,15 +88,24 @@ function judgeRocket(s,intent,dt){
   }
 }
 
+function recordHabContact(s,opponent){
+  const key='hab'+opponent.playerId;
+  if(!s.ruleFlags[key])call(s,'G13');
+  s.ruleFlags[key]=true;
+  if(s.matchTime+1e-8>=120)s.rules.habAwards[opponent.playerId]=true;
+}
+
 export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt){
   if(!active(robots[0])||!robots[0].rules)return;
+  const pins=robots[0].rules.pins=[];
   const list=robots.map((s,i)=>{
     const r=s.robot,p=profileFor(s),input=inputs[s.playerId]||{};
     s.ruleFlags??={};
     const flags=s.ruleFlags,intent=driveIntent(s,p,input,r),edge=defenseEdge(r,s.alliance);
     if(edge&&!flags.defendingAt)flags.defendingAt=s.elapsed;
     if(!edge){delete flags.defendingAt;delete flags.forced;}
-    return {s,r,p,previous:previous[i],flags,intent,edge,extension:extension(s,p),pin:false};
+    const motion={x:(r.x-previous[i].x)/dt,z:(r.z-previous[i].z)/dt};
+    return {s,r,p,previous:previous[i],flags,intent,motion,edge,extension:extension(s,p),pin:false};
   });
 
   // Read the same bumper contacts used for physical collision response.
@@ -106,23 +116,19 @@ export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt
       const {s,r,flags}=defender,otherId=opponent.s.playerId;
       const aligned=toward(opponent.intent,opponent.r,r.x,r.z);
       if(defender.edge&&!defenseEdge(defender.previous,s.alliance)&&aligned>.20)flags.forced=s.elapsed;
-      if(ownHab(opponent.r,opponent.s.alliance)){
-        const key='hab'+otherId;
-        if(!flags[key])call(s,'G13');
-        flags[key]=true;
-        if(s.matchTime+1e-8>=120)s.rules.habAwards[otherId]=true;
-      }
-      const victimSpeed=toward({x:(opponent.r.x-opponent.previous.x)/dt,z:(opponent.r.z-opponent.previous.z)/dt},r,opponent.r.x,opponent.r.z);
+      if(ownHab(opponent.r,opponent.s.alliance))recordHabContact(s,opponent.s);
+      const victimSpeed=toward(opponent.motion,r,opponent.r.x,opponent.r.z);
       const dx=opponent.r.x-r.x,dz=opponent.r.z-r.z,norm=Math.hypot(dx,dz)||1;
-      const trapped=blocked(opponent.r.x+dx/norm*.09,opponent.r.z+dz/norm*.09,opponent.r.heading);
+      const escape={...opponent.r,x:opponent.r.x+dx/norm*.09,z:opponent.r.z+dz/norm*.09};
+      const trapped=blocked(escape.x,escape.z,escape.heading)||list.some(third=>third!==defender&&third!==opponent&&bumpersWithin(escape,third.r,0));
       if(contact.depth>0&&toward(defender.intent,r,opponent.r.x,opponent.r.z)>.20&&victimSpeed<.24&&
         (trapped||toward(opponent.intent,opponent.r,r.x,r.z)>.20)){
         flags.pins??={};
-        flags.pins[otherId]??={start:s.elapsed,next:s.elapsed+5};
+        flags.pins[otherId]??={start:s.elapsed,next:s.elapsed+PIN_LIMIT_SECONDS};
         const pin=flags.pins[otherId];
-        if(pin.releasedAt){
-          if(s.elapsed-pin.releasedAt<3)call(s,'G18');
-          flags.pins[otherId]={start:s.elapsed,next:s.elapsed+5};
+        if(pin.releasedAt!=null){
+          if(s.elapsed-pin.releasedAt+1e-8<PIN_RESET_SECONDS)call(s,'G18');
+          flags.pins[otherId]={start:s.elapsed,next:s.elapsed+PIN_LIMIT_SECONDS};
         }
       }
     }
@@ -149,20 +155,29 @@ export function judgeMatch(robots,previous,inputs,contacts,profileFor,blocked,dt
     for(const opponent of list){
       if(s===opponent.s||s.alliance===opponent.s.alliance)continue;
       const otherId=opponent.s.playerId,rr=opponent.r;
-      // Keep the same call latched through tiny gaps from contact separation.
-      if(flags['hab'+otherId]&&!bumpersWithin(r,rr,.07))delete flags['hab'+otherId];
+      // The ramp changes bumper height at the facing edges. A pressing robot
+      // within contact tolerance can be stopped short of solver penetration.
+      const pressing=toward(intent,r,rr.x,rr.z)>.18||toward(item.motion,r,rr.x,rr.z)>.18;
+      if(pressing&&ownHab(rr,opponent.s.alliance)&&bumpersNearContact(r,rr,.025))recordHabContact(s,opponent.s);
+      if(flags['hab'+otherId]&&!bumpersWithin(r,rr,.07)&&!bumpersNearContact(r,rr,.07))delete flags['hab'+otherId];
       const pin=flags.pins?.[otherId];
       if(pin){
-        const distance=Math.hypot(r.x-rr.x,r.z-rr.z);
-        const retreat=toward(intent,r,rr.x,rr.z)<-.20;
-        const chase=toward(opponent.intent,rr,r.x,r.z)>.20;
-        if(!pin.releasedAt&&(distance>=2.75||retreat&&chase))pin.releasedAt=s.elapsed;
-        if(pin.releasedAt){if(s.elapsed-pin.releasedAt>=3)delete flags.pins[otherId];}
-        else{
+        const retreat=toward(intent,r,rr.x,rr.z)<-.20&&toward(item.motion,r,rr.x,rr.z)<-.12;
+        const chase=toward(opponent.intent,rr,r.x,r.z)>.20&&toward(opponent.motion,rr,r.x,r.z)>.12;
+        if(pin.releasedAt==null&&retreat&&chase){delete flags.pins[otherId];continue;}
+        if(pin.releasedAt==null&&bumpersSeparatedBy(r,rr,PIN_RELEASE_METERS))pin.releasedAt=s.elapsed;
+        if(pin.releasedAt!=null){
+          if(s.elapsed-pin.releasedAt+1e-8>=PIN_RESET_SECONDS){delete flags.pins[otherId];continue;}
+        }else{
           item.pin=true;
-          if(s.elapsed+1e-8>=pin.next){call(s,'G18',pin.next>pin.start+5&&(g9||g10));pin.next+=5;}
+          if(s.elapsed+1e-8>=pin.next){
+            call(s,'G18',pin.next>pin.start+PIN_LIMIT_SECONDS&&(g9||g10));
+            pin.next+=PIN_LIMIT_SECONDS;
+          }
           if(!pin.red&&s.elapsed-pin.start>15){call(s,'G18',false,{card:'red',cardOnly:true});pin.red=true;}
         }
+        pins.push({target:otherId,pinner:s.playerId,start:pin.start,
+          releasedAt:pin.releasedAt,fouled:pin.next>pin.start+PIN_LIMIT_SECONDS});
       }
       if(reach.front>.02){
         const x=r.x+Math.sin(r.heading)*(.49+reach.front),z=r.z+Math.cos(r.heading)*(.49+reach.front),
