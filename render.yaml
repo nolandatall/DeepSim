@@ -10,3 +10,5 @@ services:
     envVars:
       - key: DEEPSIM_DEFAULT_CONNECTION
         value: server
+      - key: DEEPSIM_SNAPSHOT_HZ
+        value: '60'
