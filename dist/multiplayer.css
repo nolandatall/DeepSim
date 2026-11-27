@@ -6,7 +6,17 @@
   padding: clamp(1.25rem, 3vw, 2.25rem) clamp(1rem, 5vw, 5rem);
 }
 .multiplayer-page { max-width: 75rem; margin-inline: auto; }
-.multiplayer-back { padding-inline: 0; color: #b6c7e8; }
+button.main-menu-button {
+  min-height: 44px;
+  padding: .65rem 1.05rem;
+  border: 1px solid #e3ad4b;
+  border-radius: .45rem;
+  background: #352b20;
+  color: #ffe1a0;
+  font-size: .9rem;
+  font-weight: 700;
+}
+button.main-menu-button:hover { background: #513c24; color: #fff1cf; }
 .multiplayer-header {
   display: flex;
   flex-wrap: wrap;

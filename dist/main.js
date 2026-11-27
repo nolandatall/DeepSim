@@ -63,7 +63,12 @@ function rememberSetup(handlingOnly=false){
  rememberedSetup=saveSetupPreferences({profileId:selectedProfile,alliance:selectedAlliance,mode:selectedMode,startingLevel:Number($('starting-level').value),startPose,preload:$('preload').value,matchType:$('match-type').value,sandstormView:$('sandstorm-view').value,shipPresets:shipPresetsByMode,handling});
 }
 function openSetup(){replay=null;refreshPreview();setScreen('setup');}
-function openMenu(){if(online||screen==='multiplayer'||screen==='robots'&&hangarReturn==='multiplayer'){multiplayer.leave();online=false;hasSession=false;}replay=null;countdown.start('sandbox');setScreen('menu');}
+function openMenu(){
+  const fromMultiplayer=online||screen==='multiplayer'||screen==='robots'&&hangarReturn==='multiplayer';
+  const trigger=fromMultiplayer?'multiplayer-button':screen==='replays'?'menu-replays':'singleplayer-button';
+  if(fromMultiplayer){multiplayer.leave();online=false;hasSession=false;}
+  replay=null;countdown.start('sandbox');setScreen('menu');$(trigger).focus();
+}
 function options(){shipPresets=normalizeShipPresets(shipPresets,selectedMode);return {massKg:Number($('robot-weight').value),matchType:$('match-type').value,alignTimeScale:Number($('align-time').value)/100,shipPresets,startPose,preload:$('preload').value,startingLevel:Number($('starting-level').value),sandstormView:$('sandstorm-view').value,turnScale:Number($('turn-speed').value)/100,acceleration:Number($('acceleration').value)/100*12};}
 function startSession(){
   rememberSetup();
@@ -234,12 +239,26 @@ $('result-room').addEventListener('click',async()=>{
   try{await multiplayer.returnRoom(message=>toast(message));}
   finally{button.disabled=false;}
 });
+function goBack(){
+  if(pauseActive)resumeSession();
+  else if(replay)exitReplay();
+  else if(screen==='game')openPause();
+  else if(screen==='robots')closeHangar();
+  else if(screen==='results'){
+    if(online)$('result-room').click();
+    else{openSetup();$('setup-back').focus();}
+  }else if(screen==='multiplayer'&&multiplayer.inRoom())multiplayer.leaveRoom();
+  else if(screen!=='menu')openMenu();
+}
 window.addEventListener('keydown',e=>{
-  if(settings.isOpen())return;
-  if($('exit-dialog').open){if(e.code==='Escape'){e.preventDefault();if(!e.repeat)keepPlaying();}return;}
-  if($('controls-dialog').open||$('abort-dialog').open||$('replay-exit-dialog').open||e.metaKey||e.ctrlKey||e.altKey)return;
-  if(pauseActive){if(e.code==='Escape'){e.preventDefault();if(!e.repeat)resumeSession();}return;}
-  if(e.code==='Escape'){e.preventDefault();if(e.repeat)return;if(replay)exitReplay();else if(screen==='game')openPause();else if(screen==='robots')closeHangar();else if(screen==='setup'||screen==='replays')openMenu();return;}
+  if(e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey)return;
+  // Every modal handles Escape through its own cancel behavior.
+  if(document.querySelector('dialog[open]'))return;
+  if(e.code==='Escape'){
+    if(screen!=='menu'){e.preventDefault();if(!e.repeat)goBack();}
+    return;
+  }
+  if(pauseActive)return;
   if(screen!=='game'||e.target?.matches?.('select,input,textarea,[contenteditable="true"]'))return;
   const code=canonicalKey(settings.get(),e.code);if(!code)return;
   const movement=['KeyW','KeyA','KeyS','KeyD','KeyJ','KeyL'],actions=['KeyE','KeyK','KeyQ','KeyH','KeyC','KeyB','Backquote','Space','Tab','Digit1','Digit2','Digit3'];

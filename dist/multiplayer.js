@@ -487,13 +487,14 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     }finally{if(current===generation)waitingForLinks=false;}
   }
   get('close-multiplayer').onclick=onExit;
-  get('multiplayer-leave').onclick=onExit;
+  function leaveRoom(){leave();open(profileId);}
+  get('multiplayer-leave').onclick=leaveRoom;
   const live=()=>room?.stage==='match'&&room.countdown===0&&!failedSince;
   const steeringChanged=(a,b,threshold)=>['forward','strafe','turn','referenceHeading'].some(key=>{
     if(key==='referenceHeading'&&!a.forward&&!a.strafe)return false;
     return Math.abs((a[key]||0)-(b[key]||0))>threshold;
   });
-  return {open,leave,canAbort,returnRoom:onError=>command({type:'return-room'},onError),
+  return {open,leave,leaveRoom,inRoom:()=>!!seat,canAbort,returnRoom:onError=>command({type:'return-room'},onError),
   chooseRobot(id,onError){
     if(room?.stage!=='lobby')return false;
     return id===profileId||command({type:'configure',profileId:id},onError);

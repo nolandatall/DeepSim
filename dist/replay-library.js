@@ -1,6 +1,6 @@
 import {listReplays,readReplay,removeReplay} from './replay-store.js';
 export function createReplayLibrary(root,{onPlay,onDownload,onImport,onBack,robotName}){
-  root.innerHTML='<div class="library-heading"><button class="text-button" id="library-back">← Main menu</button><div><span class="eyebrow gold">SAVED IN THIS BROWSER</span><h2>Replays</h2></div><span id="library-count" class="pill">0 / 10</span><button id="library-import" class="secondary-button">Import file</button></div><p class="library-note">Matches save automatically when they finish or you exit. The newest 10 replays stay here.</p><p id="library-status" role="status">Loading replays…</p><div id="replay-list" class="replay-list"></div>';
+  root.innerHTML='<div class="library-heading"><button class="main-menu-button" id="library-back">Main menu</button><div><span class="eyebrow gold">SAVED IN THIS BROWSER</span><h2>Replays</h2></div><span id="library-count" class="pill">0 / 10</span><button id="library-import" class="secondary-button">Import file</button></div><p class="library-note">Matches save automatically when they finish or you exit. The newest 10 replays stay here.</p><p id="library-status" role="status">Loading replays…</p><div id="replay-list" class="replay-list"></div>';
   root.querySelector('#library-back').addEventListener('click',onBack);root.querySelector('#library-import').addEventListener('click',onImport);
   const list=root.querySelector('#replay-list'),status=root.querySelector('#library-status');
   async function refresh(){
