@@ -21,15 +21,14 @@ export function createRoomStreams({clock,tick,frame,snapshotHz=30}){
         if(saved===undefined)return; // A concurrent room command won this revision.
         if(!saved){stop();return;}
         const {room,revision}=saved,current=stage(room);
-        const frames=new Map();
+        const preparedFields=new Map();
         for(const listener of live.listeners){
           const {id,round,controller,compactPieces}=listener;
           const player=room.players.find(p=>p.id===id&&!p.left);
           if(!player){controller.close();live.listeners.delete(listener);continue;}
           const ended=round!==(room.round||0)||current!=='match';
           if(controller.desiredSize>0||ended){
-            if(!frames.has(id))frames.set(id,encode(frame(room,player,now,revision,compactPieces)));
-            controller.enqueue(frames.get(id));
+            controller.enqueue(encode(frame(room,player,now,revision,compactPieces,preparedFields)));
           }
           if(ended){controller.close();live.listeners.delete(listener);}
         }
@@ -59,7 +58,8 @@ export function createRoomStreams({clock,tick,frame,snapshotHz=30}){
     return new Response(body,{headers:{
       'Content-Type':'application/x-ndjson',
       'Cache-Control':'no-store, no-transform',
-      'X-Accel-Buffering':'no'
+      'X-Accel-Buffering':'no',
+      'X-DeepSim-Snapshot-Hz':String(snapshotHz)
     }});
   }
   return {start,subscribe,active:code=>rooms.has(code)};

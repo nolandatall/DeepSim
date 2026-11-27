@@ -278,10 +278,15 @@ function stepServerRoom(room,inbox,time){
 }
 
 export function createRoomAPI(store,{clock=Date.now,push=false,snapshotHz,defaultConnection=roomDefaults.connection,randomHex=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)),b=>b.toString(16).padStart(2,'0')).join('')}={}){
-  function frame(room,player,receivedAt,created,revision=0,knownRevision,encoding={}){
+  function frame(room,player,receivedAt,created,revision=0,knownRevision,encoding={},preparedFields){
     const sentAt=clock();
     const unchanged=room.transport==='server'&&knownRevision===revision&&stage(room)==='match';
-    const result={...view(room,player,sentAt,!unchanged),revision,processingMs:sentAt-receivedAt};
+    if(preparedFields&&room.match&&!preparedFields.has(encoding.compactPieces)){
+      const field=packRoomPorts(room.match.field);
+      preparedFields.set(encoding.compactPieces,encoding.compactPieces?packRoomPieces(field):field);
+    }
+    const snapshotField=preparedFields?.get(encoding.compactPieces);
+    const result={...view(room,player,sentAt,!unchanged,snapshotField),revision,processingMs:clock()-receivedAt};
     if(result.stage==='lobby'&&player.direct){
       result.directSeats=room.players.filter(p=>p.direct&&p.id!==room.hostId).map(p=>p.id);
       if(result.host)result.answers=room.players.filter(p=>p.answer).map(p=>({id:p.id,sdp:p.answer}));
@@ -298,7 +303,7 @@ export function createRoomAPI(store,{clock=Date.now,push=false,snapshotHz,defaul
       result.transport='server';
       if(push)result.push=true;
       if(unchanged)result.unchanged=true;
-      else if(result.state){
+      else if(result.state&&!snapshotField){
         if(encoding.compactPorts)result.state=packRoomPorts(result.state);
         if(encoding.compactPieces)result.state=packRoomPieces(result.state);
       }
@@ -309,8 +314,12 @@ export function createRoomAPI(store,{clock=Date.now,push=false,snapshotHz,defaul
   const reply=(...args)=>json(frame(...args));
   const streams=push?createRoomStreams({
     clock,snapshotHz,
-    frame:(room,player,now,revision,compactPieces)=>frame(room,player,now,false,revision,undefined,{compactPorts:true,compactPieces}),
+    frame:(room,player,now,revision,compactPieces,preparedFields)=>frame(room,player,now,false,revision,undefined,{compactPorts:true,compactPieces},preparedFields),
     async tick(code,now){
+      if(store.tickRoom)return store.tickRoom(code,now,room=>{
+        if(room.transport!=='server'||stage(room)!=='match'||now<room.startsAt)return null;
+        return (draft,inbox)=>stepServerRoom(draft,inbox,now);
+      });
       const saved=await store.read(code,now);
       if(!saved)return null;
       const {room,revision,inbox}=saved;
@@ -437,6 +446,20 @@ export function createMemoryRoomStore(){
     async read(code,now){
       const row=rooms.get(code);
       return row&&row.expires>now?structuredClone(row):null;
+    },
+    tickRoom(code,now,prepare){
+      const row=rooms.get(code);
+      if(!row||row.expires<=now)return null;
+      const step=prepare(row.room);
+      if(!step)return {room:row.room,revision:row.revision};
+      const room=structuredClone(row.room);
+      if(!step(room,[...row.inbox.values()]))return undefined;
+      // The synchronous tick owns this draft until it commits. Publish it
+      // directly while continuing to give request handlers isolated copies.
+      row.room=room;
+      row.revision++;
+      row.expires=now+ROOM_TTL;
+      return {room,revision:row.revision};
     },
     async list(now){
       return [...rooms.values()].reverse().filter(row=>row.expires>now&&listing(row.room,now)).slice(0,30).map(row=>row.room);

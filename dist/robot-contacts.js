@@ -100,24 +100,29 @@ export function separateRobotBumpers(bodies,{canMove=()=>true,locked=()=>false}=
  return false;
 }
 export function resolveRobotContacts(bodies,{canMove=()=>true,locked=()=>false,multiplayer=false,onContact}={}){
- for(let iteration=0;iteration<8;iteration++)for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
-  const a=bodies[i],b=bodies[j],c=bumperContact(a,b);if(!c)continue;
-  if(iteration===0)onContact?.(i,j,c);
-  const lockA=locked(a),lockB=locked(b),iia=lockA?0:1/robotInertia(a),iib=lockB?0:1/robotInertia(b);
-  if(lockA&&lockB)continue;
-  const {ia,ib}=separatePair(a,b,c,lockA?0:1/robotMass(a),lockB?0:1/robotMass(b),canMove);
-  const ra={x:c.point.x-a.x,z:c.point.z-a.z},rb={x:c.point.x-b.x,z:c.point.z-b.z},n={x:c.x,z:c.z};
-  const relative=()=>{const av=velocityAt(a,ra),bv=velocityAt(b,rb);return {x:bv.x-av.x,z:bv.z-av.z};};
-  const massAlong=axis=>ia+ib+cross(ra,axis)**2*iia+cross(rb,axis)**2*iib;
-  const speed=dot(relative(),n),denom=massAlong(n);if(speed>=0||denom<1e-12)continue;
-  const normalImpulse=-(multiplayer?1.11:1.05)*speed/denom,jNormal={x:n.x*normalImpulse,z:n.z*normalImpulse};
-  impulse(a,ra,{x:-jNormal.x,z:-jNormal.z},ia,iia);impulse(b,rb,jNormal,ib,iib);
-  const t={x:-n.z,z:n.x},tDenom=massAlong(t);
-  const grip=normalImpulse*(multiplayer?.22:.18);
-  const friction=tDenom?Math.max(-grip,Math.min(grip,-dot(relative(),t)/tDenom)):0;
-  const jt={x:t.x*friction,z:t.z*friction};impulse(a,ra,{x:-jt.x,z:-jt.z},ia,iia);impulse(b,rb,jt,ib,iib);
-  if(multiplayer){if(ia)a.bumpCoast=.18;if(ib)b.bumpCoast=.18;}
-  for(const r of [a,b])if('driveVelocity' in r)r.driveVelocity=r.vx*Math.sin(r.heading)+r.vz*Math.cos(r.heading);
+ for(let iteration=0;iteration<8;iteration++){
+  let contact=false;
+  for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
+   const a=bodies[i],b=bodies[j],c=bumperContact(a,b);if(!c)continue;
+   contact=true;
+   if(iteration===0)onContact?.(i,j,c);
+   const lockA=locked(a),lockB=locked(b),iia=lockA?0:1/robotInertia(a),iib=lockB?0:1/robotInertia(b);
+   if(lockA&&lockB)continue;
+   const {ia,ib}=separatePair(a,b,c,lockA?0:1/robotMass(a),lockB?0:1/robotMass(b),canMove);
+   const ra={x:c.point.x-a.x,z:c.point.z-a.z},rb={x:c.point.x-b.x,z:c.point.z-b.z},n={x:c.x,z:c.z};
+   const relative=()=>{const av=velocityAt(a,ra),bv=velocityAt(b,rb);return {x:bv.x-av.x,z:bv.z-av.z};};
+   const massAlong=axis=>ia+ib+cross(ra,axis)**2*iia+cross(rb,axis)**2*iib;
+   const speed=dot(relative(),n),denom=massAlong(n);if(speed>=0||denom<1e-12)continue;
+   const normalImpulse=-(multiplayer?1.11:1.05)*speed/denom,jNormal={x:n.x*normalImpulse,z:n.z*normalImpulse};
+   impulse(a,ra,{x:-jNormal.x,z:-jNormal.z},ia,iia);impulse(b,rb,jNormal,ib,iib);
+   const t={x:-n.z,z:n.x},tDenom=massAlong(t);
+   const grip=normalImpulse*(multiplayer?.22:.18);
+   const friction=tDenom?Math.max(-grip,Math.min(grip,-dot(relative(),t)/tDenom)):0;
+   const jt={x:t.x*friction,z:t.z*friction};impulse(a,ra,{x:-jt.x,z:-jt.z},ia,iia);impulse(b,rb,jt,ib,iib);
+   if(multiplayer){if(ia)a.bumpCoast=.18;if(ib)b.bumpCoast=.18;}
+   for(const r of [a,b])if('driveVelocity' in r)r.driveVelocity=r.vx*Math.sin(r.heading)+r.vz*Math.cos(r.heading);
+  }
+  if(!contact)return;
  }
 }
 // Collision spin has its own state: the turn controller cannot erase it on the

@@ -13,7 +13,7 @@ export function stage(room){
   if(!room.match)return 'lobby';
   return room.match.drivers[0].mode==='finished'?'finished':'match';
 }
-export function view(room,member,now,includeState=true){
+export function view(room,member,now,includeState=true,snapshotField=room.match?.field){
   const current=stage(room),slots=current==='lobby'?assignedSeats(room.players):null;
   const starts=current==='lobby'?assignedStarts(room.players):null;
   const includePreload=current==='lobby'||room.transport==='direct';
@@ -35,11 +35,11 @@ export function view(room,member,now,includeState=true){
     if(result.options.visibility==='public')result.publicId=room.directoryId;
   }
   if(room.match&&includeState){
-    const {field,drivers}=room.match;
+    const {drivers}=room.match;
     const own=drivers.find(driver=>driver.playerId===member.id);
     if(own){
       const {ruleFlags,...visible}=own;
-      result.state={...visible,...field,events:[],remoteRobots:drivers.filter(driver=>driver!==own).map(driver=>({
+      result.state={...visible,...snapshotField,events:[],remoteRobots:drivers.filter(driver=>driver!==own).map(driver=>({
         ...driver.robot,alliance:driver.alliance,profileId:driver.profileId,id:driver.playerId,intakingPiece:driver.action?.pieceIndex
       }))};
     }
