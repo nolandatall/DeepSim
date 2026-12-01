@@ -35,7 +35,7 @@ function resetStart(player){
 function listing(room,now){
   if(!room.directoryId||stage(room)!=='lobby'||!room.players.some(p=>p.id===room.hostId&&online(p,now)))return null;
   const {name,visibility}=roomOptions(room.options);
-  const counts=Object.fromEntries(TEAMS.map(team=>[team,room.players.filter(p=>p.alliance===team&&now-p.seen<30_000).length]));
+  const counts=Object.fromEntries(TEAMS.map(team=>[team,room.players.filter(p=>p.alliance===team&&!p.left&&online(p,now)).length]));
   return {id:room.directoryId,name,visibility,counts};
 }
 function returnToLobby(room,now,directPeers){

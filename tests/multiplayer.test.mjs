@@ -931,3 +931,20 @@ test('late direct candidates keep the answer for the current handshake',async()=
   assert.equal((await from(guest,'sync')).offer,late);
   assert.equal((await from(host,'sync')).answers[0].forOffer,'current');
 });
+
+test('room directory counts connected drivers and removes a lobby when its host leaves',async()=>{
+  const {post,from,list,step}=endpoints();
+  const host=await post({type:'create',options:{visibility:'public'}});
+  const guest=await post({type:'join-public',id:host.publicId});
+  const count=async()=>Object.values((await list()).rooms[0].counts).reduce((a,b)=>a+b,0);
+  assert.equal(await count(),2);
+  await from(guest,'leave');
+  assert.equal(await count(),1);
+  await post({type:'join-public',id:host.publicId});
+  assert.equal(await count(),2);
+  step(9000);
+  await from(host,'sync');
+  assert.equal(await count(),1);
+  await from(host,'leave');
+  assert.deepEqual((await list()).rooms,[]);
+});

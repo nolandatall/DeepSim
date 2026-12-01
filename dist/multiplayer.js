@@ -38,7 +38,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   const optionsButton=get('multiplayer-options'),optionsDialog=get('room-options-dialog'),optionsForm=get('room-options-form');
   const startDialog=get('room-start-dialog'),directory=get('multiplayer-directory');
   const query=new URLSearchParams(location.search);
-  let directoryTimer,invite=query.get('room'),publicInvite=query.get('publicRoom');
+  let directoryTimer,directoryRequest=0,invite=query.get('room'),publicInvite=query.get('publicRoom');
   let direct,waitingForLinks=false;
   function openDirect(){
     const link=createDirectRoom({signal:(peerId,sdp,forOffer)=>request({...seat,round:room?.round,type:'signal',peerId,sdp,forOffer}),
@@ -265,12 +265,12 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   async function loadDirectory(){
     clearTimeout(directoryTimer);
     if(seat||screen.hidden)return;
-    const current=generation;
+    const current=generation,requestId=++directoryRequest;
     try{
       const {response,result}=await roomJSON('/api/multiplayer?rooms=1');
       if(!response.ok||!Array.isArray(result?.rooms))throw Error();
       const {rooms}=result;
-      if(current!==generation||seat)return;
+      if(current!==generation||requestId!==directoryRequest||seat)return;
       network.textContent=rooms.length?'':'No rooms are open right now.';
       if(directory.dataset.rooms!==JSON.stringify(rooms)){
         directory.dataset.rooms=JSON.stringify(rooms);
@@ -292,9 +292,9 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
         }));
       }
     }catch{
-      if(current===generation&&!seat)network.textContent='The room server is temporarily unavailable. Try again shortly.';
+      if(current===generation&&requestId===directoryRequest&&!seat)network.textContent='The room server is temporarily unavailable. Try again shortly.';
     }finally{
-      if(current===generation&&!seat&&!screen.hidden)directoryTimer=setTimeout(loadDirectory,3000);
+      if(current===generation&&requestId===directoryRequest&&!seat&&!screen.hidden)directoryTimer=setTimeout(loadDirectory,1500);
     }
   }
   function open(defaultProfile){
@@ -403,7 +403,15 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     resetRound();
     setBusy(false);refreshLobby();
     onConnection('');
-    if(oldSeat&&notify)request({...oldSeat,type:'leave'}).catch(()=>{});
+    if(oldSeat&&notify){
+      const current=generation;
+      const departure={...oldSeat,type:'leave'};
+      request(departure).catch(error=>{
+        if(error.status!==401&&error.status!==404)return request(departure);
+      }).catch(()=>{}).finally(()=>{
+        if(current===generation&&!seat&&!screen.hidden)void loadDirectory();
+      });
+    }
   }
   get('multiplayer-create').onclick=()=>command({type:'create',profileId,options:{
     name:get('multiplayer-name').value,visibility:get('multiplayer-create-access').value
