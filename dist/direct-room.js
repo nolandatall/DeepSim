@@ -6,6 +6,13 @@ const directOptions=()=>({iceServers:['localhost','127.0.0.1'].includes(location
 const offerKey=sdp=>sdp?.match(/^a=ice-ufrag:([^\r\n]+)/m)?.[1];
 const canUnzip=typeof DecompressionStream==='function';
 
+function candidateSummary(sdp){
+  if(!sdp)return 'not exchanged';
+  const types=[...new Set(Array.from(sdp.matchAll(/^a=candidate:.*? typ (host|srflx|prflx|relay)\b/gm),match=>match[1]))];
+  const labels={host:'local',srflx:'public via STUN',prflx:'peer discovered',relay:'relay'};
+  return types.length?types.map(type=>labels[type]).join(', '):'no addresses';
+}
+
 function iceGathered(pc,timeout){
   if(pc.iceGatheringState==='complete')return Promise.resolve();
   return new Promise(resolve=>{
@@ -71,6 +78,7 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
 
   function createLink(id){
     const pc=new RTCPeerConnection(directOptions()),link={id,pc};
+    pc.addEventListener('icecandidateerror',event=>{link.discoveryError=event.errorCode;});
     links.set(id,link);
     return link;
   }
@@ -82,7 +90,10 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
     try{
       await pc.setLocalDescription(await pc.createOffer());
       await iceGathered(pc,timeout);
-      if(links.get(id)===link)await signal(id,pc.localDescription.sdp);
+      if(links.get(id)===link){
+        link.sentDescription=pc.localDescription.sdp;
+        await signal(id,link.sentDescription);
+      }
     }catch{if(links.get(id)===link)drop(id);}
   }
 
@@ -94,7 +105,10 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
       await pc.setRemoteDescription({type:'offer',sdp});
       await pc.setLocalDescription(await pc.createAnswer());
       await iceGathered(pc,timeout);
-      if(links.get('host')===link)await signal(null,pc.localDescription.sdp,offerKey(sdp));
+      if(links.get('host')===link){
+        link.sentDescription=pc.localDescription.sdp;
+        await signal(null,link.sentDescription,offerKey(sdp));
+      }
     }catch{if(links.get('host')===link)drop('host');}
   }
 
@@ -121,7 +135,7 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
     if(!supported||closed||match||!room.host)return;
     for(const id of room.directSeats||[]){
       const link=links.get(id);
-      if(failed(link)){
+      if(failed(link)||link?.pc.connectionState==='failed'){
         drop(id);
         offerTo(id,4500);
       }
@@ -132,7 +146,15 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
     const link=links.get(id);
     if(!supported)return 'Unavailable in this browser';
     if(ready(link))return 'Connected';
-    if(failed(link))return 'Link failed';
+    if(failed(link)){
+      const {pc}=link;
+      const stage=pc.iceConnectionState==='disconnected'?'Peer path interrupted':'No usable peer path';
+      const discovery=link.discoveryError?' · STUN error '+link.discoveryError:'';
+      return 'Link failed · '+stage+' · Sent: '+candidateSummary(link.sentDescription)+
+        ' · Received: '+candidateSummary(pc.remoteDescription?.sdp)+discovery;
+    }
+    if(link?.pc.connectionState==='failed')return 'Link failed · Peer path found, but secure connection failed';
+    if(['connected','completed'].includes(link?.pc.iceConnectionState))return 'Peer path found · Opening game channels';
     if(link?.pc.remoteDescription)return 'Checking the peer link';
     return 'Exchanging connection details';
   }
