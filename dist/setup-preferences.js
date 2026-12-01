@@ -4,6 +4,15 @@ import {normalizeShipPresets} from './ship-presets.js';
 import {resolveStart} from './starts.js';
 
 export const SETUP_STORAGE_KEY='deepsim-setup-v1';
+const MULTIPLAYER_ROBOT_KEY='deepsim-multiplayer-robot-v1';
+export function loadMultiplayerRobot(profiles,fallback,storage){
+ let saved;
+ try{saved=(storage??globalThis.localStorage).getItem(MULTIPLAYER_ROBOT_KEY);}catch{/* Storage can be unavailable. */}
+ return [saved,fallback].find(id=>profiles.some(profile=>profile.id===id))??'high-swerve';
+}
+export function saveMultiplayerRobot(id,storage){
+ try{(storage??globalThis.localStorage).setItem(MULTIPLAYER_ROBOT_KEY,id);}catch{/* Storage can be unavailable. */}
+}
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:{};
 export function normalizeSetupPreferences(input={}){
  const v=object(input),p=PROFILES.find(p=>p.id===v.profileId)||PROFILES[0],alliance=v.alliance==='blue'?'blue':'red';

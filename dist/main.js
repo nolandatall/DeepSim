@@ -1,7 +1,7 @@
 import {createLiveView} from './live-view.js';
 import {createFramePacer} from './frame-pacing.js';
 import {createVisualChangeTracker} from './visual-change.js';
-import {createMatchCountdown} from './match-countdown.js';
+import {createMatchCountdown,createOnlineCountdown} from './match-countdown.js';
 import {createHandlingPresets,handlingDefaults} from './handling-presets.js';
 import {loadSetupPreferences,saveSetupPreferences} from './setup-preferences.js';
 import {resultBreakdown} from './match-results.js';
@@ -31,9 +31,16 @@ const settings=createSettings({onSave:applySettings,onOpen:()=>input.clear(),onC
 let padPrevious=new Set(),lastHintKeys=null;
 const liveView=createLiveView(),pacer=createFramePacer(),visualChanged=createVisualChangeTracker();
 const networkView=createMultiplayerView();
-let online=false,onlineCountdown=0,onlineInput={},directHost=false;
-const countdownRemaining=()=>online?onlineCountdown:countdown.remaining;
-const starting=()=>countdownRemaining()>0;
+let online=false,onlineInput={},directHost=false;
+const onlineCountdown=createOnlineCountdown();
+const countdownRemaining=now=>online?onlineCountdown.remaining(now):countdown.remaining;
+const starting=()=>online?onlineCountdown.active:countdown.active;
+const clockProgress=$('clock-progress'),timerText=$('timer');
+function paintCountdown(now){
+ const remaining=countdownRemaining(now),seconds=String(Math.ceil(remaining));
+ if(timerText.textContent!==seconds)timerText.textContent=seconds;
+ clockProgress.style.transform='scaleX('+Math.min(1,remaining/3)+')';
+}
 const targetIndicator=createTargetIndicator($('target-bearing'),$('target-distance'));
 let screen='menu',selectedProfile=rememberedSetup.profileId,selectedAlliance=rememberedSetup.alliance,selectedMode=rememberedSetup.mode,cameraMode='follow',sessionMode='sandbox';
 let state=createState(),preview=createState(),hasSession=false,pauseActive=false,scene,lastNoticeId=0;
@@ -185,7 +192,7 @@ const multiplayer=createMultiplayerClient({
       scene?.resetOverview();
       networkView.reset();
     }
-    state=room.state;onlineCountdown=room.countdown;directHost=room.transport==='direct'&&room.host;
+    state=room.state;onlineCountdown.receive(room.countdown,performance.now(),first);directHost=room.transport==='direct'&&room.host;
     const received=[state,performance.now(),{rtt:Math.max(0,rtt-(room.processingMs||0)),age:room.snapshotAgeMs,
       actionAck:room.actionAck,fast:room.transport==='direct',server:room.transport==='server',host:directHost}];
     // Overlapping polls can respond in the same display frame. Reconcile
@@ -205,7 +212,7 @@ const multiplayer=createMultiplayerClient({
   },
   onLobby(){
     queuedServerFrame=null;
-    closeMatchDialogs();online=false;hasSession=false;onlineCountdown=0;directHost=false;
+    closeMatchDialogs();online=false;hasSession=false;onlineCountdown.receive(0,performance.now());directHost=false;
     countdown.start('sandbox');setScreen('multiplayer');$('multiplayer-title').focus();
   },
   onExit:openMenu,
@@ -404,8 +411,11 @@ function updateUI(){
   pinStatus.hidden=!pinText;
   const phaseNames={'sandstorm':'SANDSTORM','field-reset':'FIELD RESET','teleop':'TELEOP','endgame':'ENDGAME','sandbox':'SANDBOX','settling':'ASSESSING SCORE','finished':'FINAL'};
   $('phase-label').textContent=replay?'REPLAY':counting?'STARTING IN':phaseNames[s.phase]||'SANDBOX';
-  $('timer').textContent=replay?formatTime(replay.frames[replayIndex].time):counting?String(Math.ceil(countdownRemaining())):s.mode==='sandbox'?'∞':formatTime(Math.max(0,Math.ceil(150-s.matchTime)));
-  $('clock-progress').style.width=(counting?countdownRemaining()/3*100:s.mode==='sandbox'?100:Math.max(0,100*(1-s.matchTime/150)))+'%';
+  if(counting)paintCountdown(performance.now());
+  else{
+    timerText.textContent=replay?formatTime(replay.frames[replayIndex].time):s.mode==='sandbox'?'∞':formatTime(Math.max(0,Math.ceil(150-s.matchTime)));
+    clockProgress.style.transform='scaleX('+(s.mode==='sandbox'?1:Math.max(0,1-s.matchTime/150))+')';
+  }
   $('session-mode').textContent=replay?'REPLAY':online?'MULTIPLAYER / '+s.alliance.toUpperCase():sessionMode==='sandbox'?'SINGLEPLAYER / SANDBOX':'SINGLEPLAYER / MATCH';$('active-robot').textContent=p.name;$('drive-description').textContent=p.drive==='swerve'?'Camera-relative swerve':'Tank / differential drive';$('move-hint').textContent=p.drive==='swerve'?'CAMERA DRIVE':'W/S DRIVE';
 
   $('camera-button').disabled=storm;
@@ -485,6 +495,7 @@ function frame(now){
     if(state.noticeId!==lastNoticeId){lastNoticeId=state.noticeId;if(state.notice)feedback(state.notice);}
     }
   }else {accumulator=0;liveView.reset();}
+  if(screen==='game'&&starting())paintCountdown(now);
   const smoothing=screen==='game'&&!replay&&!pauseActive&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!document.hidden;
   if(online&&queuedServerFrame){networkView.receive(...queuedServerFrame);queuedServerFrame=null;}
   const visual=online?networkView.sample(now,onlineInput,onlineControlsActive()):smoothing?liveView.sample(state,accumulator*60):visibleState();

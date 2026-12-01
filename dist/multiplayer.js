@@ -6,6 +6,7 @@ import {elevatedLanes,roomLanes,roomOptions} from './room-lineup.js';
 import {canStartL2} from './starts.js';
 import {createLobbyLineup} from './lobby-lineup.js';
 import {createShipSetup} from './ship-setup.js';
+import {loadMultiplayerRobot,saveMultiplayerRobot} from './setup-preferences.js';
 
 const SERVER_POLL_MS=25;
 const pollingLanes=['regular','extra','third','fourth','fifth','sixth'];
@@ -282,7 +283,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   }
   function open(defaultProfile){
     if(seat){refreshLobby();return;}
-    if(profiles.some(p=>p.id===defaultProfile))profileId=defaultProfile;
+    profileId=loadMultiplayerRobot(profiles,defaultProfile??profileId);
     refreshLobby();
     if(/^[a-fA-F0-9]{10}$/.test(invite||'')){codeField.value=invite.toUpperCase();codeField.focus();}
     else title.focus();
@@ -495,9 +496,11 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     return Math.abs((a[key]||0)-(b[key]||0))>threshold;
   });
   return {open,leave,leaveRoom,inRoom:()=>!!seat,canAbort,returnRoom:onError=>command({type:'return-room'},onError),
-  chooseRobot(id,onError){
-    if(room?.stage!=='lobby')return false;
-    return id===profileId||command({type:'configure',profileId:id},onError);
+  async chooseRobot(id,onError){
+    if(room?.stage!=='lobby'||!profiles.some(p=>p.id===id))return false;
+    if(id!==profileId&&!await command({type:'configure',profileId:id},onError))return false;
+    saveMultiplayerRobot(id);
+    return true;
   },async abortMatch(){
     if(!canAbort()||busy)return;
     const current=generation;
