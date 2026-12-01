@@ -3,12 +3,13 @@ import {packRoomPieces,unpackRoomPieces} from './room-pieces.js';
 
 const controlLabel='deepsim-control',snapshotLabel='deepsim-snapshot';
 const directOptions=()=>({iceServers:['localhost','127.0.0.1'].includes(location.hostname)?[]:[{urls:'stun:stun.cloudflare.com:3478'}]});
+const offerKey=sdp=>sdp?.match(/^a=ice-ufrag:([^\r\n]+)/m)?.[1];
 const canUnzip=typeof DecompressionStream==='function';
 
-function iceGathered(pc){
+function iceGathered(pc,timeout){
   if(pc.iceGatheringState==='complete')return Promise.resolve();
   return new Promise(resolve=>{
-    const timer=setTimeout(done,1800);
+    const timer=setTimeout(done,timeout);
     function done(){clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',check);resolve();}
     function check(){if(pc.iceGatheringState==='complete')done();}
     pc.addEventListener('icegatheringstatechange',check);
@@ -19,7 +20,8 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
   const supported=typeof RTCPeerConnection==='function'&&typeof Worker==='function';
   const links=new Map();
   let match,worker,timer,seq=0,latest=0,lastFrame=0,closed=false,ending=false,finished=false;
-  const ready=link=>link?.control?.readyState==='open'&&link?.snapshot?.readyState==='open';
+  const failed=link=>['failed','closed','disconnected'].includes(link?.pc.iceConnectionState);
+  const ready=link=>!failed(link)&&link?.control?.readyState==='open'&&link?.snapshot?.readyState==='open';
 
   function drop(id){
     const link=links.get(id);
@@ -73,43 +75,56 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
     return link;
   }
 
-  async function offerTo(id){
+  async function offerTo(id,timeout){
     const link=createLink(id),{pc}=link;
     listen(link,pc.createDataChannel(controlLabel));
     listen(link,pc.createDataChannel(snapshotLabel,{ordered:false,maxRetransmits:0}));
     try{
       await pc.setLocalDescription(await pc.createOffer());
-      await iceGathered(pc);
+      await iceGathered(pc,timeout);
       if(links.get(id)===link)await signal(id,pc.localDescription.sdp);
     }catch{if(links.get(id)===link)drop(id);}
   }
 
-  async function answerOffer(sdp){
+  async function answerOffer(sdp,timeout){
     const link=createLink('host'),{pc}=link;
     link.offer=sdp;
     pc.ondatachannel=event=>listen(link,event.channel);
     try{
       await pc.setRemoteDescription({type:'offer',sdp});
       await pc.setLocalDescription(await pc.createAnswer());
-      await iceGathered(pc);
-      if(links.get('host')===link)await signal(null,pc.localDescription.sdp);
+      await iceGathered(pc,timeout);
+      if(links.get('host')===link)await signal(null,pc.localDescription.sdp,offerKey(sdp));
     }catch{if(links.get('host')===link)drop('host');}
   }
 
   function pollLobby(room){
     if(!supported||closed||match||!room.directSeats)return;
+    const timeout=room.options?.connection==='direct'?4500:1800;
     if(room.host){
       for(const id of links.keys())if(!room.directSeats.includes(id))drop(id);
-      for(const id of room.directSeats)if(!links.has(id))offerTo(id);
-      for(const {id,sdp} of room.answers||[]){
+      for(const id of room.directSeats)if(!links.has(id))offerTo(id,timeout);
+      for(const {id,sdp,forOffer} of room.answers||[]){
         const link=links.get(id);
-        if(link&&!link.answered&&link.pc.signalingState==='have-local-offer'){
+        if(link&&!link.answered&&link.pc.signalingState==='have-local-offer'&&
+          (!forOffer||forOffer===offerKey(link.pc.localDescription?.sdp))){
           link.answered=true;
           link.pc.setRemoteDescription({type:'answer',sdp}).catch(()=>{if(links.get(id)===link)drop(id);});
         }
       }
     }else if(room.offer&&links.get('host')?.offer!==room.offer){
-      drop('host');answerOffer(room.offer);
+      drop('host');answerOffer(room.offer,timeout);
+    }
+  }
+
+  function retryFailed(room){
+    if(!supported||closed||match||!room.host)return;
+    for(const id of room.directSeats||[]){
+      const link=links.get(id);
+      if(failed(link)){
+        drop(id);
+        offerTo(id,4500);
+      }
     }
   }
 
@@ -117,7 +132,7 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
     const link=links.get(id);
     if(!supported)return 'Unavailable in this browser';
     if(ready(link))return 'Connected';
-    if(['failed','closed','disconnected'].includes(link?.pc.iceConnectionState))return 'Link failed';
+    if(failed(link))return 'Link failed';
     if(link?.pc.remoteDescription)return 'Checking the peer link';
     return 'Exchanging connection details';
   }
@@ -169,7 +184,7 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
     timer=setInterval(sendInput,42);
   }
 
-  return {supported,pollLobby,start,sendInput,linkStatus,readyPeers:()=>[...links.values()].filter(ready).map(link=>link.id),close(){
+  return {supported,pollLobby,start,sendInput,linkStatus,retryFailed,readyPeers:()=>[...links.values()].filter(ready).map(link=>link.id),close(){
     closed=true;
     clearInterval(timer);
     worker?.terminate();

@@ -41,7 +41,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   let directoryTimer,invite=query.get('room'),publicInvite=query.get('publicRoom');
   let direct,waitingForLinks=false;
   function openDirect(){
-    const link=createDirectRoom({signal:(peerId,sdp)=>request({...seat,round:room?.round,type:'signal',peerId,sdp}),
+    const link=createDirectRoom({signal:(peerId,sdp,forOffer)=>request({...seat,round:room?.round,type:'signal',peerId,sdp,forOffer}),
       controls:()=>({input:input(),commands:actions.slice(0,8)}),
       onFrame(next){
         if(link!==direct||room?.transport!=='direct'||next.round!==room.round)return;
@@ -492,7 +492,9 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
         return;
       }
       const useServer=room.options?.connection==='server';
-      const deadline=performance.now()+6000;
+      const directOnly=room.options?.connection==='direct';
+      if(directOnly)direct.retryFailed(room);
+      const deadline=performance.now()+(directOnly?14000:6000);
       let peers=direct.readyPeers();
       while(current===generation&&canStart()&&!useServer&&direct.supported&&room.directSeats&&
         room.roster.some(player=>player.id!==room.seatId&&player.connected&&room.directSeats.includes(player.id)&&!peers.includes(player.id))&&performance.now()<deadline){

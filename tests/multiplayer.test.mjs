@@ -903,3 +903,18 @@ test('Direct Connection waits for every driver while Automatic can fall back to 
     assert.equal(started.transport,'server');
   }
 });
+
+test('a retried direct offer ignores an answer to the previous handshake',async()=>{
+  const {post,from}=endpoints();
+  const host=await post({type:'create',direct:true,options:{connection:'direct'}});
+  const guest=await post({type:'join',code:host.code,direct:true});
+  const offer=(key)=>from(host,'signal',{peerId:guest.seatId,sdp:'v=0\r\na=ice-ufrag:'+key+'\r\n'});
+  const answer=(key)=>from(guest,'signal',{forOffer:key,sdp:'v=0\r\nanswer'});
+  assert.equal((await offer('first')).status,200);
+  assert.equal((await answer('first')).status,200);
+  assert.equal((await offer('second')).status,200);
+  assert.equal((await answer('first')).status,409);
+  assert.deepEqual((await from(host,'sync')).answers,[]);
+  assert.equal((await answer('second')).status,200);
+  assert.equal((await from(host,'sync')).answers[0].forOffer,'second');
+});

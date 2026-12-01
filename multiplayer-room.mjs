@@ -83,8 +83,12 @@ function replace(room,player,message,now,randomHex){
       if(!peer||typeof message.sdp!=='string'||!message.sdp.startsWith('v=0')||message.sdp.length>18000){
         return {response:error('Invalid direct link description.',400)};
       }
+      if(!offer&&message.forOffer!==undefined&&message.forOffer!==peer.offer?.match(/^a=ice-ufrag:([^\r\n]+)/m)?.[1]){
+        return {response:error('The host is retrying the direct connection.',409)};
+      }
       peer[offer?'offer':'answer']=message.sdp;
-      if(offer)delete peer.answer;
+      if(offer){delete peer.answer;delete peer.answerForOffer;}
+      else peer.answerForOffer=message.forOffer;
       player.seen=now;
       return {member:player,dirty:true};
     }
@@ -204,7 +208,7 @@ function replace(room,player,message,now,randomHex){
       }
       if(readyForDirect)room.transport='direct';
       else if(room.players.every(p=>p.server)){room.transport='server';room.clockSeat=room.hostId;}
-      for(const p of room.players){delete p.offer;delete p.answer;}
+      for(const p of room.players){delete p.offer;delete p.answer;delete p.answerForOffer;}
       setSeats(room.players);
       const starts=assignedStarts(room.players);
       for(const p of room.players){
@@ -294,7 +298,7 @@ export function createRoomAPI(store,{clock=Date.now,push=false,snapshotHz,defaul
     const result={...view(room,player,sentAt,!unchanged,snapshotField),revision,processingMs:clock()-receivedAt};
     if(result.stage==='lobby'&&player.direct){
       result.directSeats=room.players.filter(p=>p.direct&&p.id!==room.hostId).map(p=>p.id);
-      if(result.host)result.answers=room.players.filter(p=>p.answer).map(p=>({id:p.id,sdp:p.answer}));
+      if(result.host)result.answers=room.players.filter(p=>p.answer).map(p=>({id:p.id,sdp:p.answer,forOffer:p.answerForOffer}));
       else result.offer=player.offer;
     }
     if(room.transport==='direct'){
