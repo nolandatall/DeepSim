@@ -185,17 +185,19 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
     const link=links.get(id);
     if(!supported)return 'Unavailable in this browser';
     if(ready(link))return 'Connected';
+    const details=link?' · Sent: '+candidateSummary(link.sentDescription)+
+      ' · Received: '+candidateSummary(link.receivedDescription)+
+      (link.discoveryError?' · STUN error '+link.discoveryError:'')+
+      (link.candidateError?' · Browser rejected a candidate':''):'';
     if(failed(link)){
       const {pc}=link;
       const stage=pc.iceConnectionState==='disconnected'?'Peer path interrupted':'No usable peer path';
-      const discovery=link.discoveryError?' · STUN error '+link.discoveryError:'';
-      return 'Link failed · '+stage+' · Sent: '+candidateSummary(link.sentDescription)+
-        ' · Received: '+candidateSummary(link.receivedDescription)+discovery+(link.candidateError?' · Browser rejected a candidate':'');
+      return 'Link failed · '+stage+details;
     }
     if(link?.pc.connectionState==='failed')return 'Link failed · Peer path found, but secure connection failed';
     if(['connected','completed'].includes(link?.pc.iceConnectionState))return 'Peer path found · Opening game channels';
     if(link?.signalError)return 'Link failed · Lobby could not deliver connection details';
-    if(link?.pc.remoteDescription)return 'Checking the peer link';
+    if(link?.pc.remoteDescription)return 'Checking the peer link'+details;
     return 'Exchanging connection details';
   }
 
