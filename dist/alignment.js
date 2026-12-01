@@ -33,7 +33,11 @@ function navigateAlignment(robot,profile,assist,goal,turnScale,dt,move,timeScale
   }
   const bearing=wrap(Math.atan2(dx,dz)+(assist.reverse?Math.PI:0));
   const error=rotate(robot,bearing,turn,dt,canRotate);
-  const speed=Math.min(1.15,distance*3)*rate*Math.max(0,1-error/.40)*(assist.reverse?-1:1);
+  // When a riser blocks the pivot, a tank can still creep away at its
+  // current heading while that heading has a component toward the clearance goal.
+  const steering=assist.stagingGoal&&assist.clearanceGoal&&robot.omega===0&&error>.40?
+    Math.max(0,Math.cos(error))*.6:Math.max(0,1-error/.40);
+  const speed=Math.min(1.15,distance*3)*rate*steering*(assist.reverse?-1:1);
   robot.vx=Math.sin(robot.heading)*speed;robot.vz=Math.cos(robot.heading)*speed;robot.driveVelocity=speed;
   move(robot.vx,robot.vz,dt);return false;
 }

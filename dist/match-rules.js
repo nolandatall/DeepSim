@@ -62,19 +62,26 @@ function toward(v,from,x,z){
   const dx=x-from.x,dz=z-from.z;
   return (v.x*dx+v.z*dz)/(Math.hypot(dx,dz)||1);
 }
-function rocketGap(r,x,z){
+function rocketContact(r,x,z){
   const dx=x-r.x,dz=z-r.z,cs=Math.cos(r.heading),sn=Math.sin(r.heading);
-  return Math.hypot(Math.max(0,Math.abs(dx*cs-dz*sn)-ROBOT_HALF_WIDTH),
-    Math.max(0,Math.abs(dx*sn+dz*cs)-ROBOT_HALF_LENGTH))-.51;
+  const localX=dx*cs-dz*sn,localZ=dx*sn+dz*cs;
+  const bumperX=localX-Math.max(-ROBOT_HALF_WIDTH,Math.min(ROBOT_HALF_WIDTH,localX));
+  const bumperZ=localZ-Math.max(-ROBOT_HALF_LENGTH,Math.min(ROBOT_HALF_LENGTH,localZ));
+  return {gap:Math.hypot(bumperX,bumperZ)-.51,
+    x:bumperX*cs+bumperZ*sn,z:bumperZ*cs-bumperX*sn};
 }
 function judgeRocket(s,intent,dt){
   const r=s.robot,flags=s.ruleFlags,x=direction(other(s.alliance))*2.44;
   for(const z of [-3.55,3.55]){
     const key='rocket'+z;
-    if(s.matchType!=='qualification'||s.matchTime+1e-8<130||Math.abs(r.z-z)>1.2||
-      Math.abs(r.x-x)>1.2||rocketGap(r,x,z)>.024){delete flags[key];continue;}
-    // Intent and sustained pressure distinguish a drive-by from interference.
-    const pushing=toward(intent,r,x,z)>.18||Math.abs(intent.turn)>.35&&rocketGap(r,x,z)<.008;
+    if(s.matchType!=='qualification'||s.matchTime+1e-8<130||Math.abs(r.z-z)>1.2||Math.abs(r.x-x)>1.2){
+      delete flags[key];continue;
+    }
+    // Movement stops before penetration, so allow one physics step of clearance.
+    const contact=rocketContact(r,x,z);
+    if(contact.gap>.045){delete flags[key];continue;}
+    const inward=(intent.x*contact.x+intent.z*contact.z)/(Math.hypot(contact.x,contact.z)||1);
+    const pushing=inward>.18||Math.abs(intent.turn)>.35&&contact.gap<.015;
     if(flags[key]===true)continue;
     flags[key]=pushing?(flags[key]||0)+dt:0;
     if(flags[key]>=.20){call(s,'G16');flags[key]=true;}

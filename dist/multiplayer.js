@@ -112,7 +112,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     get('multiplayer-code-value').hidden=copyCode.hidden=!privateRoom;
     const shownCode=privateRoom?room.code:'';
     if(roomCode.textContent!==shownCode)roomCode.textContent=shownCode;
-    get('multiplayer-room-details').textContent=(options.visibility==='private'?'Private room · code required':'Public room · open join')+' · '+(options.matchType==='playoff'?'Playoff':'Qualification');
+    get('multiplayer-room-details').textContent=(options.visibility==='private'?'Private room · code required':'Public room · open join')+' · '+(options.matchType==='playoff'?'Playoff':'Qualification · G16 rocket protection in final 20 s');
     for(const team of ['red','blue']){
       get('multiplayer-'+team+'-count').textContent=room.roster.filter(p=>p.alliance===team&&p.connected).length+'/3 drivers';
     }

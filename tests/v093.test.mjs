@@ -36,3 +36,14 @@ test('canceling L2 alignment while pressed against L3 cannot grant access to L3'
     assert.equal(s.events.filter(e=>e.type==='climb-complete').length,0);
   }
 });
+
+test('Tank centers on the ramp before turning into an L3 climb in a match',()=>{
+  for(const alliance of ['red','blue'])for(const z of [-.7,.7])for(const [x,sideways] of [[5.5,false],[6.35,true],[6.49,false]]){
+    const s=createState('elevator',alliance,undefined,'match'),side=alliance==='red'?-1:1;
+    s.pieces=[];s.elapsed=124;s.phase='endgame';s.transitionDone=true;s.exitedHab=true;
+    Object.assign(s.robot,{x:side*x,z,y:x>6.2?.08:0,heading:sideways?0:side*Math.PI/2});
+    startClimb(s);
+    for(let i=0;i<1250&&(s.assist||s.robot.climb);i++)tick(s);
+    assert.equal(habLevel(s),3,alliance+' '+x+' '+z);
+  }
+});

@@ -309,3 +309,14 @@ test('compact room pieces retain stable array positions and shot metadata throug
   assert.ok(packed.length<JSON.stringify(field).length*.65);
   assert.deepEqual(unpackRoomPieces(JSON.parse(packed)),JSON.parse(JSON.stringify(field)));
 });
+
+test('G16 counts a Tank pressing against a rocket from the side despite collision clearance',()=>{
+  const [s]=room('red');
+  s.profileId='elevator';s.matchTime=134;s.elapsed=137;
+  Object.assign(s.robot,{x:1.407,z:3.55,y:0,heading:Math.PI/2});
+  for(let i=0;i<40;i++){
+    judgeMatch([s],[{...s.robot}],{[s.playerId]:{forward:1}},[],profileFor,robotBlocked,1/60);
+  }
+  assert.equal(s.rules.points.blue,3);
+  assert.equal(s.rules.latest.rule,'G16');
+});

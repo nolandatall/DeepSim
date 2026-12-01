@@ -882,3 +882,24 @@ test('off-center pushes pivot an idle robot against either HAB riser without lif
     }else assert.ok(Math.abs(turn)<1e-8,'a centered push creates no yaw');
   }
 });
+
+test('Direct Connection waits for every driver while Automatic can fall back to Server',async()=>{
+  const {post,from}=endpoints();
+  const host=await post({type:'create',server:true,direct:true,options:{connection:'direct'}});
+  const guest=await post({type:'join',code:host.code,server:true,direct:true});
+  assert.equal(host.options.connection,'direct');
+  assert.equal(host.options.matchType,'qualification');
+  assert.equal((await from(host,'start',{directPeers:[]})).status,409);
+  assert.equal((await from(host,'sync')).stage,'lobby');
+  await from(guest,'signal',{sdp:'v=0\r\nanswer'});
+  assert.equal((await from(host,'start',{useServer:true,directPeers:[guest.seatId]})).status,409);
+  assert.equal((await from(host,'start',{directPeers:[guest.seatId]})).transport,'direct');
+
+  for(const connection of ['auto','server']){
+    const host=await post({type:'create',server:true,direct:true,options:{connection}});
+    const guest=await post({type:'join',code:host.code,server:true,direct:true});
+    if(connection==='server')await from(guest,'signal',{sdp:'v=0\r\nanswer'});
+    const started=await from(host,'start',{directPeers:connection==='server'?[guest.seatId]:[]});
+    assert.equal(started.transport,'server');
+  }
+});

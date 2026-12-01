@@ -196,9 +196,14 @@ function replace(room,player,message,now,randomHex){
       player.seen=now;
       room.players=room.players.filter(p=>online(p,now));
       if(message.requireReady&&room.players.some(p=>p!==player&&!p.ready))return {response:error('Someone is still getting ready. Choose Start anyway to launch.',409)};
-      if(!message.useServer&&room.options?.connection!=='server'&&player.direct&&Array.isArray(message.directPeers)&&room.players.every(p=>p===player||p.direct&&p.answer&&message.directPeers.includes(p.id))){
-        room.transport='direct';
-      }else if(room.players.every(p=>p.server)){room.transport='server';room.clockSeat=room.hostId;}
+      const connection=roomOptions(room.options).connection;
+      const readyForDirect=!message.useServer&&connection!=='server'&&player.direct&&
+        Array.isArray(message.directPeers)&&room.players.every(p=>p===player||p.direct&&p.answer&&message.directPeers.includes(p.id));
+      if(connection==='direct'&&!readyForDirect){
+        return {response:error('Direct Connection needs a link to every driver. Try again or choose Automatic or Server in Room settings.',409)};
+      }
+      if(readyForDirect)room.transport='direct';
+      else if(room.players.every(p=>p.server)){room.transport='server';room.clockSeat=room.hostId;}
       for(const p of room.players){delete p.offer;delete p.answer;}
       setSeats(room.players);
       const starts=assignedStarts(room.players);
