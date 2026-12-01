@@ -86,9 +86,11 @@ function replace(room,player,message,now,randomHex){
       if(!offer&&message.forOffer!==undefined&&message.forOffer!==peer.offer?.match(/^a=ice-ufrag:([^\r\n]+)/m)?.[1]){
         return {response:error('The host is retrying the direct connection.',409)};
       }
+      const oldOfferKey=peer.offer?.match(/^a=ice-ufrag:([^\r\n]+)/m)?.[1];
+      const nextOfferKey=offer&&message.sdp.match(/^a=ice-ufrag:([^\r\n]+)/m)?.[1];
       peer[offer?'offer':'answer']=message.sdp;
-      if(offer){delete peer.answer;delete peer.answerForOffer;}
-      else peer.answerForOffer=message.forOffer;
+      if(offer&&(!oldOfferKey||oldOfferKey!==nextOfferKey)){delete peer.answer;delete peer.answerForOffer;}
+      if(!offer)peer.answerForOffer=message.forOffer;
       player.seen=now;
       return {member:player,dirty:true};
     }

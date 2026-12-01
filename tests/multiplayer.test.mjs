@@ -918,3 +918,16 @@ test('a retried direct offer ignores an answer to the previous handshake',async(
   assert.equal((await answer('second')).status,200);
   assert.equal((await from(host,'sync')).answers[0].forOffer,'second');
 });
+
+test('late direct candidates keep the answer for the current handshake',async()=>{
+  const {post,from}=endpoints();
+  const host=await post({type:'create',direct:true,options:{connection:'direct'}});
+  const guest=await post({type:'join',code:host.code,direct:true});
+  const offer='v=0\r\na=ice-ufrag:current\r\n';
+  assert.equal((await from(host,'signal',{peerId:guest.seatId,sdp:offer})).status,200);
+  assert.equal((await from(guest,'signal',{forOffer:'current',sdp:'v=0\r\nanswer'})).status,200);
+  const late=offer+'a=candidate:1 1 udp 1 192.0.2.1 5000 typ host\r\n';
+  assert.equal((await from(host,'signal',{peerId:guest.seatId,sdp:late})).status,200);
+  assert.equal((await from(guest,'sync')).offer,late);
+  assert.equal((await from(host,'sync')).answers[0].forOffer,'current');
+});
