@@ -113,6 +113,15 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
     }
   }
 
+  function linkStatus(id){
+    const link=links.get(id);
+    if(!supported)return 'Unavailable in this browser';
+    if(ready(link))return 'Connected';
+    if(['failed','closed','disconnected'].includes(link?.pc.iceConnectionState))return 'Link failed';
+    if(link?.pc.remoteDescription)return 'Checking the peer link';
+    return 'Exchanging connection details';
+  }
+
   function sendInput(){
     if(!match||ending)return;
     const message={...controls(),type:'input',seq:++seq,zip:canUnzip,compact:true};
@@ -160,7 +169,7 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
     timer=setInterval(sendInput,42);
   }
 
-  return {supported,pollLobby,start,sendInput,readyPeers:()=>[...links.values()].filter(ready).map(link=>link.id),close(){
+  return {supported,pollLobby,start,sendInput,linkStatus,readyPeers:()=>[...links.values()].filter(ready).map(link=>link.id),close(){
     closed=true;
     clearInterval(timer);
     worker?.terminate();

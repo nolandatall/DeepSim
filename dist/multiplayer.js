@@ -2,7 +2,7 @@ import {PROFILES} from './engine.js';
 import {createDirectRoom} from './direct-room.js';
 import {unpackRoomPorts} from './room-ports.js';
 import {unpackRoomPieces} from './room-pieces.js';
-import {elevatedLanes,roomLanes,roomOptions} from './room-lineup.js';
+import {elevatedLanes,roomLanes,roomOptions,seatRoles} from './room-lineup.js';
 import {canStartL2} from './starts.js';
 import {createLobbyLineup} from './lobby-lineup.js';
 import {createShipSetup} from './ship-setup.js';
@@ -25,6 +25,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   const get=id=>document.getElementById(id);
   const screen=get('multiplayer-screen'), entry=get('multiplayer-entry'), lobby=get('multiplayer-lobby');
   const codeField=get('multiplayer-code'), status=get('multiplayer-status'), network=get('multiplayer-network');
+  const directStatus=get('multiplayer-direct-status');
   const title=get('multiplayer-title'),roomCode=get('multiplayer-room-code'),copyCode=get('multiplayer-copy-code');
   const profile=get('multiplayer-profile'), alliance=get('multiplayer-alliance'), start=get('multiplayer-start');
   let seat=null,room=null,actions=[],sequence=0,actionId=0,busy=false,timer,failedSince=0,generation=0;
@@ -102,11 +103,26 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     lastInput={};waitingForLinks=false;
     direct.close();openDirect();
   }
+  function refreshDirectStatus(options){
+    const show=room?.stage==='lobby'&&options.connection!=='server';
+    directStatus.hidden=!show;
+    if(!show)return;
+    const peers=room.roster.filter(player=>player.connected&&player.id!==room.seatId);
+    const lines=!direct.supported?['Direct unavailable in this browser']:room.host?
+      peers.map(player=>{
+        const label=(player.alliance==='red'?'Red':'Blue')+' '+(seatRoles[player.slot]||'driver');
+        const state=room.directSeats?.includes(player.id)?direct.linkStatus(player.id):'Direct unavailable';
+        return label+' · '+state;
+      }):['Host · '+direct.linkStatus('host')];
+    const message=lines.length?lines.join(' / '):'Direct · waiting for another driver';
+    if(directStatus.textContent!==message)directStatus.textContent=message;
+  }
   function refreshLobby(){
     entry.hidden=!!seat;lobby.hidden=!seat;
     get('multiplayer-room-code-card').hidden=!seat;
     const options=roomOptions(room?.options);
     title.textContent=seat?(options.name==='Deep Space room'?'Match room':options.name):'Multiplayer';
+    refreshDirectStatus(options);
     if(!seat||!room)return;
     const privateRoom=options.visibility==='private';
     get('multiplayer-code-value').hidden=copyCode.hidden=!privateRoom;
