@@ -13,6 +13,24 @@ function candidateSummary(sdp){
   return types.length?types.map(type=>labels[type]).join(', '):'no addresses';
 }
 
+async function updatePeerChecks(link){
+  const {pc}=link;
+  if(typeof pc.getStats!=='function'||link.checksPending||performance.now()<(link.nextCheckAt||0))return;
+  link.nextCheckAt=performance.now()+1000;
+  link.checksPending=true;
+  try{
+    const stats=await pc.getStats();
+    const pairs=[...stats.values()].filter(report=>report.type==='candidate-pair');
+    const requests=pairs.reduce((total,pair)=>total+(pair.requestsSent||0),0);
+    const responses=pairs.reduce((total,pair)=>total+(pair.responsesReceived||0),0);
+    if(pairs.some(pair=>pair.state==='succeeded')||responses>0)link.peerReplied=true;
+    link.checks=link.peerReplied?'Peer replied to connectivity checks':
+      requests>0&&pairs.some(pair=>typeof pair.responsesReceived==='number')?'Peer checks sent, no replies reported':
+      pairs.length?'Peer check replies unavailable':'No candidate pairs reported';
+  }catch{/* Some browsers do not expose these stats. */}
+  finally{link.checksPending=false;}
+}
+
 function iceGathered(pc,timeout){
   if(pc.iceGatheringState==='complete')return Promise.resolve();
   return new Promise(resolve=>{
@@ -79,6 +97,9 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
   function createLink(id){
     const pc=new RTCPeerConnection(directOptions()),link={id,pc};
     pc.addEventListener('icecandidateerror',event=>{link.discoveryError=event.errorCode;});
+    pc.addEventListener('iceconnectionstatechange',()=>{
+      if(['connected','completed'].includes(pc.iceConnectionState))link.hadPeerPath=true;
+    });
     links.set(id,link);
     return link;
   }
@@ -185,13 +206,16 @@ export function createDirectRoom({signal,controls,onFrame,onLost}){
     const link=links.get(id);
     if(!supported)return 'Unavailable in this browser';
     if(ready(link))return 'Connected';
+    if(link?.receivedDescription)void updatePeerChecks(link);
     const details=link?' · Sent: '+candidateSummary(link.sentDescription)+
       ' · Received: '+candidateSummary(link.receivedDescription)+
       (link.discoveryError?' · STUN error '+link.discoveryError:'')+
-      (link.candidateError?' · Browser rejected a candidate':''):'';
+      (link.candidateError?' · Browser rejected a candidate':'')+
+      (link.checks?' · '+link.checks:''):'';
     if(failed(link)){
       const {pc}=link;
-      const stage=pc.iceConnectionState==='disconnected'?'Peer path interrupted':'No usable peer path';
+      const stage=link.hadPeerPath?'Peer path dropped':
+        pc.iceConnectionState==='disconnected'?'Peer checks interrupted':'No usable peer path';
       return 'Link failed · '+stage+details;
     }
     if(link?.pc.connectionState==='failed')return 'Link failed · Peer path found, but secure connection failed';
