@@ -1,6 +1,7 @@
 import {AUTO_ACTIONS,AUTO_DIRECTIONS,AUTO_MAX_COMMANDS,AUTO_MAX_TICKS,AUTO_TICK_RATE,autoPathTicks,normalizeAutoPlan} from './auto-plan.js';
 
 const storageKey='deepsim-auto-presets-v1';
+const pathStorageKey='deepsim-auto-paths-v1';
 const maxSeconds=AUTO_MAX_TICKS/AUTO_TICK_RATE;
 const commandOptions=[
   ...Object.entries(AUTO_DIRECTIONS).map(([id,[label]])=>['drive:'+id,label]),
@@ -13,17 +14,23 @@ const control=(label,handler)=>{
   button.onclick=handler;
   return button;
 };
+function loadLibrary(key){
+  try{
+    const stored=JSON.parse(localStorage.getItem(key)||'{}');
+    if(stored&&typeof stored==='object'&&!Array.isArray(stored))return stored;
+  }catch{/* Empty library. */}
+  return {};
+}
 
 export function createAutoEditor(dialog){
   const form=dialog.querySelector('form'),name=form.elements.presetName,rows=dialog.querySelector('.auto-steps'),
     total=dialog.querySelector('output'),add=form.querySelector('[data-add]'),record=form.querySelector('[data-record]'),full=form.querySelector('[data-record-full]'),
     test=form.querySelector('[data-test]'),save=form.querySelector('[data-save]'),submit=form.querySelector('[type="submit"]'),
-    status=form.querySelector('[data-auto-status]');
-  let presets={};
-  try{
-    const stored=JSON.parse(localStorage.getItem(storageKey)||'{}');
-    if(stored&&typeof stored==='object'&&!Array.isArray(stored))presets=stored;
-  }catch{/* Empty library. */}
+    status=form.querySelector('[data-auto-status]'),pathPicker=form.elements.savedPath,
+    insertPath=form.querySelector('[data-insert-path]');
+  const pathDialog=document.getElementById('save-auto-path-dialog'),
+    pathForm=pathDialog.querySelector('form'),pathName=pathForm.elements.pathName;
+  let presets=loadLibrary(storageKey),paths=loadLibrary(pathStorageKey),pathToSave;
   const selectors=new Set();
   let apply,run;
   function read(){
@@ -37,6 +44,14 @@ export function createAutoEditor(dialog){
     record.disabled=!valid||commands.length>=AUTO_MAX_COMMANDS||maxSeconds-seconds<1/AUTO_TICK_RATE-1e-8;
     test.disabled=save.disabled=!valid||!commands.length;
     submit.disabled=!valid;
+    const labels=Object.keys(paths);
+    pathPicker.parentElement.parentElement.hidden=!labels.length;
+    for(const option of pathPicker.options){
+      if(option.value==='')continue;
+      const path=paths[option.value];
+      option.disabled=!valid||commands.length>=AUTO_MAX_COMMANDS||seconds+autoPathTicks(path)/AUTO_TICK_RATE>maxSeconds+1e-8;
+    }
+    insertPath.disabled=pathPicker.value===''||pathPicker.selectedOptions[0]?.disabled;
     Array.from(rows.children).forEach((row,index)=>{
       row.querySelector('[data-earlier]').disabled=index===0;
       row.querySelector('[data-later]').disabled=index===rows.children.length-1;
@@ -80,7 +95,12 @@ export function createAutoEditor(dialog){
     const later=control('↓',()=>{const next=row.nextElementSibling;if(next)rows.insertBefore(next,row);update();later.focus();});
     earlier.dataset.earlier='';earlier.setAttribute('aria-label','Move command earlier');
     later.dataset.later='';later.setAttribute('aria-label','Move command later');
-    tools.append(earlier,later,control('Remove',()=>{row.remove();update();}));
+    for(const [button,rotation] of [[earlier,0],[later,180]]){
+      button.innerHTML=`<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><path transform="rotate(${rotation} 9 9)" d="M4 8l5-5 5 5M9 3v12" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    }
+    tools.append(earlier,later);
+    if(step.drive==='path'&&!step.events?.length)tools.append(control('Save path',()=>savePath(step.path)));
+    tools.append(control('Remove',()=>{row.remove();update();}));
     row.append(tools);rows.append(row);update();
   }
   function refreshSelector(select,plan){
@@ -101,31 +121,75 @@ export function createAutoEditor(dialog){
     rows.lastElementChild.querySelector('select').focus();
   };
   rows.oninput=update;
+  function refreshPaths(){
+    const selected=pathPicker.value;
+    pathPicker.replaceChildren(new Option('Choose a path',''),...Object.keys(paths).map(label=>new Option(label,label)));
+    if(Object.hasOwn(paths,selected))pathPicker.value=selected;
+    update();
+  }
+  pathPicker.onchange=update;
+  insertPath.onclick=()=>{
+    if(insertPath.disabled)return;
+    const path=paths[pathPicker.value];
+    append({drive:'path',duration:autoPathTicks(path)/AUTO_TICK_RATE,action:'',path});
+  };
+  function savePath(path){
+    pathToSave=path;
+    let index=1;
+    while(Object.hasOwn(paths,'Path '+index))index++;
+    pathName.value='Path '+index;
+    pathDialog.showModal();pathName.select();
+  }
+  pathForm.querySelector('[data-cancel-path]').onclick=()=>pathDialog.close();
+  pathForm.onsubmit=event=>{
+    event.preventDefault();
+    const label=pathName.value.trim();
+    if(!label){pathName.focus();return;}
+    paths={...paths,[label]:pathToSave};
+    try{localStorage.setItem(pathStorageKey,JSON.stringify(paths));status.textContent='Drive path saved.';}
+    catch{status.textContent='Drive path saved for this visit.';}
+    pathDialog.close();refreshPaths();
+  };
+  refreshPaths();
   form.querySelector('[data-close]').onclick=()=>dialog.close();
   function launch(mode){
     if(mode!=='full'&&!form.reportValidity())return;
     dialog.close();
-    run(mode,mode==='full'?[]:normalizeAutoPlan(read()),command=>{
+    run(mode,mode==='full'?[]:normalizeAutoPlan(read()),(command,savePreset)=>{
       if(command){
         if(mode==='full')rows.replaceChildren();
         append(command);
+        if(savePreset&&mode==='full'){
+          let index=1;
+          while(Object.hasOwn(presets,'Auto '+index))index++;
+          name.value='Auto '+index;
+          status.textContent='Name this recording, then save it as a preset.';
+        }
       }
       dialog.showModal();
       (command?name:mode==='test'?test:mode==='full'?full:record).focus();
+      if(savePreset&&mode==='full')name.select();
+      if(savePreset&&mode==='record'&&command)savePath(command.path);
     });
   }
   test.onclick=()=>launch('test');
   record.onclick=()=>launch('record');
   full.onclick=()=>launch('full');
-  save.onclick=()=>{
-    if(!form.reportValidity())return;
+  function savePreset(){
+    if(save.disabled||!form.reportValidity())return;
     const label=name.value.trim();
-    if(!label){name.focus();return;}
+    if(!label){status.textContent='Enter a name for this preset.';name.focus();return;}
     presets={...presets,[label]:normalizeAutoPlan(read())};
     try{localStorage.setItem(storageKey,JSON.stringify(presets));status.textContent='Preset saved.';}
     catch{status.textContent='Preset saved for this visit.';}
     for(const refresh of selectors)refresh();
-  };
+  }
+  save.onclick=savePreset;
+  name.addEventListener('keydown',event=>{
+    if(event.key!=='Enter'||event.isComposing)return;
+    event.preventDefault();
+    savePreset();
+  });
   form.onsubmit=async event=>{
     event.preventDefault();
     submit.disabled=true;

@@ -1,6 +1,28 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeSettings,loadSettings,rebindKey,canonicalKey,gamepadInput,DEFAULT_KEYS} from '../dist/settings-core.js';
+import {DriverInput} from '../dist/input.js';
+
+test('precision driving scales normalized translation while a Shift key stays held',()=>{
+ const input=new DriverInput(),prefs=normalizeSettings();
+ assert.equal(prefs.precisionSpeed,50);
+ assert.equal(canonicalKey(prefs,'ShiftRight'),'ShiftLeft');
+ input.down('KeyW');input.down('KeyA');input.down('KeyJ');
+ input.setPrecision('ShiftLeft',true);input.setPrecision('ShiftRight',true);
+ const slow=input.sample({},prefs.precisionSpeed);
+ assert.ok(Math.abs(Math.hypot(slow.forward,slow.strafe)-.5)<1e-9);
+ assert.equal(slow.turn,1);
+ input.setPrecision('ShiftLeft',false);
+ assert.ok(Math.abs(Math.hypot(...Object.values(input.sample({},30)).slice(0,2))-.3)<1e-9);
+ input.setPrecision('ShiftRight',false);
+ assert.ok(Math.abs(Math.hypot(...Object.values(input.sample()).slice(0,2))-1)<1e-9);
+ input.setPrecision('ShiftLeft',true);input.clear();
+ assert.equal(input.precision,false);
+ const legacy=loadSettings({getItem:()=>JSON.stringify({precisionSpeed:35,keys:{KeyE:'ShiftLeft'}})});
+ assert.equal(legacy.precisionSpeed,35);
+ assert.equal(canonicalKey(legacy,'ShiftLeft'),'KeyE');
+ assert.equal(canonicalKey(legacy,'ShiftRight'),'ShiftLeft');
+});
 import {createState,tick,place,validateReplay,snapshot} from '../dist/engine.js';
 test('settings tolerate missing/corrupt storage and clamp performance/input values',()=>{
  assert.equal(loadSettings({getItem(){throw Error();}}).fpsCap,0);assert.equal(loadSettings({getItem:()=>'{bad'}).fpsCap,0);
