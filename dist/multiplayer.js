@@ -162,7 +162,6 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     const readyCount=room.roster.filter(p=>p.connected&&p.ready).length;
     const connected=room.roster.filter(p=>p.connected).length;
     get('multiplayer-start-note').textContent=readyCount+'/'+connected+' ready · '+(room.host?'You can start with any lineup.':'Waiting for the host.');
-    editAutoButton.hidden=!own.autoPlan?.length;
     refreshAutoPresets();
     const handling=get('multiplayer-handling'),tuning=own.handling;
     handling.hidden=!tuning;
@@ -475,13 +474,14 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   practice.onclick=()=>command({type:'practice'});
   const ownPlayer=()=>room?.roster.find(p=>p.id===room.seatId);
   const applyAuto=steps=>command({type:'auto-plan',steps});
-  const refreshAutoPresets=bindAutoPresets(get('multiplayer-auto-preset'),()=>ownPlayer()?.autoPlan||[],applyAuto);
-  function editAuto(steps){
+  const autoPresetPicker=get('multiplayer-auto-preset');
+  const refreshAutoPresets=bindAutoPresets(autoPresetPicker,()=>ownPlayer()?.autoPlan||[],applyAuto,editAutoButton);
+  function editAuto(steps,presetName){
     const player=ownPlayer();
-    if(player)onEditAuto(player,{...room.options,shipPresets:room.shipPresets},steps,applyAuto);
+    if(player)onEditAuto(player,{...room.options,shipPresets:room.shipPresets},steps,applyAuto,presetName);
   }
   auto.onclick=()=>editAuto([]);
-  editAutoButton.onclick=()=>editAuto(ownPlayer()?.autoPlan||[]);
+  editAutoButton.onclick=()=>editAuto(ownPlayer()?.autoPlan||[],autoPresetPicker.selectedOptions[0]?.textContent);
   optionsButton.onclick=()=>{
     for(const [name,value] of Object.entries(roomOptions(room?.options))){
       const control=optionsForm.elements.namedItem(name);

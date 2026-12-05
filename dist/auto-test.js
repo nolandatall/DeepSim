@@ -8,6 +8,7 @@ export function createAutoTest({mode,plan,create,simulate}){
       driver=create(plan);
       ticks=0;paused=false;pathHeading=driver.robot.heading;
       recording={drive:'path',duration:0,action:'',path:'',events:[]};
+      if(mode!=='test')recording.recordingKind=mode==='full'?'full':'drive';
       pending=[];
       if(mode==='full')driver.autoPlan=[recording];
       return driver;

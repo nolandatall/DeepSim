@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {autoControls,autoDriveAt,autoPathTicks,encodeAutoDrive,normalizeAutoPlan} from '../dist/auto-plan.js';
+import {autoControls,autoDriveAt,autoPathTicks,encodeAutoDrive,isFullAutoRecording,normalizeAutoPlan} from '../dist/auto-plan.js';
 import {createAutoTest} from '../dist/auto-test.js';
 import {createRoomMatch,createState,tick,tickRoomMatch} from '../dist/engine.js';
 import {view} from '../dist/room-simulation.js';
@@ -23,7 +23,9 @@ test('a drive recording plays from the same pose in singleplayer and room practi
     assert.equal(recorder.path,'');
     for(let i=0;i<93;i++)recorder.step({forward:.8,strafe:i>30?.35:0,turn:i<28?.6:0,referenceHeading:1.55+i*.003});
     assert.equal(autoPathTicks(recorder.path),93);
-    const plan=normalizeAutoPlan([...prefix,{drive:'path',path:recorder.path}]);
+    const command=normalizeAutoPlan([recorder.recordedCommand]);
+    assert.equal(isFullAutoRecording(command),false);
+    const plan=normalizeAutoPlan([...prefix,...command]);
     const runner=createAutoTest({mode:'test',plan,create,simulate});
     for(let run=0;run<2;run++){
       const playback=runner.reset();
@@ -79,6 +81,10 @@ test('a full recording plays intake and scoring through match physics',()=>{
   recording.step({});
   assert.deepEqual(recording.recordedCommand.events,[[0,'score'],[180,'piece-cargo'],[180,'intake'],[255,'level-2']]);
   const plan=normalizeAutoPlan([recording.recordedCommand]);
+  assert.equal(isFullAutoRecording(plan),true);
+  const legacy=plan.map(({recordingKind,...command})=>command);
+  assert.equal(isFullAutoRecording(legacy),true);
+  assert.equal(isFullAutoRecording([...plan,...prefix]),false);
   const playback=createAutoTest({mode:'test',plan,create,simulate:tick});
   const replayed=playback.reset();
   for(let i=0;i<256;i++)playback.step({forward:-1});
