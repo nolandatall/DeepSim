@@ -1,9 +1,17 @@
 .multiplayer-screen {
+  --multiplayer-gutter: clamp(1rem, 5vw, 5rem);
   position: absolute;
   inset: 0;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
   background: linear-gradient(120deg, #101a30fc 12%, #111d35f2 68%, #15223be8);
-  padding: clamp(1.25rem, 3vw, 2.25rem) clamp(1rem, 5vw, 5rem);
+}
+body[data-screen="multiplayer"] #world { min-height: 0; }
+.multiplayer-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(1.25rem, 3vw, 2.25rem) var(--multiplayer-gutter);
 }
 .multiplayer-page { max-width: 75rem; margin-inline: auto; }
 button.main-menu-button {
@@ -55,7 +63,7 @@ button.main-menu-button:hover { background: #513c24; color: #fff1cf; }
 #multiplayer-create, #multiplayer-form { margin-top: .85rem; }
 .multiplayer-page label { display: block; margin-bottom: .35rem; color: #c9d7ee; font-size: .83rem; }
 .multiplayer-row { display: flex; flex-wrap: wrap; gap: .55rem; }
-.multiplayer-page input, .multiplayer-page select, #multiplayer-profile {
+.multiplayer-page input, .multiplayer-page select {
   min-width: 0;
   max-width: 100%;
   padding: .65rem .7rem;
@@ -65,8 +73,21 @@ button.main-menu-button:hover { background: #513c24; color: #fff1cf; }
   color: #f1f5ff;
   font-size: .95rem;
 }
-#multiplayer-profile { display: flex; align-items: center; justify-content: space-between; gap: .4rem; width: 100%; text-align: left; }
-#multiplayer-profile small { color: #b9cae9; font-size: .7em; }
+#multiplayer-profile {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .35rem .65rem;
+  border: 1px solid #8eaff2;
+  border-radius: .4rem;
+  background: #304d7b;
+  color: #fff;
+  text-align: left;
+}
+#multiplayer-profile:hover { background: #416398; }
+#multiplayer-profile img { width: 2.75rem; height: 2.75rem; object-fit: contain; flex: none; }
+#multiplayer-profile strong, #multiplayer-profile small { display: block; line-height: 1.35; overflow-wrap: anywhere; }
+#multiplayer-profile small { color: #dce8ff; font-size: .8rem; }
 #multiplayer-code { flex: 1 1 9rem; text-transform: uppercase; }
 .multiplayer-lobby-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(13rem, .35fr); gap: 1rem; }
 .multiplayer-alliance {
@@ -102,21 +123,21 @@ button.main-menu-button:hover { background: #513c24; color: #fff1cf; }
 .multiplayer-alliance li + li { border-top: 1px solid #354764; }
 .multiplayer-alliance .open-seat { color: #a5b8d9; }
 .multiplayer-alliance .driver-tags { margin-left: auto; color: #bdd0ef; font-size: .73rem; }
-.multiplayer-choices { display: grid; align-content: start; gap: .7rem; }
+.multiplayer-choices { grid-column: 1/-1; display: grid; gap: .75rem; }
+.multiplayer-setup-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); align-items: end; gap: .7rem; }
 .multiplayer-choices select { width: 100%; }
+.multiplayer-dock { flex: none; padding-inline: var(--multiplayer-gutter); background: #111d34; }
+.multiplayer-dock:has(.multiplayer-footer:not([hidden])) { border-top: 1px solid #354764; }
 .multiplayer-footer {
-  position: sticky; bottom: 0; z-index: 2;
-  background: #111d34;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: .65rem;
-  margin-top: 1rem;
-  padding: 1rem 0;
-  border-top: 1px solid #354764;
+  padding: .8rem 0 max(.8rem, env(safe-area-inset-bottom));
 }
 #multiplayer-start-note { flex: 1 1 16rem; color: #b6c8e6; font-size: .86rem; line-height: 1.5; }
-#multiplayer-status { color: #ffd371; margin-top: .55rem; }
+#multiplayer-direct-status, #multiplayer-status { padding-block: .5rem; font-size: .85rem; overflow-wrap: anywhere; }
+#multiplayer-status { color: #ffd371; }
 #multiplayer-status:empty { display: none; }
 #multiplayer-connection { max-width: 17rem; color: #ffd371; font-size: .8rem; }
 .danger-button {
@@ -133,11 +154,11 @@ button.main-menu-button:hover { background: #513c24; color: #fff1cf; }
 
 @media (max-width: 900px) {
   .multiplayer-lobby-grid { grid-template-columns: 1fr; }
-  .multiplayer-choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
-  .multiplayer-choices h2 { grid-column: 1 / -1; }
 }
 @media (max-width: 550px) {
   .multiplayer-entry-grid, .multiplayer-roster { grid-template-columns: 1fr; }
+  .multiplayer-footer { gap: .4rem; padding-top: .55rem; }
+  .multiplayer-footer button { padding: .45rem .6rem; font-size: .8rem; }
   .multiplayer-footer .primary-button { flex: 1; }
 }
 
@@ -156,8 +177,6 @@ button.main-menu-button:hover { background: #513c24; color: #fff1cf; }
 .room-lock::before { content: ""; position: absolute; inset: -.42rem .12rem auto; height: .4rem; border: 1.5px solid #f3ce83; border-bottom: 0; border-radius: .4rem .4rem 0 0; }
 .room-toolbar { margin: -.3rem 0 1rem; }
 .multiplayer-lobby-grid { grid-template-columns: minmax(0,1.38fr) minmax(17rem,1fr); }
-.multiplayer-choices { grid-column: 1/-1; grid-template-columns: auto repeat(3,minmax(0,1fr)); align-items: end; }
-.multiplayer-choices h2 { margin-right: .5rem; align-self: center; }
 .multiplayer-roster .driver-slot {
   display: flex; width: 100%; min-width: 0; padding: .45rem .35rem; gap: .3rem .5rem; flex-wrap: wrap;
   align-items: center; text-align: start; color: inherit; background: transparent; border: 1px solid transparent; border-radius: .35rem;
@@ -193,15 +212,12 @@ button.main-menu-button:hover { background: #513c24; color: #fff1cf; }
 #room-options-error { color: #ff9eab; margin-top: .65rem; }
 @media(max-width:900px) {
   .multiplayer-lobby-grid { grid-template-columns: 1fr; }
-  .multiplayer-choices { grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
 }
 @media(max-width:550px) {
   .room-entry-options, .room-options-fields { grid-template-columns: 1fr; }
   .multiplayer-directory li { grid-template-columns: minmax(0,1fr) auto; }
   .room-list-detail { grid-row: 2; }
 }
-.multiplayer-choices { grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
-.multiplayer-choices h2 { grid-column: 1/-1; }
 .room-marker[data-level="2"] { border-style: solid; }
 #penalty-status { max-width: min(32vw, 21rem); color: #ffd78b; line-height: 1.35; }
 #pin-status { max-width: min(32vw, 21rem); color: #bce7ff; line-height: 1.35; }

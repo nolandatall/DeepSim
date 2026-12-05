@@ -22,9 +22,10 @@ async function roomJSON(url,options={}){
   }finally{clearTimeout(timer);}
 }
 
-export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onConnection,onChooseRobot,onEditAuto,bindAutoPresets}){
+export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onConnection,onChooseRobot,onEditAuto,bindAutoPresets,robotPhoto}){
   const get=id=>document.getElementById(id);
   const screen=get('multiplayer-screen'), entry=get('multiplayer-entry'), lobby=get('multiplayer-lobby');
+  const footer=get('multiplayer-footer'),profilePhoto=get('multiplayer-robot-preview');
   const codeField=get('multiplayer-code'), status=get('multiplayer-status'), network=get('multiplayer-network');
   const directStatus=get('multiplayer-direct-status');
   const title=get('multiplayer-title'),roomCode=get('multiplayer-room-code'),copyCode=get('multiplayer-copy-code');
@@ -122,7 +123,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     if(directStatus.textContent!==message)directStatus.textContent=message;
   }
   function refreshLobby(){
-    entry.hidden=!!seat;lobby.hidden=!seat;
+    entry.hidden=!!seat;lobby.hidden=footer.hidden=!seat;
     get('multiplayer-room-code-card').hidden=!seat;
     const options=roomOptions(room?.options);
     title.textContent=seat?(options.name==='Deep Space room'?'Match room':options.name):'Multiplayer';
@@ -143,6 +144,9 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     profileId=own.profileId;
     const name=profileName(profileId);
     if(profileLabel.textContent!==name)profileLabel.textContent=name;
+    const photo=robotPhoto(profileId);
+    profilePhoto.hidden=!photo;
+    if(photo&&profilePhoto.getAttribute('src')!==photo)profilePhoto.src=photo;
     if(alliance.value!==own.alliance)alliance.value=own.alliance;
     get('multiplayer-alliance-choice').hidden=!room.host;
     get('multiplayer-level-choice').hidden=!supportsL2(own.profileId);

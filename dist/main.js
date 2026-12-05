@@ -256,6 +256,7 @@ function closeMatchDialogs(){
 }
 const multiplayer=createMultiplayerClient({
   input:()=>onlineControlsActive()?onlineInput:{},
+  robotPhoto:id=>robotPhotos[id],
   onMatch(room,rtt){
     const first=!online||onlineRound!==room.round;
     const oldPhase=state.phase;
