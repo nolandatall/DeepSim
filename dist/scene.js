@@ -167,7 +167,8 @@ export function createScene(container,initial){
     if(settings.resolution&&settings.resolution!=='auto'&&Math.abs(pixelRatio-Number(settings.resolution))>.01){pixelRatio=Number(settings.resolution);renderer.setPixelRatio(pixelRatio);}
     poseRobot(robotModel,r,p,{partners:s.partners||[],deployment:s.buddyDeployment||0,rampFold:s.buddyRampFold||0,intaking:!!s.action||s.assist?.type==='station',dt});
     const placingPort=s.ports.find(port=>port.id===r.placementPortId),placingProgress=r.placementProgress||0;
-    if(placingPort)poseHatchPlacement(robotModel,portAnchor(placingPort),placingProgress);
+    const aimingHatch=s.assist?.kind==='hatch'&&s.assist.stage==='transfer'&&s.assist.portId===r.placementPortId;
+    if(placingPort)poseHatchPlacement(robotModel,portAnchor(placingPort),placingProgress,{aim:aimingHatch,frame:r.placementFrame});
     else if(s.assist?.stage==='transfer'&&s.assist.type!=='station'){
       if(s.assist.kind==='hatch'){poseHatchPlacement(robotModel,portAnchor(s.ports.find(port=>port.id===s.assist.portId)),hatchStrokeProgress(s.assist.stageTime));}
       else robotModel.tool.position.z=Math.min(1,s.assist.stageTime/.5)*.12;
@@ -191,7 +192,7 @@ export function createScene(container,initial){
       model.group.visible=true;
       poseRobot(model,opponent,profileFor(opponent),{selected:false,dt});
       const port=s.ports.find(candidate=>candidate.id===opponent.placementPortId);
-      if(port)poseHatchPlacement(model,portAnchor(port),opponent.placementProgress||0);
+      if(port)poseHatchPlacement(model,portAnchor(port),opponent.placementProgress||0,{aim:false,frame:opponent.placementFrame});
     }
     drawPins(s,screen);
     while(pieceVisuals.length<s.pieces.length)pieceVisuals.push(null);

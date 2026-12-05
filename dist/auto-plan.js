@@ -23,7 +23,8 @@ export const autoPathTicks=path=>path.length/sampleSize;
 export const autoCommandTicks=step=>step.untilDone?1:Math.round(step.duration*AUTO_TICK_RATE);
 export function isFullAutoRecording(plan){
   // Legacy standalone recordings used the same format as drive paths.
-  return plan?.length===1&&plan[0].drive==='path'&&plan[0].recordingKind!=='drive';
+  return plan?.length===1&&plan[0].drive==='path'&&
+    (plan[0].recordingKind===undefined||plan[0].recordingKind==='full');
 }
 export function autoDriveAt(path,tick,heading){
   const offset=tick*sampleSize,read=index=>alphabet.indexOf(path[offset+index]);
@@ -42,7 +43,7 @@ export function normalizeAutoPlan(value){
       const events=(Array.isArray(step.events)?step.events.slice(0,AUTO_MAX_RECORDED_ACTIONS):[]).filter(event=>
         Array.isArray(event)&&Number.isInteger(event[0])&&event[0]>=0&&event[0]<length&&Object.hasOwn(AUTO_ACTIONS,event[1])
       ).map(([tick,action])=>[tick,action]).sort((a,b)=>a[0]-b[0]);
-      const recordingKind=['full','drive'].includes(step.recordingKind)?step.recordingKind:undefined;
+      const recordingKind=['full','drive','segment'].includes(step.recordingKind)?step.recordingKind:undefined;
       steps.push({duration:length/AUTO_TICK_RATE,drive:'path',action,path:step.path.slice(0,length*sampleSize),
         ...(recordingKind?{recordingKind}:{}),...(events.length?{events}:{})});
       remaining-=length;

@@ -134,12 +134,28 @@ export function poseRobot(model,r,p,{partners=[],deployment=0,rampFold=0,selecte
 
 // Place the held panel's actual grip point exactly on the mounted panel plane.
 // Keep the wrist/tool and its fixed inner slides with it for the entire stroke.
-export function poseHatchPlacement(model,anchor,progress){
+export function poseHatchPlacement(model,anchor,progress,{frame,aim=true}={}){
  if(!anchor||!(progress>0))return;
  const t=Math.max(0,Math.min(1,progress)),target=new THREE.Vector3(anchor.x+anchor.nx*.025,anchor.y,anchor.z+anchor.nz*.025);
- model.group.updateMatrixWorld(true);
- const parent=model.carriage,rotation=parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,Math.atan2(-anchor.nx,-anchor.nz),0)));
- const offset=parent.worldToLocal(target).sub(model.heldPanel.position.clone().applyQuaternion(rotation));
- model.tool.position.copy(offset.multiplyScalar(t));model.tool.quaternion.identity().slerp(rotation,t);
+ if(!aim&&!frame){
+   // Older replays have no placement pose. Give them a straight retraction.
+   model.tool.position.z=.42*t;
+ }else{
+   let inverse;
+   if(!aim&&frame){
+     // Retract in the carriage's original coordinates even if the chassis
+     // has since moved or turned away from the fixed field target.
+     inverse=new THREE.Quaternion().setFromEuler(new THREE.Euler(frame.pitch,frame.heading,frame.roll,'YXZ')).invert();
+     target.sub(new THREE.Vector3(frame.x,frame.y,frame.z)).applyQuaternion(inverse);
+     target.y-=frame.lift;
+   }else{
+     model.group.updateMatrixWorld(true);
+     inverse=model.carriage.getWorldQuaternion(new THREE.Quaternion()).invert();
+     model.carriage.worldToLocal(target);
+   }
+   const rotation=inverse.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,Math.atan2(-anchor.nx,-anchor.nz),0)));
+   target.sub(model.heldPanel.position.clone().applyQuaternion(rotation));
+   model.tool.position.copy(target.multiplyScalar(t));model.tool.quaternion.identity().slerp(rotation,t);
+ }
  model.group.updateMatrixWorld(true);
 }

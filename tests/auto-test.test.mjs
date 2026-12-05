@@ -161,3 +161,31 @@ test('watching a path starts at that command and stops at the end of the segment
   assert.equal(playback.time,.7);
   assert.equal(playback.path,'');
 });
+
+test('a partly recorded auto preserves its prefix and can be paused before adding more commands',()=>{
+  const create=autoPlan=>createState('elevator','red',1,'match',{...settings,autoPlan});
+  const recorder=createAutoTest({mode:'segment',plan:prefix,create,simulate:tick});
+  const driver=recorder.reset();
+  for(let i=0;i<12;i++)recorder.step({});
+  assert.equal(driver.robot.level,2);
+  recorder.queue('drop');
+  recorder.step({forward:1});
+  const pausedAt=recorder.time,path=recorder.path;
+  assert.equal(recorder.togglePathPause(),true);
+  recorder.queue('level-3');
+  recorder.step({forward:-1});
+  assert.equal(recorder.time,pausedAt);
+  assert.equal(recorder.path,path);
+  assert.equal(recorder.togglePathPause(),true);
+  recorder.step({forward:1});
+  const segment=normalizeAutoPlan([recorder.recordedCommand]);
+  assert.equal(isFullAutoRecording(segment),false);
+  assert.deepEqual(segment[0].events,[[0,'drop']]);
+  const plan=normalizeAutoPlan([...prefix,...segment,{drive:'wait',action:'piece-cargo',untilDone:true}]);
+  const playback=createAutoTest({mode:'test',plan,create,simulate:tick});
+  const replayed=playback.reset();
+  for(let i=0;i<15;i++)playback.step({});
+  assert.equal(replayed.robot.level,2);
+  assert.equal(replayed.robot.held,null);
+  assert.equal(replayed.selectedPiece,'cargo');
+});

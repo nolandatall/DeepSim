@@ -1,13 +1,15 @@
 import {AUTO_ACTIONS,AUTO_MAX_RECORDED_ACTIONS,AUTO_MAX_TICKS,AUTO_TICK_RATE,autoDriveAt,autoPathTicks,autoPlanComplete,encodeAutoDrive} from './auto-plan.js';
 
 export function createAutoTest({mode,plan,create,simulate}){
+  const recordsSegment=mode==='record'||mode==='segment';
+  const capturesActions=mode==='full'||mode==='segment';
   let driver,ticks,pathHeading,recording,pending,paused=false,pathStarted=false;
   return {
     reset(){
       driver=create(plan);
       ticks=0;paused=false;pathStarted=false;pathHeading=driver.robot.heading;
       recording={drive:'path',duration:0,action:'',path:'',events:[]};
-      if(mode==='full'||mode==='record')recording.recordingKind=mode==='full'?'full':'drive';
+      if(mode==='full'||recordsSegment)recording.recordingKind=mode==='record'?'drive':mode;
       pending=[];
       if(mode==='full')driver.autoPlan=[recording];
       if(mode==='path-preview'){
@@ -20,20 +22,20 @@ export function createAutoTest({mode,plan,create,simulate}){
       return driver;
     },
     queue(action){
-      if(mode==='full'&&!this.done&&Object.hasOwn(AUTO_ACTIONS,action)&&
+      if(capturesActions&&this.recording&&!paused&&!this.done&&Object.hasOwn(AUTO_ACTIONS,action)&&
         pending.length+recording.events.length<AUTO_MAX_RECORDED_ACTIONS)pending.push(action);
     },
     togglePathPause(){
-      if(mode!=='record'||this.done)return false;
+      if(!recordsSegment||this.done)return false;
       paused=!paused;
       return true;
     },
     step(input){
       if(paused||this.done)return;
-      if(mode==='record'&&!pathStarted&&this.recording){
+      if(recordsSegment&&!pathStarted&&this.recording){
         pathStarted=true;
-        driver.autoPlan=[];
         pathHeading=driver.robot.heading;
+        driver.autoPlan=mode==='segment'?[...driver.autoPlan,recording]:[];
       }
       const capture=this.recording;
       if(capture&&!recording.path&&!pending.length&&!input.forward&&!input.strafe&&!input.turn)return;
@@ -48,7 +50,7 @@ export function createAutoTest({mode,plan,create,simulate}){
       simulate(driver,drive,1/AUTO_TICK_RATE);
       ticks++;
     },
-    get recording(){return mode==='full'||mode==='record'&&(pathStarted||autoPlanComplete(driver,ticks));},
+    get recording(){return mode==='full'||recordsSegment&&(pathStarted||autoPlanComplete(driver,ticks));},
     get paused(){return paused;},
     get done(){return ticks>=AUTO_MAX_TICKS||mode==='path-preview'&&autoPlanComplete(driver,ticks);},
     get time(){return ticks/AUTO_TICK_RATE;},

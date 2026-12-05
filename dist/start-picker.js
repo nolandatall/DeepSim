@@ -11,7 +11,6 @@ function startRobot(color){
     <title>Drag robot to reposition</title>
     <rect data-bumper x="${-HW}" y="${-HL}" width="${2*HW}" height="${2*HL}" rx=".075" fill="${color}" stroke="#ffe5a2" stroke-width=".04"/>
     <rect x="-.29" y="-.34" width=".58" height=".68" rx=".045" fill="#233047" stroke="#72859e" stroke-width=".024"/>
-    <path d="M-.3-.26V-.12 M.3-.26V-.12 M-.3.12V.26 M.3.12V.26" fill="none" stroke="#101827" stroke-width=".095" stroke-linecap="round"/>
     <path d="M0-.22V.22 M-.14.08 0 .22 .14.08" fill="none" stroke="#fff" stroke-width=".055" stroke-linecap="round" stroke-linejoin="round"/>
   </g>`;
 }

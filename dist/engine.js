@@ -373,7 +373,11 @@ function updateAssist(s,dt){
   a.time+=dt;if(a.time>10){s.assist=null;announce(s,'Auto-align timed out. Approach from the port’s open face.');return;}
   if(aimAtScorePort(s,a,anchor,p,dt)){
     a.stage='transfer';a.stageTime+=dt;r.vx=0;r.vz=0;r.driveVelocity=0;
-    if(a.kind==='hatch'){r.placementPortId=port.id;r.placementProgress=hatchStrokeProgress(a.stageTime);}
+    if(a.kind==='hatch'){
+      r.placementPortId=port.id;
+      r.placementProgress=hatchStrokeProgress(a.stageTime);
+      r.placementFrame={x:r.x,y:r.y,z:guardrailSafeZ(r.z,r.heading),heading:r.heading,pitch:r.pitch||0,roll:r.roll||0,lift:r.lift};
+    }
     if(a.stageTime>=SCORING_TIMING[a.kind]){
       if(a.kind==='hatch'){
         if(nextShotRandom(s)<p.accuracy){scorePiece(s,port,'hatch');r.held=null;}
@@ -660,7 +664,10 @@ export function predictRoomDrive(s,input,dt){
 }
 function advanceRobot(s,input,dt){
   const r=s.robot,p=profileFor(s);
-  if(!(s.assist?.kind==='hatch'&&s.assist.stage==='transfer')){r.placementProgress=Math.max(0,(r.placementProgress||0)-dt/SCORING_TIMING.hatchRetract);if(!r.placementProgress)delete r.placementPortId;}
+  if(!(s.assist?.kind==='hatch'&&s.assist.stage==='transfer')&&r.placementProgress){
+    r.placementProgress=Math.max(0,r.placementProgress-dt/SCORING_TIMING.hatchRetract);
+    if(!r.placementProgress){delete r.placementPortId;delete r.placementFrame;}
+  }
   r.massKg=s.massKg;
   for(const body of [r,...s.partners]){
    const held=body===r?!!r.climb||s.buddyUnloading||s.buddyRaised:!!body.loaded;
@@ -819,6 +826,11 @@ export function validateReplay(data){
     clean.alignTimeScale=clamp(Number(s.alignTimeScale)||1,.5,2);clean.turnScale=clamp(Number(s.turnScale)||1,.75,2);clean.acceleration=clamp(Number(s.acceleration)||12,2.4,18);clean.massKg=normalizeHandling(profileFor(clean),s).massKg;clean.driveFrame='camera';clean.buddyUnloading=!!s.buddyUnloading;clean.buddyArmed=!!s.buddyArmed;clean.buddyRaised=!!s.buddyRaised;clean.buddyRampFold=Number.isFinite(s.buddyRampFold)?clamp(s.buddyRampFold,0,1):(s.robot?.climb?.buddy||s.buddyRaised?1:0);clean.buddyDeployment=clamp(Number(s.buddyDeployment)||0,0,1);
     Object.assign(clean.robot,{x:r.x,z:r.z,heading:r.heading,level:r.level,held:r.held,pitch:clamp(Number(r.pitch)||0,-.75,.75),roll:clamp(Number(r.roll)||0,-.7,.7),impactOmega:clamp(Number(r.impactOmega)||0,-20,20),omega:clamp(Number(r.omega)||0,-10,10),y:clamp(Number(r.y)||0,0,1),lift:clamp(Number(r.lift)||.48,.10,2.5),liftTarget:clamp(Number(r.liftTarget)||Number(r.lift)||.48,.10,2.5),liftVelocity:clamp(Number(r.liftVelocity)||0,-2,2)});
     clean.robot.placementProgress=clamp(Number(r.placementProgress)||0,0,1);if(clean.ports.some(p=>p.id===r.placementPortId))clean.robot.placementPortId=r.placementPortId;
+    const placement=r.placementFrame;
+    if(clean.robot.placementPortId&&placement&&['x','y','z','heading','pitch','roll','lift'].every(key=>Number.isFinite(placement[key]))){
+      clean.robot.placementFrame={x:clamp(placement.x,-10,10),y:clamp(placement.y,0,1),z:clamp(placement.z,-6,6),
+        heading:wrap(placement.heading),pitch:clamp(placement.pitch,-.75,.75),roll:clamp(placement.roll,-.7,.7),lift:clamp(placement.lift,.1,2.5)};
+    }
     for(let i=0;i<40;i++){clean.ports[i].hatch=!!s.ports[i].hatch;clean.ports[i].cargo=!!s.ports[i].cargo;for(const flag of ['presetCargo','cargoScored','nullHatch'])clean.ports[i][flag]=!!s.ports[i][flag];}
     clean.pieces=s.pieces.map(g=>({...newPiece(g.kind==='hatch'?'hatch':'cargo',g.x,g.z),y:clamp(Number(g.y)||CARGO_RADIUS,.005,4),spin:Number(g.spin)||0,rx:Number(g.rx)||0,ry:Number(g.ry)||0,rz:Number(g.rz)||0,active:!!g.active,staged:!!g.staged&&DEPOTS.some(d=>d.id===g.depotId),depotId:DEPOTS.some(d=>d.id===g.depotId)?g.depotId:undefined,depotSquash:g.depotSquash===.86?.86:1,...(g.kind==='cargo'&&g.pendingScore===true?{pendingScore:true}:{})}));
     s.pieces.forEach((g,i)=>{

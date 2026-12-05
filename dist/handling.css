@@ -8,11 +8,33 @@
 .chosen-robot .muted,.profile-description,#hangar-description{font-size:1rem;line-height:1.6}
 #auto-dialog{width:min(760px,calc(100vw - 32px));max-height:85vh;overflow:auto}
 #auto-dialog h2{font-size:clamp(1.25rem,3.5vw,1.65rem);font-weight:750;line-height:1.3}
-.auto-selection{display:grid;gap:.55rem;min-width:0}
+.auto-selection{min-width:0;container:auto-presets / inline-size;--auto-preset-row-height:3.3rem}
 .setup-options .auto-selection{padding:.8rem 0;border-bottom:1px solid var(--line)}
-.auto-selection>label,.auto-presets>label{font-size:.9rem;font-weight:650;color:#dde9ff}
-.auto-selection select{width:100%;max-width:none;min-width:0}
-.auto-selection>div,.auto-command-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.multiplayer-choices .auto-selection{grid-column:1/-1;border-top:1px solid var(--line);padding-top:.75rem}
+.auto-selection summary,.auto-presets>label{font-size:.9rem;font-weight:650;color:#dde9ff}
+.auto-selection summary{cursor:pointer;line-height:1.5}
+.auto-selection [data-auto-selected]{color:#fbd486;margin-left:.55rem;font-size:.85rem;overflow-wrap:anywhere}
+.auto-selection .auto-add{margin-top:.65rem}
+.auto-selection [data-auto-options]{margin-bottom:.65rem}
+.auto-selection [data-auto-options]:has(.auto-preset-row:nth-child(5)){
+  max-block-size:calc(4 * var(--auto-preset-row-height));overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable
+}
+.auto-preset-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:.45rem;min-height:var(--auto-preset-row-height);padding:.25rem;border-bottom:1px solid var(--line)}
+.auto-manual-row{margin-top:.4rem;min-height:2.9rem}
+.auto-preset-row [data-auto-select]{
+  text-align:left;padding:.5rem .65rem;color:#cfdef3;background:#1a2b48;border:1px solid #4e668a;border-radius:.3rem;
+  font-size:.9rem;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.auto-preset-row [data-auto-select][aria-pressed=true]{border-color:#f3c967;color:#ffe3a6;background:#354767}
+.auto-preset-row .auto-selection-actions{justify-content:flex-end;flex-wrap:nowrap;gap:.3rem}
+.auto-preset-row .auto-selection-actions button{font-size:.8rem;line-height:1.2;padding:.45rem .4rem;white-space:nowrap}
+@container auto-presets (max-width:29rem){
+  .auto-selection [data-auto-options]{--auto-preset-row-height:5.3rem}
+  .auto-preset-row{grid-template-columns:minmax(0,1fr);align-content:center;gap:.25rem}
+  .auto-preset-row .auto-selection-actions{justify-content:flex-start}
+  .auto-preset-row .auto-selection-actions button{white-space:normal}
+}
+.auto-selection-actions,.auto-command-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .auto-presets,.auto-toolbar,.auto-steps>div{display:grid;align-items:center;gap:.6rem;margin-top:.8rem}
 .auto-presets{grid-template-columns:minmax(0,1fr) auto;align-items:end}
 .auto-presets label{display:grid;gap:.4rem}
@@ -26,7 +48,7 @@
 .auto-recorded-path small{display:block;margin-top:.35rem;color:#afc3e4;font-size:.8rem;font-weight:550;overflow-wrap:anywhere}
 .auto-choice{display:grid;gap:.65rem;margin-top:1.1rem}
 .auto-choice button{justify-content:center}
-.auto-toolbar{grid-template-columns:auto auto 1fr;justify-content:start;color:#ffda83}
+.auto-toolbar{grid-template-columns:auto auto auto 1fr;justify-content:start;color:#ffda83}
 .auto-toolbar output{text-align:right;font-size:.9rem;font-weight:650}
 #auto-dialog input,#auto-dialog select{min-width:0;width:100%;font:inherit;color:inherit;background:#14233a;border:1px solid #506b96;border-radius:.35rem;padding:.6rem}
 #auto-dialog select{max-width:none}
@@ -43,8 +65,8 @@
 #auto-exit-dialog{width:min(480px,calc(100vw - 32px))}
 #auto-exit-dialog p{line-height:1.5;margin:.75rem 0 1rem;color:#c5d7f3}
 #auto-exit-dialog .exit-actions{flex-wrap:wrap}
-.auto-testing .bottom-hud,.auto-testing:not(.auto-recording-full) .driver-card,
-.auto-testing:not(.auto-recording-full) .touch-actions,.auto-recording-full .climb-panel{display:none}
+.auto-testing .bottom-hud,.auto-testing:not(.auto-recording-actions) .driver-card,
+.auto-testing:not(.auto-recording-actions) .touch-actions,.auto-recording-actions .climb-panel{display:none}
 #multiplayer-handling{grid-column:1/-1;font-size:.9rem;color:#c5d7f3}
 @media(max-width:580px){
   .auto-presets{grid-template-columns:1fr}
@@ -52,7 +74,7 @@
   .auto-steps>.auto-step-without-duration{grid-template-columns:minmax(0,1fr)}
   .auto-command-actions{grid-column:1/-1}
   .auto-toolbar{grid-template-columns:1fr 1fr}
-  .auto-toolbar output{text-align:left;grid-column:1/-1}
+  .auto-toolbar output{text-align:right}
   #auto-test-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem;padding:.45rem .55rem}
   #auto-test-status{grid-column:1/-1}
   #auto-test-controls button{justify-content:center;text-align:center;padding:.4rem .5rem}
