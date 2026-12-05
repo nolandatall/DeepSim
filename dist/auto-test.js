@@ -1,16 +1,22 @@
-import {AUTO_ACTIONS,AUTO_MAX_RECORDED_ACTIONS,AUTO_MAX_TICKS,AUTO_TICK_RATE,autoDriveAt,autoPathTicks,encodeAutoDrive} from './auto-plan.js';
+import {AUTO_ACTIONS,AUTO_MAX_RECORDED_ACTIONS,AUTO_MAX_TICKS,AUTO_TICK_RATE,autoDriveAt,autoPathTicks,autoPlanComplete,encodeAutoDrive} from './auto-plan.js';
 
 export function createAutoTest({mode,plan,create,simulate}){
-  const prefix=plan.reduce((ticks,step)=>ticks+Math.round(step.duration*AUTO_TICK_RATE),0);
-  let driver,ticks,pathHeading,recording,pending,paused=false;
+  let driver,ticks,pathHeading,recording,pending,paused=false,pathStarted=false;
   return {
     reset(){
       driver=create(plan);
-      ticks=0;paused=false;pathHeading=driver.robot.heading;
+      ticks=0;paused=false;pathStarted=false;pathHeading=driver.robot.heading;
       recording={drive:'path',duration:0,action:'',path:'',events:[]};
-      if(mode!=='test')recording.recordingKind=mode==='full'?'full':'drive';
+      if(mode==='full'||mode==='record')recording.recordingKind=mode==='full'?'full':'drive';
       pending=[];
       if(mode==='full')driver.autoPlan=[recording];
+      if(mode==='path-preview'){
+        // Set up the path from the end of the preceding commands, then play it.
+        while(ticks<AUTO_MAX_TICKS&&!autoPlanComplete(driver,ticks,driver.autoPlan.length-1)){
+          simulate(driver,{},1/AUTO_TICK_RATE);
+          ticks++;
+        }
+      }
       return driver;
     },
     queue(action){
@@ -24,7 +30,8 @@ export function createAutoTest({mode,plan,create,simulate}){
     },
     step(input){
       if(paused||this.done)return;
-      if(mode==='record'&&ticks===prefix){
+      if(mode==='record'&&!pathStarted&&this.recording){
+        pathStarted=true;
         driver.autoPlan=[];
         pathHeading=driver.robot.heading;
       }
@@ -41,9 +48,9 @@ export function createAutoTest({mode,plan,create,simulate}){
       simulate(driver,drive,1/AUTO_TICK_RATE);
       ticks++;
     },
-    get recording(){return mode==='full'||mode==='record'&&ticks>=prefix;},
+    get recording(){return mode==='full'||mode==='record'&&(pathStarted||autoPlanComplete(driver,ticks));},
     get paused(){return paused;},
-    get done(){return ticks>=AUTO_MAX_TICKS;},
+    get done(){return ticks>=AUTO_MAX_TICKS||mode==='path-preview'&&autoPlanComplete(driver,ticks);},
     get time(){return ticks/AUTO_TICK_RATE;},
     get path(){return recording.path;},
     get recordedCommand(){return recording.path?recording:null;}

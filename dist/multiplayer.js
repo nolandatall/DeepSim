@@ -35,7 +35,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   let serverStream,receivingPush=false,nextStreamAt=0,serverRtt=0;
   const ready=get('multiplayer-ready'),facing=get('multiplayer-facing'),shuffle=get('multiplayer-shuffle');
   const randomize=get('multiplayer-randomize'),practice=get('multiplayer-practice'),auto=get('multiplayer-auto');
-  const editAutoButton=get('multiplayer-auto-edit');
+  const editAutoButton=get('multiplayer-auto-edit'),viewAutoButton=get('multiplayer-auto-view');
   const startLevel=get('multiplayer-start-level'),preload=get('multiplayer-preload');
   const cargoPreload=preload.querySelector('[value="cargo"]');
   const optionsButton=get('multiplayer-options'),optionsDialog=get('room-options-dialog'),optionsForm=get('room-options-form');
@@ -81,7 +81,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   function setBusy(value){
     busy=value;
     shipSetup.setBusy(value);
-    for(const control of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,startLevel,preload,shuffle,randomize,practice,auto,editAutoButton,get('multiplayer-auto-preset'),optionsButton])control.disabled=value;
+    for(const control of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,startLevel,preload,shuffle,randomize,practice,auto,editAutoButton,viewAutoButton,get('multiplayer-auto-preset'),optionsButton])control.disabled=value;
     if(seat&&room)lineup.update(room,value);
     if(!value&&room)start.disabled=!canStart();
   }
@@ -475,13 +475,16 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   const ownPlayer=()=>room?.roster.find(p=>p.id===room.seatId);
   const applyAuto=steps=>command({type:'auto-plan',steps});
   const autoPresetPicker=get('multiplayer-auto-preset');
-  const refreshAutoPresets=bindAutoPresets(autoPresetPicker,()=>ownPlayer()?.autoPlan||[],applyAuto,editAutoButton);
-  function editAuto(steps,presetName){
+  const refreshAutoPresets=bindAutoPresets(autoPresetPicker,()=>ownPlayer()?.autoPlan||[],applyAuto,editAutoButton,viewAutoButton);
+  function openAuto(mode){
     const player=ownPlayer();
-    if(player)onEditAuto(player,{...room.options,shipPresets:room.shipPresets},steps,applyAuto,presetName);
+    if(!player)return;
+    const steps=mode==='add'?[]:player.autoPlan||[],presetName=autoPresetPicker.selectedOptions[0]?.textContent;
+    onEditAuto(player,{...room.options,shipPresets:room.shipPresets},steps,applyAuto,presetName,mode);
   }
-  auto.onclick=()=>editAuto([]);
-  editAutoButton.onclick=()=>editAuto(ownPlayer()?.autoPlan||[],autoPresetPicker.selectedOptions[0]?.textContent);
+  auto.onclick=()=>openAuto('add');
+  editAutoButton.onclick=()=>openAuto('edit');
+  viewAutoButton.onclick=()=>openAuto('view');
   optionsButton.onclick=()=>{
     for(const [name,value] of Object.entries(roomOptions(room?.options))){
       const control=optionsForm.elements.namedItem(name);

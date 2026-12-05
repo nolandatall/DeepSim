@@ -20,6 +20,7 @@ export function encodeAutoDrive(input,pathHeading){
   return inputChar(input.forward)+inputChar(input.strafe)+inputChar(input.turn)+alphabet[angle>>6]+alphabet[angle&63];
 }
 export const autoPathTicks=path=>path.length/sampleSize;
+export const autoCommandTicks=step=>step.untilDone?1:Math.round(step.duration*AUTO_TICK_RATE);
 export function isFullAutoRecording(plan){
   // Legacy standalone recordings used the same format as drive paths.
   return plan?.length===1&&plan[0].drive==='path'&&plan[0].recordingKind!=='drive';
@@ -47,6 +48,11 @@ export function normalizeAutoPlan(value){
       remaining-=length;
       continue;
     }
+    if(step?.untilDone===true&&action){
+      steps.push({drive:'wait',action,untilDone:true});
+      remaining--;
+      continue;
+    }
     const ticks=Math.round(Number(step?.duration)*10)*6;
     if(!Number.isFinite(ticks)||ticks<12||!Object.hasOwn(AUTO_DIRECTIONS,step?.drive)||remaining<12)continue;
     const length=Math.min(remaining-remaining%6,ticks);
@@ -56,31 +62,43 @@ export function normalizeAutoPlan(value){
   return steps;
 }
 export const autoControls=driver=>driver.phase==='sandstorm'&&(driver.autoActive===true||!!driver.autoPlan?.length);
+function actionPending(driver,action){
+  if(action==='intake')return driver.assist?.type==='station'||driver.action?.type==='collect';
+  if(action==='score')return !!driver.assist?.portId||driver.action?.type==='shoot'||
+    driver.flights?.some(flight=>!flight.fromLoose&&flight.sourceAlliance===driver.alliance&&flight.sourceId===driver.playerId);
+  if(action.startsWith('level-'))return Math.abs(driver.robot.liftTarget-driver.robot.lift)>.025;
+  return false;
+}
+function nextAutoStep(driver,tick){
+  const index=driver.autoStep??0,step=driver.autoPlan[index];
+  if(!step||driver.autoStepStarted===undefined)return index;
+  const elapsed=tick-driver.autoStepStarted;
+  return elapsed>=autoCommandTicks(step)&&(!step.untilDone||!actionPending(driver,step.action))?index+1:index;
+}
+export const autoPlanComplete=(driver,tick,end=driver.autoPlan.length)=>nextAutoStep(driver,tick)>=end;
 export function autoInput(driver,manual,dt,applyAction){
   const plan=driver.autoPlan;
   if(!autoControls(driver)||!plan?.length)return manual;
   const tick=Math.round((driver.elapsed-dt)*AUTO_TICK_RATE);
-  let start=0;
-  for(const [index,step] of plan.entries()){
-    const end=start+Math.round(step.duration*AUTO_TICK_RATE);
-    if(tick>=end){start=end;continue;}
-    if(driver.autoStep!==index){
-      driver.autoStep=index;
-      driver.autoPathHeading=driver.robot.heading;
-      driver.autoEventIndex=0;
-      if(step.action)applyAction(driver,step.action);
-    }
-    if(step.drive==='path'){
-      // Play mechanism inputs in the same physics tick as their recorded drive inputs.
-      while(step.events?.[driver.autoEventIndex]?.[0]<=tick-start){
-        applyAction(driver,step.events[driver.autoEventIndex][1]);
-        driver.autoEventIndex++;
-      }
-      return autoDriveAt(step.path,Math.max(0,tick-start),driver.autoPathHeading);
-    }
-    const command={...AUTO_DIRECTIONS[step.drive][1],referenceHeading:driver.autoHeading};
-    if(command.forward||command.strafe||command.turn)driver.assist=null;
-    return command;
+  const index=nextAutoStep(driver,tick),step=plan[index];
+  if(!step)return {};
+  if(driver.autoStep!==index||driver.autoStepStarted===undefined){
+    driver.autoStep=index;
+    driver.autoStepStarted=tick;
+    driver.autoPathHeading=driver.robot.heading;
+    driver.autoEventIndex=0;
+    if(step.action)applyAction(driver,step.action);
   }
-  return {};
+  if(step.drive==='path'){
+    // Play mechanism inputs in the same physics tick as their recorded drive inputs.
+    const offset=tick-driver.autoStepStarted;
+    while(step.events?.[driver.autoEventIndex]?.[0]<=offset){
+      applyAction(driver,step.events[driver.autoEventIndex][1]);
+      driver.autoEventIndex++;
+    }
+    return autoDriveAt(step.path,offset,driver.autoPathHeading);
+  }
+  const command={...AUTO_DIRECTIONS[step.drive][1],referenceHeading:driver.autoHeading};
+  if(command.forward||command.strafe||command.turn)driver.assist=null;
+  return command;
 }

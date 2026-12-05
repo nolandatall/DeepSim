@@ -18,6 +18,7 @@
 .auto-presets label{display:grid;gap:.4rem}
 .auto-presets[hidden]{display:none}
 .auto-steps>div{grid-template-columns:minmax(0,1fr) 5.2rem auto;padding:.6rem;background:#192945;border:1px solid #344d73;border-radius:.4rem}
+.auto-steps>.auto-step-without-duration{grid-template-columns:minmax(0,1fr) auto}
 .auto-command-actions button{font-size:.875rem;line-height:1.2;padding:.5rem .2rem}
 .auto-command-actions button:disabled{opacity:.35}
 .auto-command-actions button:has(svg){display:grid;place-items:center;min-width:2rem;min-height:2rem}
@@ -48,6 +49,7 @@
 @media(max-width:580px){
   .auto-presets{grid-template-columns:1fr}
   .auto-steps>div{grid-template-columns:minmax(0,1fr) 4.8rem}
+  .auto-steps>.auto-step-without-duration{grid-template-columns:minmax(0,1fr)}
   .auto-command-actions{grid-column:1/-1}
   .auto-toolbar{grid-template-columns:1fr 1fr}
   .auto-toolbar output{text-align:left;grid-column:1/-1}
@@ -87,3 +89,10 @@
 #auto-dialog [data-preset-label]{color:#b9cbed;margin-bottom:.4rem}
 #auto-dialog [data-preset-actions]{margin-top:1.1rem}
 #auto-dialog h2{overflow-wrap:anywhere}
+.auto-preset-library{margin-top:1rem}
+.auto-preset-library label{display:grid;gap:.45rem;font-weight:650}
+.auto-preset-library p{margin-top:.65rem;color:#bdcce5}
+#auto-dialog [data-rerecord]{margin-top:.8rem}
+#auto-dialog:has(.auto-preset-library:not([hidden])),#delete-auto-preset-dialog{width:min(500px,calc(100vw - 32px))}
+#delete-auto-preset-dialog p{line-height:1.5;overflow-wrap:anywhere;margin:.8rem 0 1rem}
+#delete-auto-preset-dialog .exit-actions{flex-wrap:wrap}

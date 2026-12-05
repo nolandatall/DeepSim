@@ -1,4 +1,4 @@
-import {AUTO_ACTIONS,AUTO_DIRECTIONS,AUTO_MAX_COMMANDS,AUTO_MAX_TICKS,AUTO_TICK_RATE,autoPathTicks,isFullAutoRecording,normalizeAutoPlan} from './auto-plan.js';
+import {AUTO_ACTIONS,AUTO_DIRECTIONS,AUTO_MAX_COMMANDS,AUTO_MAX_TICKS,AUTO_TICK_RATE,autoCommandTicks,autoPathTicks,isFullAutoRecording,normalizeAutoPlan} from './auto-plan.js';
 
 const storageKey='deepsim-auto-presets-v1';
 const pathStorageKey='deepsim-auto-paths-v1';
@@ -32,26 +32,38 @@ export function createAutoEditor(dialog){
     presetActions=dialog.querySelector('[data-preset-actions]'),watchButton=dialog.querySelector('[data-watch-preset]');
   const choice=dialog.querySelector('[data-auto-choice]'),program=choice.querySelector('[data-program-custom]'),
     programTools=form.querySelector('[data-program-tools]');
+  const editChoice=dialog.querySelector('[data-edit-choice]'),library=dialog.querySelector('[data-edit-library]'),
+    picker=library.querySelector('[data-edit-picker]'),libraryStatus=library.querySelector('[data-edit-status]'),
+    openPreset=library.querySelector('[data-open-preset]'),deletePreset=library.querySelector('[data-delete-preset]'),
+    rerecord=form.querySelector('[data-rerecord]');
+  const deleteDialog=document.getElementById('delete-auto-preset-dialog'),
+    confirmDelete=deleteDialog.querySelector('[data-confirm-delete-preset]');
   const pathDialog=document.getElementById('save-auto-path-dialog'),
     pathForm=pathDialog.querySelector('form'),pathName=pathForm.elements.pathName;
   let presets=loadLibrary(storageKey),paths=loadLibrary(pathStorageKey),pathToSave;
   const selectors=new Set();
-  let apply,run,previewPlan;
+  let apply,run,previewPlan,selectedPreset,editingPreset,recordedLibrary;
   function read(){
     return Array.from(rows.children,row=>row.readCommand());
   }
+  const minimumSeconds=commands=>commands.reduce((sum,step)=>sum+autoCommandTicks(step),0)/AUTO_TICK_RATE;
   function showView(view,presetName){
     choice.hidden=view!=='choice';
-    form.hidden=view==='choice'||view==='preset';
+    editChoice.hidden=view!=='edit-choice';
+    library.hidden=view!=='library';
+    form.hidden=view!=='editor'&&view!=='recorded';
     programTools.hidden=view!=='editor';
+    rerecord.hidden=view!=='recorded'||!editingPreset;
     presetLabel.hidden=presetActions.hidden=view!=='preset';
     title.textContent=view==='preset'?presetName:view==='choice'?'Add auto':
-      view==='recorded'?'Recorded auto':'Autonomous command sequence';
+      view==='edit-choice'?'Edit auto':view==='library'?(recordedLibrary?'Fully recorded presets':'Programmed presets'):
+      view==='recorded'?(editingPreset||'Recorded auto'):'Autonomous command sequence';
   }
   function update(){
-    const commands=read(),seconds=commands.reduce((sum,step)=>sum+step.duration,0);
+    const commands=read(),seconds=minimumSeconds(commands),hasActions=commands.some(step=>step.untilDone);
     const valid=form.checkValidity()&&seconds<=maxSeconds+1e-8;
-    total.textContent=seconds.toFixed(2).replace(/0$/,'')+' / '+maxSeconds+' s';
+    total.textContent=seconds.toFixed(2).replace(/0$/,'')+(hasActions?'+':'')+' / '+maxSeconds+' s';
+    total.setAttribute('aria-label',hasActions?'Minimum sequence duration. Mechanism commands wait for completion.':'Sequence duration');
     add.disabled=commands.length>=AUTO_MAX_COMMANDS||seconds+.2>maxSeconds+1e-8;
     record.disabled=!valid||commands.length>=AUTO_MAX_COMMANDS||maxSeconds-seconds<1/AUTO_TICK_RATE-1e-8;
     test.disabled=save.disabled=!valid||!commands.length;
@@ -92,10 +104,19 @@ export function createAutoEditor(dialog){
         command.append(new Option(AUTO_ACTIONS[step.action]+' + '+AUTO_DIRECTIONS[step.drive][0],'combined'));
         command.value='combined';
       }else command.value=step.action?'action:'+step.action:'drive:'+step.drive;
-      time.type='number';time.min=.2;time.max=15;time.step=.1;time.required=true;time.value=step.duration;
+      time.type='number';time.min=.2;time.max=15;time.step=.1;time.required=true;time.value=step.duration??1;
       time.setAttribute('aria-label','Command duration in seconds');
+      let keepSavedTiming=step.drive==='wait'&&!!step.action&&!step.untilDone;
+      const setDurationVisibility=()=>{
+        const isMechanism=command.value.startsWith('action:');
+        time.hidden=time.disabled=isMechanism;
+        row.classList.toggle('auto-step-without-duration',isMechanism);
+      };
+      command.oninput=()=>{keepSavedTiming=false;setDurationVisibility();};
+      setDurationVisibility();
       row.readCommand=()=>{
         const [type,key]=command.value.split(':');
+        if(type==='action'&&!keepSavedTiming)return {drive:'wait',action:key,untilDone:true};
         return {duration:Number(time.value),drive:type==='drive'?key:type==='combined'?step.drive:'wait',
           action:type==='action'?key:type==='combined'?step.action:''};
       };
@@ -111,8 +132,19 @@ export function createAutoEditor(dialog){
       button.innerHTML=`<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><path transform="rotate(${rotation} 9 9)" d="M4 8l5-5 5 5M9 3v12" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     }
     tools.append(earlier,later);
-    if(step.drive==='path'&&!step.events?.length)tools.append(control('Save path',()=>savePath(step.path)));
-    tools.append(control('Remove',()=>{row.remove();update();}));
+    if(step.drive==='path'){
+      const watchPath=control('Watch path',()=>{
+        if(!form.reportValidity())return;
+        const end=Array.from(rows.children).indexOf(row)+1;
+        const plan=normalizeAutoPlan(read().slice(0,end));
+        dialog.close();
+        run('path-preview',plan,()=>{dialog.showModal();watchPath.focus();});
+      });
+      tools.append(watchPath);
+    }
+    const remove=control('Remove',()=>{row.remove();update();});
+    remove.className='danger-button';
+    tools.append(remove);
     row.append(tools);rows.append(row);update();
   }
   function nextPresetName(){
@@ -124,6 +156,26 @@ export function createAutoEditor(dialog){
     presets={...presets,[label]:plan};
     try{localStorage.setItem(storageKey,JSON.stringify(presets));return true;}
     catch{return false;}
+  }
+  function refreshSelectors(){
+    for(const binding of selectors)binding.refresh();
+  }
+  function loadDraft(plan,label=''){
+    name.value=label;
+    status.textContent='';
+    rows.replaceChildren();
+    plan.forEach(append);
+    update();
+  }
+  function showLibrary(preferred=selectedPreset){
+    const labels=Object.keys(presets).filter(label=>isFullAutoRecording(normalizeAutoPlan(presets[label]))===recordedLibrary);
+    picker.replaceChildren(...labels.map(label=>new Option(label,label)));
+    if(labels.includes(preferred))picker.value=preferred;
+    picker.disabled=openPreset.disabled=deletePreset.disabled=!labels.length;
+    libraryStatus.textContent=recordedLibrary?'No fully recorded presets saved.':'No programmed presets saved.';
+    libraryStatus.hidden=!!labels.length;
+    showView('library');
+    (labels.length?picker:library.querySelector('[data-edit-back]')).focus();
   }
   function refreshSelector(select,plan){
     const normalized=normalizeAutoPlan(plan),current=JSON.stringify(normalized);
@@ -148,7 +200,7 @@ export function createAutoEditor(dialog){
     if(select.value!==value)select.value=value;
   }
   add.onclick=()=>{
-    const remaining=maxSeconds-read().reduce((sum,step)=>sum+step.duration,0);
+    const remaining=maxSeconds-minimumSeconds(read());
     append({duration:Math.min(1,Math.floor(remaining*10+1e-8)/10),drive:'wait',action:''});
     rows.lastElementChild.querySelector('select').focus();
   };
@@ -186,6 +238,40 @@ export function createAutoEditor(dialog){
   form.querySelector('[data-close]').onclick=()=>dialog.close();
   choice.querySelector('[data-close-choice]').onclick=()=>dialog.close();
   program.onclick=()=>{showView('editor');add.focus();};
+  editChoice.querySelector('[data-close-edit]').onclick=()=>dialog.close();
+  editChoice.querySelector('[data-edit-recorded]').onclick=()=>{recordedLibrary=true;showLibrary();};
+  editChoice.querySelector('[data-edit-programmed]').onclick=()=>{recordedLibrary=false;showLibrary();};
+  library.querySelector('[data-edit-back]').onclick=()=>{showView('edit-choice');editChoice.querySelector('button').focus();};
+  openPreset.onclick=()=>{
+    editingPreset=picker.value;
+    loadDraft(normalizeAutoPlan(presets[editingPreset]),editingPreset);
+    showView(recordedLibrary?'recorded':'editor');
+    name.focus();
+  };
+  deletePreset.onclick=()=>{
+    deleteDialog.querySelector('p').textContent='Remove “'+picker.value+'” from the saved autos in this browser?';
+    deleteDialog.showModal();
+  };
+  deleteDialog.querySelector('[data-keep-preset]').onclick=()=>deleteDialog.close();
+  confirmDelete.onclick=async()=>{
+    const label=picker.value;
+    confirmDelete.disabled=true;
+    try{
+      for(const binding of selectors){
+        if(!await binding.clearSelected(label)){
+          deleteDialog.close();
+          libraryStatus.textContent='The preset is still in use. Choose Manual driving and try again.';
+          libraryStatus.hidden=false;
+          return;
+        }
+      }
+      delete presets[label];
+      try{localStorage.setItem(storageKey,JSON.stringify(presets));}catch{/* Keep the updated library for this visit. */}
+      refreshSelectors();
+      deleteDialog.close();
+      showLibrary();
+    }finally{confirmDelete.disabled=false;}
+  };
   dialog.querySelector('[data-close-preset]').onclick=()=>dialog.close();
   watchButton.onclick=()=>{
     dialog.close();
@@ -202,13 +288,13 @@ export function createAutoEditor(dialog){
         if(mode==='full'){rows.replaceChildren();showView('recorded');}
         append(command);
         if(action==='preset'&&mode==='full'){
-          name.value=nextPresetName();
+          name.value=editingPreset||nextPresetName();
           status.textContent='Name this recording, then save it as a preset.';
         }
       }
       dialog.showModal();
       if(action==='apply'&&command){void applySequence(true);return;}
-      (command?name:mode==='test'?test:mode==='full'?full:record).focus();
+      (command?name:mode==='test'?test:mode==='full'?(editingPreset?rerecord:full):record).focus();
       if(action==='preset'&&mode==='full')name.select();
       if(action==='preset'&&mode==='record'&&command)savePath(command.path);
     });
@@ -216,13 +302,15 @@ export function createAutoEditor(dialog){
   test.onclick=()=>launch('test');
   record.onclick=()=>launch('record');
   full.onclick=()=>launch('full');
-  function savePreset(){
+  rerecord.onclick=()=>launch('full');
+  async function savePreset(){
     if(save.disabled||!form.reportValidity())return;
     const label=name.value.trim();
     if(!label){status.textContent='Enter a name for this preset.';name.focus();return;}
-    const persisted=storePreset(label,normalizeAutoPlan(read()));
+    const plan=normalizeAutoPlan(read()),persisted=storePreset(label,plan);
+    if(editingPreset===label&&label===selectedPreset)await apply(plan);
     status.textContent=persisted?'Preset saved.':'Preset saved for this visit.';
-    for(const refresh of selectors)refresh();
+    refreshSelectors();
   }
   save.onclick=savePreset;
   name.addEventListener('keydown',event=>{
@@ -234,7 +322,7 @@ export function createAutoEditor(dialog){
     submit.disabled=true;
     try{
       const plan=normalizeAutoPlan(read()),label=name.value.trim();
-      if(plan.length&&label&&!Object.hasOwn(presets,label))storePreset(label,plan);
+      if(plan.length&&label&&(label===editingPreset||!Object.hasOwn(presets,label)))storePreset(label,plan);
       if(await apply(plan))dialog.close();
       else if(recorded&&dialog.open){status.textContent='Could not apply the recording. Save it as a preset or try again.';name.focus();}
     }
@@ -242,15 +330,14 @@ export function createAutoEditor(dialog){
   }
   form.onsubmit=event=>{event.preventDefault();void applySequence();};
   return {
-    bindPresets(select,getPlan,onApply,detailsButton){
+    bindPresets(select,getPlan,onApply,editButton,viewButton){
       const refresh=()=>{
         const plan=getPlan();
         refreshSelector(select,plan);
-        detailsButton.hidden=!plan?.length;
-        const label=isFullAutoRecording(plan)?'View auto':'Edit auto';
-        if(detailsButton.textContent!==label)detailsButton.textContent=label;
+        editButton.hidden=!Object.keys(presets).length;
+        viewButton.hidden=!isFullAutoRecording(plan);
       };
-      selectors.add(refresh);
+      selectors.add({refresh,clearSelected:label=>select.value!==''&&select.selectedOptions[0]?.textContent===label?onApply([]):true});
       select.onchange=async()=>{
         const value=select.value;
         select.disabled=true;
@@ -260,17 +347,16 @@ export function createAutoEditor(dialog){
       refresh();
       return refresh;
     },
-    open(steps,onApply,onRun,selectedName){
+    open(steps,onApply,onRun,selectedName,mode='add'){
       apply=onApply;run=onRun;
       const plan=normalizeAutoPlan(steps),current=planKey(plan);
       const matchedName=typeof selectedName==='string'&&Object.hasOwn(presets,selectedName)&&planKey(presets[selectedName])===current?selectedName:
         Object.keys(presets).find(label=>plan.length&&planKey(presets[label])===current);
-      previewPlan=isFullAutoRecording(plan)?plan:null;
-      showView(previewPlan?'preset':plan.length?'editor':'choice',matchedName||nextPresetName());
-      name.value=matchedName||'';
-      status.textContent='';
-      rows.replaceChildren();
-      if(!previewPlan){plan.forEach(append);update();}
+      selectedPreset=matchedName;
+      editingPreset=null;
+      previewPlan=mode==='view'?plan:null;
+      loadDraft([]);
+      showView(mode==='view'?'preset':mode==='edit'?'edit-choice':'choice',matchedName||nextPresetName());
       dialog.showModal();
       if(previewPlan)watchButton.focus();
     }

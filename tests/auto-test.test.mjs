@@ -120,3 +120,44 @@ test('pausing a drive path freezes its simulation and adds no idle samples',()=>
     assert.equal(run.paused,false);
   }
 });
+
+test('mechanism commands wait for completion while instant actions advance',()=>{
+  const create=autoPlan=>{
+    const driver=createState('elevator','red',1,'match',{...settings,autoPlan,shotSeed:1});
+    const bay=driver.ports.find(port=>port.id==='red-ship-front--0.37');
+    Object.assign(driver.robot,{x:bay.x-.91,z:bay.z,y:0,heading:Math.PI/2,held:'hatch',lift:.48});
+    return driver;
+  };
+  const plan=normalizeAutoPlan([
+    {action:'score',untilDone:true},{action:'level-2',untilDone:true},{action:'piece-cargo',untilDone:true},
+    {drive:'wait',duration:.2}
+  ]);
+  const runner=createAutoTest({mode:'record',plan,create,simulate:tick});
+  const driver=runner.reset();
+  for(let i=0;i<30;i++)runner.step({});
+  assert.equal(driver.autoStep,0);
+  assert.equal(driver.robot.level,1);
+  for(let i=0;i<500&&!runner.recording;i++)runner.step({});
+  assert.ok(runner.recording);
+  assert.equal(driver.scored.hatch,1);
+  assert.equal(driver.robot.level,2);
+  assert.ok(Math.abs(driver.robot.lift-1.19)<.025);
+  assert.equal(driver.selectedPiece,'cargo');
+  assert.equal(runner.path,'');
+  runner.step({strafe:1});
+  assert.equal(autoPathTicks(runner.path),1);
+});
+
+test('watching a path starts at that command and stops at the end of the segment',()=>{
+  const segment=encodeAutoDrive({forward:1},Math.PI/2).repeat(30);
+  const plan=normalizeAutoPlan([...prefix,{drive:'path',path:segment,recordingKind:'drive'}]);
+  const playback=createAutoTest({mode:'path-preview',plan,
+    create:autoPlan=>createState('elevator','red',1,'match',{...settings,autoPlan}),simulate:tick});
+  const driver=playback.reset();
+  assert.equal(playback.time,.2);
+  assert.equal(driver.robot.level,2);
+  for(let i=0;i<60;i++)playback.step({});
+  assert.ok(playback.done);
+  assert.equal(playback.time,.7);
+  assert.equal(playback.path,'');
+});
