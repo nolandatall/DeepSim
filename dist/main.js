@@ -357,7 +357,8 @@ window.addEventListener('keydown',e=>{
   }
   if(pauseActive)return;
   if(screen!=='game'||e.target?.matches?.('select,input,textarea,[contenteditable="true"]'))return;
-  if(e.code==='KeyP'&&autoTest?.mode==='segment'){
+  if(e.key==='Enter'&&autoTest?.mode==='segment'){
+    if(e.target?.closest?.('button,a[href],summary'))return;
     e.preventDefault();
     if(!e.repeat)togglePathPause();
     return;
@@ -523,7 +524,7 @@ function updateUI(){
     pauseButton.querySelector('span').textContent=mode==='segment'?(run.paused?'Resume recording':'Pause recording'):(run.paused?'Resume path':'Pause path');
     const pauseKey=pauseButton.querySelector('kbd');
     pauseKey.dataset.control=mode==='segment'?'':'Space';
-    pauseKey.textContent=mode==='segment'?'P':keyName(settings.get().keys.Space);
+    pauseKey.textContent=mode==='segment'?'Enter':keyName(settings.get().keys.Space);
     timerText.textContent=run.time.toFixed(1)+' s';
     clockProgress.style.transform='scaleX('+Math.max(0,1-run.time/15)+')';
     $('auto-test-finish').hidden=!run.path;
