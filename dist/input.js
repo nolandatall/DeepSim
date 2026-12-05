@@ -19,6 +19,6 @@ export class DriverInput {
     strafe=clamp(strafe/keyboardLength+(pad.strafe||0));
     const length=Math.max(1,Math.hypot(forward,strafe));
     const scale=this.precision?precisionSpeed/100:1;
-    return {forward:forward/length*scale,strafe:strafe/length*scale,turn:clamp(key('KeyJ')-key('KeyL')+(pad.turn||0))};
+    return {forward:forward/length*scale,strafe:strafe/length*scale,turn:clamp(key('KeyJ')-key('KeyL')+(pad.turn||0))*scale};
   }
 }

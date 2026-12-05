@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {normalizeSettings,loadSettings,rebindKey,canonicalKey,gamepadInput,DEFAULT_KEYS} from '../dist/settings-core.js';
 import {DriverInput} from '../dist/input.js';
 
-test('precision driving scales normalized translation while a Shift key stays held',()=>{
+test('precision driving scales normalized translation and turning while a Shift key stays held',()=>{
  const input=new DriverInput(),prefs=normalizeSettings();
  assert.equal(prefs.precisionSpeed,50);
  assert.equal(canonicalKey(prefs,'ShiftRight'),'ShiftLeft');
@@ -11,11 +11,15 @@ test('precision driving scales normalized translation while a Shift key stays he
  input.setPrecision('ShiftLeft',true);input.setPrecision('ShiftRight',true);
  const slow=input.sample({},prefs.precisionSpeed);
  assert.ok(Math.abs(Math.hypot(slow.forward,slow.strafe)-.5)<1e-9);
- assert.equal(slow.turn,1);
+ assert.equal(slow.turn,.5);
  input.setPrecision('ShiftLeft',false);
- assert.ok(Math.abs(Math.hypot(...Object.values(input.sample({},30)).slice(0,2))-.3)<1e-9);
+ const custom=input.sample({},30);
+ assert.ok(Math.abs(Math.hypot(custom.forward,custom.strafe)-.3)<1e-9);
+ assert.equal(custom.turn,.3);
  input.setPrecision('ShiftRight',false);
- assert.ok(Math.abs(Math.hypot(...Object.values(input.sample()).slice(0,2))-1)<1e-9);
+ const normal=input.sample({},30);
+ assert.ok(Math.abs(Math.hypot(normal.forward,normal.strafe)-1)<1e-9);
+ assert.equal(normal.turn,1);
  input.setPrecision('ShiftLeft',true);input.clear();
  assert.equal(input.precision,false);
  const legacy=loadSettings({getItem:()=>JSON.stringify({precisionSpeed:35,keys:{KeyE:'ShiftLeft'}})});
