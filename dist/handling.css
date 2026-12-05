@@ -34,12 +34,16 @@
 #save-auto-path-dialog{width:min(420px,calc(100vw - 32px))}
 #save-auto-path-dialog label{display:grid;gap:.5rem;margin:1rem 0;font-weight:650}
 #save-auto-path-dialog input{width:100%;padding:.6rem;background:#14233a;color:inherit;border:1px solid #506b96;border-radius:.35rem;font:inherit}
-#auto-test-controls{pointer-events:auto;position:absolute;z-index:3;left:50%;bottom:80px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;padding:.8rem;background:#101b33f5;border:1px solid #506b96;border-radius:.5rem}
-#auto-test-controls[hidden]{display:none}
+#auto-test-dock{position:absolute;z-index:3;left:50%;bottom:env(safe-area-inset-bottom,0px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px)}
+#auto-test-dock .touch-controls{position:static;width:max-content;margin:0 0 .5rem;pointer-events:auto}
+#auto-test-controls{pointer-events:auto;display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;padding:.65rem .8rem;background:#101b33f5;border:1px solid #506b96;border-radius:.5rem .5rem 0 0}
+#auto-test-controls button{font-size:.875rem;min-height:40px}
 #auto-test-status{flex-basis:100%;color:#e0eaff;font-size:.92rem;font-weight:650}
+#auto-exit-dialog{width:min(480px,calc(100vw - 32px))}
+#auto-exit-dialog p{line-height:1.5;margin:.75rem 0 1rem;color:#c5d7f3}
+#auto-exit-dialog .exit-actions{flex-wrap:wrap}
 .auto-testing .bottom-hud,.auto-testing:not(.auto-recording-full) .driver-card,
 .auto-testing:not(.auto-recording-full) .touch-actions,.auto-recording-full .climb-panel{display:none}
-.auto-testing:has(.touch-controls:not([hidden])) #auto-test-controls{bottom:154px}
 #multiplayer-handling{grid-column:1/-1;font-size:.9rem;color:#c5d7f3}
 @media(max-width:580px){
   .auto-presets{grid-template-columns:1fr}
@@ -47,7 +51,9 @@
   .auto-command-actions{grid-column:1/-1}
   .auto-toolbar{grid-template-columns:1fr 1fr}
   .auto-toolbar output{text-align:left;grid-column:1/-1}
-  #auto-test-controls{bottom:66px}
+  #auto-test-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem;padding:.45rem .55rem}
+  #auto-test-status{grid-column:1/-1}
+  #auto-test-controls button{justify-content:center;text-align:center;padding:.4rem .5rem}
 }
 
 /* Keep setup, room, and driving labels readable in narrow layouts. */

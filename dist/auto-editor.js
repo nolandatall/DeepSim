@@ -155,11 +155,11 @@ export function createAutoEditor(dialog){
   function launch(mode){
     if(mode!=='full'&&!form.reportValidity())return;
     dialog.close();
-    run(mode,mode==='full'?[]:normalizeAutoPlan(read()),(command,savePreset)=>{
+    run(mode,mode==='full'?[]:normalizeAutoPlan(read()),(command,action)=>{
       if(command){
         if(mode==='full')rows.replaceChildren();
         append(command);
-        if(savePreset&&mode==='full'){
+        if(action==='preset'&&mode==='full'){
           let index=1;
           while(Object.hasOwn(presets,'Auto '+index))index++;
           name.value='Auto '+index;
@@ -167,9 +167,10 @@ export function createAutoEditor(dialog){
         }
       }
       dialog.showModal();
+      if(action==='apply'&&command){void applySequence(true);return;}
       (command?name:mode==='test'?test:mode==='full'?full:record).focus();
-      if(savePreset&&mode==='full')name.select();
-      if(savePreset&&mode==='record'&&command)savePath(command.path);
+      if(action==='preset'&&mode==='full')name.select();
+      if(action==='preset'&&mode==='record'&&command)savePath(command.path);
     });
   }
   test.onclick=()=>launch('test');
@@ -190,12 +191,15 @@ export function createAutoEditor(dialog){
     event.preventDefault();
     savePreset();
   });
-  form.onsubmit=async event=>{
-    event.preventDefault();
+  async function applySequence(recorded=false){
     submit.disabled=true;
-    try{if(await apply(normalizeAutoPlan(read())))dialog.close();}
+    try{
+      if(await apply(normalizeAutoPlan(read())))dialog.close();
+      else if(recorded&&dialog.open){status.textContent='Could not apply the recording. Save it as a preset or try again.';name.focus();}
+    }
     finally{update();}
-  };
+  }
+  form.onsubmit=event=>{event.preventDefault();void applySequence();};
   return {
     bindPresets(select,getPlan,onApply){
       const refresh=()=>refreshSelector(select,getPlan());

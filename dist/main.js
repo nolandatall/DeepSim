@@ -94,18 +94,31 @@ function launchAutoTest(returnScreen,mode,plan,finish,create,simulate=tick){
   countdown.start('sandbox');cameraMode='follow';hasSession=false;
   restartAutoTest();setScreen('game');$('viewport').focus();
 }
-function exitAutoTest(keepPath=false,savePreset=false){
+function exitAutoTest(action){
   if(!autoTest)return;
   const {returnScreen,finish,run}=autoTest;
   autoTest=null;
   clearTimeout(toastTimeout);$('toast').hidden=true;
   setScreen(returnScreen);
-  finish(keepPath?run.recordedCommand:null,savePreset);
+  finish(action?run.recordedCommand:null,action);
 }
+const autoExitDialog=$('auto-exit-dialog');
+function requestAutoExit(){
+  if(!autoTest||autoExitDialog.open)return;
+  const recording=autoTest.mode!=='test';
+  input.clear();accumulator=0;
+  $('auto-exit-title').textContent=recording?'Discard this recording?':'End this auto test?';
+  $('auto-exit-note').textContent=recording?'This take will be lost. Your command sequence will stay in the editor.':'Your command sequence will stay in the editor.';
+  $('auto-exit-confirm').textContent=recording?'Discard recording':'End test';
+  autoExitDialog.showModal();
+}
+$('auto-exit-keep').onclick=()=>autoExitDialog.close();
+$('auto-exit-confirm').onclick=()=>{autoExitDialog.close();exitAutoTest();};
+autoExitDialog.addEventListener('close',()=>{if(autoTest&&!autoExitDialog.open){input.clear();$('viewport').focus();}});
 $('auto-test-restart').onclick=restartAutoTest;
-$('auto-test-finish').onclick=()=>exitAutoTest(true);
-$('auto-test-save').onclick=()=>exitAutoTest(true,true);
-$('auto-test-back').onclick=()=>exitAutoTest();
+$('auto-test-finish').onclick=()=>exitAutoTest(autoTest.mode==='full'?'apply':'insert');
+$('auto-test-save').onclick=()=>exitAutoTest('preset');
+$('auto-test-back').onclick=requestAutoExit;
 function startSession(){
   rememberSetup();
   countdown.start(selectedMode);if(!countdown.active)playCue('phase',settings.get().volume);
@@ -176,7 +189,7 @@ $('use-robot').addEventListener('click',async()=>{
   if(PROFILES.find(p=>p.id===selectedProfile).hatchOnly&&$('preload').value==='cargo')$('preload').value='hatch';
   setScreen(hangarReturn);refreshPreview();
 });
-$('brand').addEventListener('click',e=>{e.preventDefault();if(autoTest)exitAutoTest();else if(replay)exitReplay();else if(screen==='game'&&hasSession)openPause();else openMenu();});
+$('brand').addEventListener('click',e=>{e.preventDefault();if(autoTest)requestAutoExit();else if(replay)exitReplay();else if(screen==='game'&&hasSession)openPause();else openMenu();});
 $('singleplayer-button').addEventListener('click',openSetup);$('setup-back').addEventListener('click',openMenu);
 function applySetupAuto(steps){
   rememberedSetup=saveSetupPreferences({...rememberedSetup,autoPlan:steps});
@@ -234,7 +247,7 @@ $('settings-button').addEventListener('click',()=>settings.open());$('menu-setti
 $('controls-button').addEventListener('click',openControls);$('close-controls').addEventListener('click',()=>$('controls-dialog').close());
 let onlineRound,queuedServerFrame;
 function closeMatchDialogs(){
-  for(const id of ['abort-dialog','exit-dialog','pause-dialog'])$(id).close();
+  for(const id of ['abort-dialog','exit-dialog','pause-dialog','auto-exit-dialog'])$(id).close();
   pauseActive=false;
 }
 const multiplayer=createMultiplayerClient({
@@ -318,7 +331,7 @@ $('result-room').addEventListener('click',async()=>{
   finally{button.disabled=false;}
 });
 function goBack(){
-  if(autoTest)exitAutoTest();
+  if(autoTest)requestAutoExit();
   else if(pauseActive)resumeSession();
   else if(replay)exitReplay();
   else if(screen==='game')openPause();
@@ -393,7 +406,7 @@ async function saveCurrentReplay(provided=null,force=false){
 }
 async function saveReplayButton(){try{if(await saveCurrentReplay(null,true))toast('Replay saved in this browser.');else toast('Play for a moment before saving a replay.');}catch(error){toast('Could not save this replay in the browser.');}}
 function openPause(){
-  if(autoTest){exitAutoTest();return;}
+  if(autoTest){requestAutoExit();return;}
   if(screen!=='game'||!hasSession||replay||pauseActive)return;
   input.clear();capture(true);pauseActive=true;
   $('pause-title').textContent=online&&state.mode!=='sandbox'?'Match clock running':'Paused';
@@ -449,7 +462,10 @@ function updateUI(){
   const counting=screen==='game'&&!replay&&starting();
   const s=visibleState(),stopped=counting||frozen(s),p=profileFor(s),r=s.robot,status=targetStatus(s),pickup=intakeTarget(s,p),storm=screen==='game'&&s.mode==='match'&&s.phase==='sandstorm';
   $('main-menu').hidden=screen!=='menu';$('setup').hidden=screen!=='setup';$('robot-hangar').hidden=screen!=='robots';$('game-hud').hidden=screen!=='game';$('results').hidden=screen!=='results';$('replay-library').hidden=screen!=='replays';$('multiplayer-screen').hidden=screen!=='multiplayer';
-  $('auto-test-controls').hidden=!autoTest;
+  const autoDock=$('auto-test-dock');
+  autoDock.hidden=!autoTest;
+  const touchParent=autoTest?autoDock:$('world');
+  if(touchControls.parentElement!==touchParent)touchParent.prepend(touchControls);
   document.body.classList.toggle('auto-testing',!!autoTest);
   document.body.classList.toggle('auto-recording-path',autoTest?.mode==='record');
   document.body.classList.toggle('auto-recording-full',autoTest?.mode==='full'&&!autoTest.run.done);
@@ -496,7 +512,10 @@ function updateUI(){
     $('auto-test-finish').hidden=!run.path;
     $('auto-test-save').hidden=mode==='test'||!run.path;
     $('auto-test-save').textContent=mode==='full'?'Save as preset…':'Save drive path…';
-    $('auto-test-finish').textContent=mode==='full'?'Use recorded auto':'Use recorded path';
+    const back=$('auto-test-back');
+    back.textContent=mode==='full'?'Cancel auto recording':mode==='record'?'Cancel path recording':'Back to editor';
+    back.className=mode==='test'?'text-button':'danger-button';
+    $('auto-test-finish').textContent=mode==='full'?'Save and use':'Use recorded path';
     const note=run.done?(mode==='test'?'Test complete':'Recording complete'):
       mode==='test'?'Playing command sequence':mode==='full'?(run.path?'Recording full auto':'Drive or use a mechanism to start recording'):
       run.path?'Recording drive path':run.recording?'Start driving to record':'Playing earlier commands. Get ready to drive.';
@@ -557,7 +576,7 @@ function readController(){
  let pad=null;try{pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);}catch{}
  settings.controllerStatus(pad?'Connected: '+pad.id:'No controller detected. Connect it and press a button.');
  const sample=gamepadInput(pad,settings.get()),pressed=new Set(sample.actions);
- const active=screen==='game'&&!pauseActive&&!starting()&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open;
+ const active=screen==='game'&&!pauseActive&&!starting()&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open;
  if(active)for(const code of pressed)if(!padPrevious.has(code)){if(replay){if(code==='Tab')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);}else performAction(code);}
  padPrevious=pressed;return active&&!replay?sample:{forward:0,strafe:0,turn:0};
 }
@@ -580,7 +599,7 @@ function frame(now){
   const pad=readController();
   if(online){onlineInput={...combinedInput(pad),referenceHeading:scene?.driveHeading()};multiplayer.wake();accumulator=0;}
   else if(replay){if(replayPlaying&&!settings.isOpen()&&!$('controls-dialog').open){replayClock=Math.min(replay.frames.at(-1).time,replayClock+delta*replaySpeed);while(replayIndex<replay.frames.length-1&&replay.frames[replayIndex+1].time<=replayClock)replayIndex++;if(replayIndex===replay.frames.length-1)replayPlaying=false;}replayVisual=replaySampler(replayIndex,replayClock);accumulator=0;}
-  else if(screen==='game'&&!pauseActive&&!document.hidden&&!$('controls-dialog').open&&!$('exit-dialog').open&&!settings.isOpen()){
+  else if(screen==='game'&&!pauseActive&&!document.hidden&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!settings.isOpen()){
     if(countdown.active){accumulator=0;liveView.reset();if(countdown.step(delta)){playCue('phase',settings.get().volume);updateUI();}}
     else{
     accumulator+=delta;
@@ -601,7 +620,7 @@ function frame(now){
     }
   }else {accumulator=0;liveView.reset();}
   if(screen==='game'&&starting())paintCountdown(now);
-  const smoothing=screen==='game'&&!replay&&!pauseActive&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!document.hidden;
+  const smoothing=screen==='game'&&!replay&&!pauseActive&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!document.hidden;
   if(online&&queuedServerFrame){networkView.receive(...queuedServerFrame);queuedServerFrame=null;}
   const visual=online?networkView.sample(now,onlineInput,onlineControlsActive()):smoothing?liveView.sample(state,accumulator*60):visibleState();
   if(visualChanged(visual,screen,cameraMode,scene?.revision(),innerWidth,innerHeight))settleUntil=now+550;
