@@ -1,3 +1,4 @@
+import {autoControls} from './auto-plan.js';
 import {normalizeShipPresets} from './ship-presets.js';
 import {applyDuelAction,linkMatch,normalizePreload,profileFor,serializeRoomMatch,tickRoomMatch} from './engine.js';
 import {assignedSeats,assignedStarts,roomOptions} from './room-lineup.js';
@@ -10,32 +11,37 @@ const ACTIONS=new Set(['intake','score','drop','climb','climb-mode','level-1','l
 const finite=(value,min,max)=>Number.isFinite(value)?Math.min(max,Math.max(min,value)):0;
 export function stage(room){
   if(room.closed)return 'abandoned';
+  if(room.practice)return 'match';
   if(!room.match)return 'lobby';
   return room.match.drivers[0].mode==='finished'?'finished':'match';
 }
-export function view(room,member,now,includeState=true,snapshotField=room.match?.field){
+export const matchFor=(room,member)=>room.practice?room.practice[member.alliance]:room.match;
+export function view(room,member,now,includeState=true,snapshotField=matchFor(room,member)?.field){
   const current=stage(room),slots=current==='lobby'?assignedSeats(room.players):null;
   const starts=current==='lobby'?assignedStarts(room.players):null;
+  const match=matchFor(room,member);
   const includePreload=current==='lobby'||room.transport==='direct';
   const result={
     code:room.code,seatId:member.id,alliance:member.alliance,host:member.id===room.hostId,
     round:room.round||0,hostId:room.hostId,
-    roster:room.players.map(({id,alliance,profileId,seen,slot,ready,facing,startingLevel,habLane,awaitingReturn,preload})=>({
+    practice:!!room.practice,
+    roster:room.players.filter(player=>!room.practice||player.alliance===member.alliance).map(({id,alliance,profileId,seen,slot,ready,facing,startingLevel,habLane,awaitingReturn,preload,handling,autoPlan})=>({
       id,alliance,profileId,connected:!awaitingReturn&&now-seen<CONNECTED_MS,slot:slots?.get(id)??slot,ready:!!ready,facing,
       startingLevel:starts?.get(id)?.level??startingLevel??1,habLane:starts?.get(id)?.lane??habLane??slot,
+      handling:includePreload?handling:undefined,autoPlan:(current==='lobby'?id===member.id:room.transport==='direct')?autoPlan:undefined,
       preload:includePreload?normalizePreload(preload??room.options?.preload,profileFor({profileId})):undefined
     })),
-    countdown:room.match?Math.max(0,(room.startsAt-now)/1000):0,
+    countdown:match?Math.max(0,(room.startsAt-now)/1000):0,
     stage:current,actionAck:member.actionAck||0,
-    snapshotAgeMs:room.match?Math.max(0,now-room.simulatedAt):0
+    snapshotAgeMs:match?Math.max(0,now-room.simulatedAt):0
   };
   if(current==='lobby'){
     result.options=roomOptions(room.options);
     result.shipPresets=normalizeShipPresets(room.shipPresets);
     if(result.options.visibility==='public')result.publicId=room.directoryId;
   }
-  if(room.match&&includeState){
-    const {drivers}=room.match;
+  if(match&&includeState){
+    const {drivers}=match;
     const own=drivers.find(driver=>driver.playerId===member.id);
     if(own){
       const {ruleFlags,...visible}=own;
@@ -88,7 +94,7 @@ export function applyCommands(room,player,commands,now,persist=true){
   const driver=drivers.find(driver=>driver.playerId===player.id);
   for(const {id,action} of commands){
     const existingAssist=driver.assist;
-    applyDuelAction(driver,action);
+    if(!autoControls(driver))applyDuelAction(driver,action);
     if(action==='score'&&driver.assist!==existingAssist){
       delete player.assistInput;
       if(driver.assist&&moveInput(player.input))player.assistInput=player.input;
@@ -119,7 +125,7 @@ export function advance(room,now,urgent,persist=true){
     if(!player)continue;
     if(!driver.assist)delete player.assistInput;
     if(!player.assistInput)inputs[player.id]=player.input;
-    for(const action of player.actions)applyDuelAction(driver,action);
+    if(!autoControls(driver))for(const action of player.actions)applyDuelAction(driver,action);
     player.actions=[];
   }
   for(let index=0;index<ticks;index++){

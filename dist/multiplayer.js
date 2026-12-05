@@ -1,3 +1,4 @@
+import {alignReferenceTime} from './handling-presets.js';
 import {PROFILES} from './engine.js';
 import {createDirectRoom} from './direct-room.js';
 import {unpackRoomPorts} from './room-ports.js';
@@ -21,7 +22,7 @@ async function roomJSON(url,options={}){
   }finally{clearTimeout(timer);}
 }
 
-export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onConnection,onChooseRobot}){
+export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onConnection,onChooseRobot,onEditAuto}){
   const get=id=>document.getElementById(id);
   const screen=get('multiplayer-screen'), entry=get('multiplayer-entry'), lobby=get('multiplayer-lobby');
   const codeField=get('multiplayer-code'), status=get('multiplayer-status'), network=get('multiplayer-network');
@@ -33,6 +34,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   let lastInput={},lastSentAt=0,lastSuccessAt=0,lastCommandSent=0,lastMailboxAt=0,serverTimer;
   let serverStream,receivingPush=false,nextStreamAt=0,serverRtt=0;
   const ready=get('multiplayer-ready'),facing=get('multiplayer-facing'),shuffle=get('multiplayer-shuffle');
+  const randomize=get('multiplayer-randomize'),practice=get('multiplayer-practice'),auto=get('multiplayer-auto');
   const startLevel=get('multiplayer-start-level'),preload=get('multiplayer-preload');
   const cargoPreload=preload.querySelector('[value="cargo"]');
   const optionsButton=get('multiplayer-options'),optionsDialog=get('room-options-dialog'),optionsForm=get('room-options-form');
@@ -78,7 +80,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   function setBusy(value){
     busy=value;
     shipSetup.setBusy(value);
-    for(const control of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,startLevel,preload,shuffle,optionsButton])control.disabled=value;
+    for(const control of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,startLevel,preload,shuffle,randomize,practice,auto,optionsButton])control.disabled=value;
     if(seat&&room)lineup.update(room,value);
     if(!value&&room)start.disabled=!canStart();
   }
@@ -159,7 +161,11 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     const readyCount=room.roster.filter(p=>p.connected&&p.ready).length;
     const connected=room.roster.filter(p=>p.connected).length;
     get('multiplayer-start-note').textContent=readyCount+'/'+connected+' ready · '+(room.host?'You can start with any lineup.':'Waiting for the host.');
-    start.hidden=shuffle.hidden=optionsButton.hidden=!room.host;
+    auto.textContent=own.autoPlan?.length?'Edit auto · '+own.autoPlan.length+' steps':'Configure auto';
+    const handling=get('multiplayer-handling'),tuning=own.handling;
+    handling.hidden=!tuning;
+    if(tuning)handling.textContent=`${tuning.massKg} kg · Drive ${Math.round(tuning.speedScale*100)}% · Turn ${Math.round(tuning.turnScale*100)}% · Auto-align ${(tuning.alignTimeScale*alignReferenceTime(profiles.find(p=>p.id===own.profileId))).toFixed(2)} s / 1 m · ${tuning.acceleration.toFixed(1)} m/s²`;
+    start.hidden=shuffle.hidden=randomize.hidden=practice.hidden=optionsButton.hidden=!room.host;
     start.disabled=busy||!canStart();
   }
   async function streamServer(){
@@ -247,7 +253,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     }else{
       direct.pollLobby(next);refreshLobby();
       if(roundChanged){
-        status.textContent=previous?.stage==='finished'?'Back in the match room.':'The host aborted the match.';
+        status.textContent=previous?.practice?'Alliance practice ended.':previous?.stage==='finished'?'Back in the match room.':'The host aborted the match.';
         onConnection('');
         onLobby();
         schedule();
@@ -463,8 +469,14 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   preload.onchange=()=>command({type:'preload',preload:preload.value});
   ready.onclick=()=>command({type:'ready',ready:ready.getAttribute('aria-pressed')!=='true'});
   shuffle.onclick=()=>command({type:'shuffle'});
+  randomize.onclick=()=>command({type:'randomize'});
+  practice.onclick=()=>command({type:'practice'});
+  auto.onclick=()=>onEditAuto(room.roster.find(p=>p.id===room.seatId)?.autoPlan||[],steps=>command({type:'auto-plan',steps}));
   optionsButton.onclick=()=>{
-    for(const [name,value] of Object.entries(roomOptions(room?.options)))optionsForm.elements.namedItem(name).value=value;
+    for(const [name,value] of Object.entries(roomOptions(room?.options))){
+      const control=optionsForm.elements.namedItem(name);
+      if(control)control.value=value;
+    }
     get('room-options-error').hidden=true;
     optionsDialog.showModal();
   };

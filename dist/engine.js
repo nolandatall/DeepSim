@@ -1,3 +1,4 @@
+import {autoInput,normalizeAutoPlan} from './auto-plan.js';
 import {SCORING_TIMING,hatchStrokeProgress} from './scoring-timing.js';
 import {bumperContact,resolveRobotContacts,separateRobotBumpers,stepImpactRotation,robotInertia} from './robot-contacts.js';
 import {supportedPartner,BUDDY_CRAWL_SPEED,BUDDY_DECK,buddyDeckHeight,BUDDY_FRAME,buddyWorld,deckSlot,buddySweepBlocked,buddyFrameSegments} from './buddy-platforms.js';
@@ -26,15 +27,15 @@ export const SIDE_RAIL={z:FIELD.width/2,baseWidth:.09};
 const sideRailInside=SIDE_RAIL.z-SIDE_RAIL.baseWidth/2;
 export const CARGO_RADIUS=.1651;
 export const PROFILES=[
-  {id:'elevator',handling:{massKg:61,speedScale:1,turnScale:1.45,alignTimeScale:1.25,acceleration:12},accuracy:.92,hab2Drop:true,model:'telescoping',name:'Tank',drive:'tank',maxLevel:3,climbLevel:3,speed:2.64,turn:2.3,liftSpeed:.85,floorCargo:true,color:'#19d8c0',description:'Six-wheel tank drive, elevator, and combined hatch/cargo intake. Reaches all three rocket levels.'},
-  {id:'hatch',handling:{massKg:49,speedScale:1.05,turnScale:1.65,alignTimeScale:0.95,acceleration:15.6},accuracy:.95,model:'fourbar',name:'Hatch',drive:'tank',maxLevel:1,climbLevel:2,speed:3.2,turn:2.7,liftSpeed:1,color:'#ffbd3e',hatchOnly:true,description:'A quick tank-drive hatch specialist with a low manipulator and a level-two HAB lift.'},
-  {id:'swerve',handling:{massKg:58,speedScale:1.1,turnScale:1.6,alignTimeScale:1.15,acceleration:14.4},accuracy:.88,hab2Drop:true,model:'compact',name:'Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:2.96,turn:2.5,liftSpeed:1,floorCargo:true,color:'#ac83ff',description:'Camera-relative swerve: translate in any direction while independently rotating. Low scoring and a HAB jack.'},
-  {id:'mid-swerve',handling:{massKg:62,speedScale:.90,turnScale:1.70,alignTimeScale:1.20,acceleration:10.8},accuracy:.90,model:'telescoping',name:'L2 Swerve',drive:'swerve',maxLevel:2,climbLevel:2,speed:3.12,turn:2.7,liftSpeed:.95,floorCargo:true,color:'#60d9aa',description:'A nimble two-level elevator with quick alignment, floor cargo pickup, and an L2 climb. Hatches come from the loading station.'},
-  {id:'high-swerve',handling:{massKg:68,speedScale:.80,turnScale:1.50,alignTimeScale:1.60,acceleration:9},accuracy:.93,model:'telescoping',name:'L3 Swerve',drive:'swerve',maxLevel:3,climbLevel:3,speed:2.96,turn:2.5,liftSpeed:.78,floorCargo:true,color:'#eb9aff',description:'A tall telescoping swerve scorer reaching every rocket level. Slower driving, acceleration, and alignment balance its reach and L3 climb.'},
-  {id:'ground-tank',handling:{massKg:60,speedScale:0.95,turnScale:1.4,alignTimeScale:1.45,acceleration:10.2},accuracy:.85,model:'angled',name:'Ground Tank',drive:'tank',maxLevel:2,climbLevel:2,speed:2.56,turn:2.4,liftSpeed:.7,floorCargo:true,floorHatch:true,color:'#ff8162',description:'Tank-drive ground collector. A folding wrist and low rollers retrieve both flat hatch panels and cargo from the carpet.'},
-  {id:'ground-swerve',handling:{massKg:56,speedScale:1.15,turnScale:1.55,alignTimeScale:1.40,acceleration:13.2},accuracy:.78,model:'scoop',name:'Ground Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:2.8,turn:2.6,liftSpeed:.9,floorCargo:true,floorHatch:true,color:'#65bfff',description:'Swerve drive with a floor-reaching panel scoop and cargo rollers. Low scoring with flexible ground acquisition.'},
-  {id:'swerve-buddy',handling:{massKg:72,speedScale:.82,turnScale:1.38,alignTimeScale:1.85,acceleration:8.8},accuracy:.88,name:'L2 Swerve Buddy',drive:'swerve',model:'telescoping',maxLevel:2,climbLevel:3,speed:2.5,turn:2.4,liftSpeed:.8,floorCargo:true,buddyCapacity:2,color:'#62cfc3',description:'Camera-relative swerve, L2 scoring reach, and two side-hinged rectangular partner-lift frames.'},
-  {id:'buddy-lifter',handling:{massKg:74,speedScale:0.85,turnScale:1.35,alignTimeScale:1.65,acceleration:8.4},accuracy:.90,name:'Buddy',drive:'tank',maxLevel:3,climbLevel:3,speed:2.4,turn:2.4,liftSpeed:.8,floorCargo:true,buddyCapacity:2,color:'#ffb64d',description:'Elevator scorer with two side-hinged rectangular frames from the supplied 2019 cooperative climb. B deploys the frames; H lifts the group.'}
+  {id:'elevator',handling:{massKg:61,speedScale:1,turnScale:1.45,alignTimeScale:1.25,acceleration:12},accuracy:.92,hab2Drop:true,model:'telescoping',name:'Tank',drive:'tank',maxLevel:3,climbLevel:3,speed:2.64,turn:2.3,liftSpeed:.85,floorCargo:true,color:'#19d8c0',description:'Six-wheel tank with an elevator and hatch/cargo intake.'},
+  {id:'hatch',handling:{massKg:49,speedScale:1.05,turnScale:1.65,alignTimeScale:0.95,acceleration:15.6},accuracy:.95,model:'fourbar',name:'Hatch',drive:'tank',maxLevel:1,climbLevel:2,speed:3.2,turn:2.7,liftSpeed:1,color:'#ffbd3e',hatchOnly:true,description:'Fast tank with a low hatch manipulator.'},
+  {id:'swerve',handling:{massKg:58,speedScale:1.1,turnScale:1.6,alignTimeScale:1.15,acceleration:14.4},accuracy:.88,hab2Drop:true,model:'compact',name:'Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:2.96,turn:2.5,liftSpeed:1,floorCargo:true,color:'#ac83ff',description:'Compact swerve with a low scorer and HAB jack.'},
+  {id:'mid-swerve',handling:{massKg:62,speedScale:.90,turnScale:1.70,alignTimeScale:1.20,acceleration:10.8},accuracy:.90,model:'telescoping',name:'L2 Swerve',drive:'swerve',maxLevel:2,climbLevel:2,speed:3.12,turn:2.7,liftSpeed:.95,floorCargo:true,color:'#60d9aa',description:'Swerve with a two-level elevator and floor cargo intake.'},
+  {id:'high-swerve',handling:{massKg:68,speedScale:.80,turnScale:1.50,alignTimeScale:1.60,acceleration:9},accuracy:.93,model:'telescoping',name:'L3 Swerve',drive:'swerve',maxLevel:3,climbLevel:3,speed:2.96,turn:2.5,liftSpeed:.78,floorCargo:true,color:'#eb9aff',description:'Tall elevator with slower drive and alignment.'},
+  {id:'ground-tank',handling:{massKg:60,speedScale:0.95,turnScale:1.4,alignTimeScale:1.45,acceleration:10.2},accuracy:.85,model:'angled',name:'Ground Tank',drive:'tank',maxLevel:2,climbLevel:2,speed:2.56,turn:2.4,liftSpeed:.7,floorCargo:true,floorHatch:true,color:'#ff8162',description:'Tank with a folding intake for floor hatches and cargo.'},
+  {id:'ground-swerve',handling:{massKg:56,speedScale:1.15,turnScale:1.55,alignTimeScale:1.40,acceleration:13.2},accuracy:.78,model:'scoop',name:'Ground Swerve',drive:'swerve',maxLevel:1,climbLevel:3,speed:2.8,turn:2.6,liftSpeed:.9,floorCargo:true,floorHatch:true,color:'#65bfff',description:'Swerve with a floor scoop for hatches and cargo.'},
+  {id:'swerve-buddy',handling:{massKg:72,speedScale:.82,turnScale:1.38,alignTimeScale:1.85,acceleration:8.8},accuracy:.88,name:'L2 Swerve Buddy',drive:'swerve',model:'telescoping',maxLevel:2,climbLevel:3,speed:2.5,turn:2.4,liftSpeed:.8,floorCargo:true,buddyCapacity:2,color:'#62cfc3',description:'Swerve with two folding partner-lift frames.'},
+  {id:'buddy-lifter',handling:{massKg:74,speedScale:0.85,turnScale:1.35,alignTimeScale:1.65,acceleration:8.4},accuracy:.90,name:'Buddy',drive:'tank',maxLevel:3,climbLevel:3,speed:2.4,turn:2.4,liftSpeed:.8,floorCargo:true,buddyCapacity:2,color:'#ffb64d',description:'Tank with an elevator and two folding partner-lift frames.'}
 ];
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -65,7 +66,7 @@ export function createState(profileId='elevator',alliance='red',speedScale=undef
   const start=resolveStart(profile,alliance,options),startingLevel=start.level;
   const preload=normalizePreload(options.preload,profile);
   const ports=makePorts(),score=applyShipPresets(ports,mode,options.shipPresets);
-  return {version:12,matchType:mode==='sandbox'?'practice':options.matchType==='playoff'?'playoff':'qualification',habPoints:{red:0,blue:0},rankingPoints:null,alignTimeScale:handling.alignTimeScale,shotSeed:(Number(options.shotSeed)>>>0)||((Math.random()*4294967295)>>>0)||1,profileId:profile.id,alliance,...handling,mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
+  return {version:12,matchType:mode==='sandbox'?'practice':options.matchType==='playoff'?'playoff':'qualification',habPoints:{red:0,blue:0},rankingPoints:null,alignTimeScale:handling.alignTimeScale,shotSeed:(Number(options.shotSeed)>>>0)||((Math.random()*4294967295)>>>0)||1,profileId:profile.id,alliance,...handling,autoPlan:normalizeAutoPlan(options.autoPlan),autoHeading:start.heading,mode,elapsed:0,phase:mode==='match'?'sandstorm':'sandbox',matchTime:0,sandstormView:options.sandstormView==='blind'?'blind':'robot',
     robot:{x:start.x,z:start.z,y:startingLevel===2?.23:.08,heading:start.heading,pitch:0,roll:0,vy:0,vx:0,vz:0,driveVelocity:0,level:1,lift:.48,liftTarget:.48,liftVelocity:0,held:mode==='match'&&preload!=='none'?preload:null,omega:0,impactOmega:0,massKg:handling.massKg,climb:null},
     ports,pieces:[...depotCargo(),...(mode==='sandbox'?[-1,1].flatMap(side=>[-1.85,1.85].map(z=>newPiece('hatch',side*4.7,z))):[])],
     score,rules:mode==='match'?newMatchRules():null,scored:{hatch:0,cargo:0},breakdown:{preset:score[alliance],pieces:0,sandstorm:0,hab:0,buddy:0},
@@ -542,6 +543,7 @@ export function tick(s,input={},dt=1/60){
   }
   const previousBodies=[s.robot,...s.partners].map(bodyPose);
   for(const port of s.ports)port.cooldown=Math.max(0,port.cooldown-dt);
+  input=autoInput(s,input,dt,applyDuelAction);
   advanceRobot(s,input,dt);
   if(dt>0&&s.rules)judgeMatch([s],previousBodies,{[s.playerId]:input},[],profileFor,robotBlocked,dt);
   updateFlights(s,dt);updatePieces(s,dt,previousBodies);
@@ -709,10 +711,11 @@ export function createRoomMatch(players,settings){
   const drivers=players.map(player=>{
     const profile=profileFor(player);
     const startPose=roomStart(profile,player,starts.get(player.id));
-    const driver=createState(player.profileId,player.alliance,undefined,'match',{
-      ...options,preload:player.preload??settings?.preload,shipPresets:settings?.shipPresets,startingLevel:startPose.level,startPose
+    const driver=createState(player.profileId,player.alliance,player.handling?.speedScale,settings?.practice?'sandbox':'match',{
+      ...options,matchType:settings?.matchType??options.matchType,...player.handling,autoPlan:player.autoPlan,preload:player.preload??settings?.preload,shipPresets:settings?.shipPresets,startingLevel:startPose.level,startPose
     });
     driver.playerId=player.id;
+    if(settings?.practice&&player.preload!=='none')driver.robot.held=normalizePreload(player.preload??settings.preload,profile);
     driver.partners=[];
     return driver;
   });
@@ -738,7 +741,7 @@ export function tickRoomMatch(drivers,inputs,dt=1/60){
     driver.matchTime=Math.min(150,world.elapsed-Math.min(3,Math.max(0,world.elapsed-15)));
   }
   const previous=drivers.map(driver=>bodyPose(driver.robot));
-  if(phase!=='sandstorm'&&!world.transitionDone){
+  if(world.mode==='match'&&phase!=='sandstorm'&&!world.transitionDone){
     beginReset(world);
     for(const driver of drivers.slice(1)){stopForReset(driver);announce(driver,world.notice);}
   }
@@ -760,7 +763,11 @@ export function tickRoomMatch(drivers,inputs,dt=1/60){
     for(const driver of drivers){driver.phase='settling';coastRobot(driver,dt);}
   }else if(phase!=='field-reset'){
     for(const port of world.ports)port.cooldown=Math.max(0,port.cooldown-dt);
-    for(const driver of drivers)advanceRobot(driver,inputs[driver.playerId]||{},dt);
+    inputs={...inputs};
+    for(const driver of drivers){
+      inputs[driver.playerId]=autoInput(driver,inputs[driver.playerId]||{},dt,applyDuelAction);
+      advanceRobot(driver,inputs[driver.playerId],dt);
+    }
   }
   const bodies=drivers.map(driver=>driver.robot),rules=roomContactRules(robot=>drivers.find(driver=>driver.robot===robot));
   if(phase!=='field-reset'){

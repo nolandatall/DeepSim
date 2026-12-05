@@ -1,3 +1,4 @@
+import {normalizeAutoPlan} from './auto-plan.js';
 import {PROFILES} from './engine.js';
 import {normalizeHandling} from './handling-presets.js';
 import {normalizeShipPresets} from './ship-presets.js';
@@ -20,7 +21,7 @@ export function normalizeSetupPreferences(input={}){
  for(const p of PROFILES)if(Object.hasOwn(object(v.handling),p.id))handling[p.id]=normalizeHandling(p,object(v.handling[p.id]));
  return {version:1,profileId:p.id,alliance,mode:v.mode==='sandbox'?'sandbox':'match',startingLevel:start.level,
   startPose:{x:start.x,z:start.z,heading:start.heading},preload:['hatch','none',...(!p.hatchOnly?['cargo']:[])].includes(v.preload)?v.preload:'hatch',
-  matchType:v.matchType==='playoff'?'playoff':'qualification',sandstormView:v.sandstormView==='blind'?'blind':'robot',handling,
+  autoPlan:normalizeAutoPlan(v.autoPlan),matchType:'playoff',sandstormView:v.sandstormView==='blind'?'blind':'robot',handling,
   shipPresets:{match:normalizeShipPresets(object(v.shipPresets).match,'match'),sandbox:normalizeShipPresets(object(v.shipPresets).sandbox,'sandbox')}};
 }
 export function loadSetupPreferences(storage){

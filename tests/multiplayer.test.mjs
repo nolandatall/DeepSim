@@ -208,7 +208,7 @@ test('lineup changes, ready flags, room options, and selected HAB lanes carry th
   assert.equal(start.state.robot.z,1.1);
   assert.equal(start.state.robot.heading,Math.PI/2);
   assert.equal(start.state.robot.held,'cargo');
-  assert.equal(start.state.matchType,'qualification');
+  assert.equal(start.state.matchType,'playoff');
   assert.equal(start.state.sandstormView,'blind');
 });
 
@@ -888,7 +888,7 @@ test('Direct Connection waits for every driver while Automatic can fall back to 
   const host=await post({type:'create',server:true,direct:true,options:{connection:'direct'}});
   const guest=await post({type:'join',code:host.code,server:true,direct:true});
   assert.equal(host.options.connection,'direct');
-  assert.equal(host.options.matchType,'qualification');
+  assert.equal(host.options.matchType,'playoff');
   assert.equal((await from(host,'start',{directPeers:[]})).status,409);
   assert.equal((await from(host,'sync')).stage,'lobby');
   await from(guest,'signal',{sdp:'v=0\r\nanswer'});
@@ -947,4 +947,67 @@ test('room directory counts connected drivers and removes a lobby when its host 
   assert.equal(await count(),1);
   await from(host,'leave');
   assert.deepEqual((await list()).rooms,[]);
+});
+
+test('alliance practice uses independent fields and returns to the lobby with the same roster',async()=>{
+  const {post,from,step}=endpoints();
+  const host=await post({type:'create',direct:true,server:true,options:{connection:'direct'}});
+  const blue=await post({type:'join',code:host.code,direct:true,server:true});
+  const red=await post({type:'join',code:host.code,direct:true,server:true});
+  const warmup=await from(host,'practice');
+  assert.equal(warmup.practice,true);
+  assert.equal(warmup.state.mode,'sandbox');
+  assert.equal(warmup.transport,'server');
+  assert.deepEqual(warmup.state.remoteRobots.map(r=>r.id),[red.seatId]);
+  const blueView=await from(blue,'server-sync',{round:warmup.round});
+  assert.equal(blueView.state.mode,'sandbox');
+  assert.deepEqual(blueView.state.remoteRobots,[]);
+  step(200);
+  const stepped=await from(host,'server-sync',{round:warmup.round,packet:{seq:1,input:{forward:1},commands:[]}});
+  assert.ok(stepped.state.elapsed>0);
+  assert.equal(stepped.state.phase,'sandbox');
+  const next=await from(host,'abort',{round:warmup.round});
+  assert.equal(next.stage,'lobby');
+  assert.equal(next.roster.length,3);
+  assert.equal(next.options.connection,'direct');
+  assert.equal(next.options.matchType,'playoff');
+});
+
+test('randomized handling is used by the authoritative match and transfers through a direct roster',async()=>{
+  const {post,from}=endpoints();
+  const host=await post({type:'create',direct:true,server:true});
+  const guest=await post({type:'join',code:host.code,direct:true,server:true});
+  assert.equal((await from(guest,'randomize')).status,403);
+  const randomized=await from(host,'randomize');
+  assert.equal(new Set(randomized.roster.map(p=>p.alliance)).size,2);
+  const setup=randomized.roster.find(p=>p.id===host.seatId);
+  assert.ok(setup.handling.massKg>=35);
+  const autoPlan=[{duration:1,drive:'forward',action:'level-2'}];
+  const changed=await from(host,'auto-plan',{steps:autoPlan});
+  assert.deepEqual(changed.roster.find(p=>p.id===host.seatId).autoPlan,autoPlan);
+  assert.equal((await from(guest,'sync')).roster.find(p=>p.id===host.seatId).autoPlan,undefined);
+  await from(guest,'signal',{sdp:'v=0\\r\\nanswer'});
+  const direct=await from(host,'start',{directPeers:[guest.seatId]});
+  assert.equal(direct.transport,'direct');
+  const driver=createRoomMatch(direct.roster,direct.options).drivers.find(p=>p.playerId===host.seatId);
+  assert.deepEqual(driver.autoPlan,autoPlan);
+  assert.equal(driver.massKg,setup.handling.massKg);
+  assert.equal(driver.speedScale,setup.handling.speedScale);
+});
+
+test('driver-facing preset labels preserve the physical bay IDs',()=>{
+  assert.equal(shipBays('red').find(bay=>bay.label==='Left near').id,'red-ship-2.21--0.708');
+  assert.equal(shipBays('blue').find(bay=>bay.label==='Left near').id,'blue-ship-2.21-0.708');
+});
+
+test('autonomous executes timed drive and elevator actions on the shared field',()=>{
+  const plan=[{drive:'forward',duration:.7,action:'level-2'},{drive:'wait',duration:1}];
+  const {drivers}=createRoomMatch([{id:'1',alliance:'red',profileId:'elevator',autoPlan:plan}],{matchType:'playoff'});
+  const [driver]=drivers;
+  const start=driver.robot.x;
+  for(let i=0;i<40;i++)tickRoomMatch(drivers,{'1':{forward:-1}});
+  assert.ok(driver.robot.x>start+.1);
+  assert.equal(driver.robot.level,2);
+  for(let i=0;i<60;i++)tickRoomMatch(drivers,{'1':{forward:-1}});
+  assert.ok(Math.abs(driver.robot.vx)<.05);
 });

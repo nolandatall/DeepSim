@@ -1,5 +1,7 @@
+import {normalizeAutoPlan} from './dist/auto-plan.js';
+import {normalizeHandling,handlingDefaults} from './dist/handling-presets.js';
 import {createRoomMatch,normalizePreload,profileFor,PROFILES,serializeRoomMatch} from './dist/engine.js';
-import {stage,view,acceptInput,pendingCommands,applyCommands,advance} from './dist/room-simulation.js';
+import {stage,view,matchFor,acceptInput,pendingCommands,applyCommands,advance} from './dist/room-simulation.js';
 import {packRoomPorts} from './dist/room-ports.js';
 import {packRoomPieces} from './dist/room-pieces.js';
 import {alliances as TEAMS,assignedSeats,assignedStarts,elevatedLanes,roomDefaults,roomLanes,roomOptions} from './dist/room-lineup.js';
@@ -46,6 +48,7 @@ function returnToLobby(room,now,directPeers){
     delete player.assistInput;
   }
   delete room.match;
+  delete room.practice;
   delete room.transport;
   delete room.clockSeat;
   delete room.startsAt;
@@ -110,6 +113,11 @@ function replace(room,player,message,now,randomHex){
       Object.assign(player,{alliance,profileId:message.profileId,seen:now,ready:false});
       player.preload=normalizePreload(player.preload??room.options?.preload,profileFor(player));
       setSeats(room.players);
+      return {member:player,dirty:true};
+    }
+    case 'auto-plan': {
+      if(current!=='lobby')return {response:error('Autonomous plans are locked during play.',409)};
+      Object.assign(player,{autoPlan:normalizeAutoPlan(message.steps),seen:now,ready:false});
       return {member:player,dirty:true};
     }
     case 'preload': {
@@ -197,6 +205,43 @@ function replace(room,player,message,now,randomHex){
       player.seen=now;
       return {member:player,dirty:true};
     }
+    case 'randomize': {
+      if(player.id!==room.hostId||current!=='lobby')return {response:error('Only the host can randomize teams.',403)};
+      const drivers=room.players.filter(p=>online(p,now)||p===player);
+      const profiles=PROFILES.filter(p=>allowedProfiles.has(p.id));
+      const random=()=>Number.parseInt(randomHex(3),16)/0x1000000;
+      for(let i=drivers.length-1;i>0;i--){
+        const j=Math.floor(random()*(i+1));
+        [drivers[i],drivers[j]]=[drivers[j],drivers[i]];
+      }
+      drivers.forEach((p,i)=>{
+        const profile=profiles[Math.floor(random()*profiles.length)], defaults=handlingDefaults(profile);
+        const vary=value=>Number((value*(.85+random()*.30)).toFixed(2));
+        resetStart(p);
+        Object.assign(p,{alliance:TEAMS[i%2],slot:Math.floor(i/2),ready:false,profileId:profile.id,
+          preload:normalizePreload(p.preload??room.options?.preload,profile),
+          handling:normalizeHandling(profile,Object.fromEntries(Object.entries(defaults).map(([key,value])=>[key,vary(value)])))});
+      });
+      room.players=drivers;
+      return {member:player,dirty:true};
+    }
+    case 'practice': {
+      if(current!=='lobby'||player.id!==room.hostId)return {response:error('Only the host can start alliance practice.',403)};
+      player.seen=now;
+      if(room.players.some(p=>online(p,now)&&!p.server))return {response:error('Alliance practice needs all players on a current DeepSim client.',409)};
+      room.players=room.players.filter(p=>online(p,now));
+      setSeats(room.players);
+      room.practice={};
+      for(const team of TEAMS){
+        const alliance=room.players.filter(p=>p.alliance===team);
+        if(alliance.length)room.practice[team]=serializeRoomMatch(createRoomMatch(alliance,{
+          ...room.options,shipPresets:normalizeShipPresets(room.shipPresets),practice:true
+        }));
+      }
+      room.transport='server';room.clockSeat=player.id;
+      room.startsAt=room.simulatedAt=now;
+      return {member:player,dirty:true};
+    }
     case 'start': {
       if(player.id!==room.hostId||current!=='lobby')return {response:error('Only the host can start the match.',409)};
       player.seen=now;
@@ -217,7 +262,7 @@ function replace(room,player,message,now,randomHex){
         const start=starts.get(p.id);
         Object.assign(p,{startingLevel:start.level,habLane:start.lane});
       }
-      room.match=serializeRoomMatch(createRoomMatch(room.players,{...room.options,shipPresets:room.shipPresets}));
+      room.match=serializeRoomMatch(createRoomMatch(room.players,{...roomOptions(room.options),preload:room.options?.preload,shipPresets:room.shipPresets}));
       room.startsAt=now+3000;
       room.simulatedAt=room.startsAt;
       return {member:player,dirty:true};
@@ -243,7 +288,7 @@ function replace(room,player,message,now,randomHex){
       return {member:player,dirty:true};
     }
     case 'leave':
-      if(player.id===room.hostId&&(current==='lobby'||room.transport==='direct'))room.closed=true;
+      if(player.id===room.hostId&&(current==='lobby'||room.transport==='direct'||room.practice))room.closed=true;
       else if(current==='match'){
         // A departed driver stays eligible to rejoin from the same tab.
         player.seen=now-CONNECTED_MS;
@@ -272,6 +317,24 @@ function replace(room,player,message,now,randomHex){
 // Consume each seat's most recent packet on the same authoritative clock,
 // whether it is driven by a live room process or by the hosted fallback.
 function stepServerRoom(room,inbox,time){
+  if(!room.practice)return stepMatch(room,inbox,time);
+  let changed=false,simulatedAt=room.simulatedAt;
+  for(const [alliance,match] of Object.entries(room.practice)){
+    const players=room.players.filter(p=>p.alliance===alliance);
+    const group={...room,practice:null,players,match,simulatedAt:match.simulatedAt??room.startsAt};
+    if(!stepMatch(group,inbox.filter(entry=>players.some(p=>p.id===entry.id)),time))continue;
+    room.practice[alliance]={...group.match,simulatedAt:group.simulatedAt};
+    simulatedAt=Math.max(simulatedAt,group.simulatedAt);
+    changed=true;
+  }
+  room.simulatedAt=simulatedAt;
+  if(!room.players.some(player=>!player.left&&online(player,time))){
+    returnToLobby(room,time,[]);
+    return true;
+  }
+  return changed;
+}
+function stepMatch(room,inbox,time){
   let changed=false;
   for(const entry of inbox.sort((a,b)=>a.at-b.at)){
     const player=room.players.find(p=>p.id===entry.id&&!p.left);
@@ -292,11 +355,12 @@ export function createRoomAPI(store,{clock=Date.now,push=false,snapshotHz,defaul
   function frame(room,player,receivedAt,created,revision=0,knownRevision,encoding={},preparedFields){
     const sentAt=clock();
     const unchanged=room.transport==='server'&&knownRevision===revision&&stage(room)==='match';
-    if(preparedFields&&room.match&&!preparedFields.has(encoding.compactPieces)){
-      const field=packRoomPorts(room.match.field);
-      preparedFields.set(encoding.compactPieces,encoding.compactPieces?packRoomPieces(field):field);
+    const match=matchFor(room,player),fieldKey=(room.practice?player.alliance:'match')+'-'+!!encoding.compactPieces;
+    if(preparedFields&&match&&!preparedFields.has(fieldKey)){
+      const field=packRoomPorts(match.field);
+      preparedFields.set(fieldKey,encoding.compactPieces?packRoomPieces(field):field);
     }
-    const snapshotField=preparedFields?.get(encoding.compactPieces);
+    const snapshotField=preparedFields?.get(fieldKey);
     const result={...view(room,player,sentAt,!unchanged,snapshotField),revision,processingMs:clock()-receivedAt};
     if(result.stage==='lobby'&&player.direct){
       result.directSeats=room.players.filter(p=>p.direct&&p.id!==room.hostId).map(p=>p.id);
@@ -437,7 +501,7 @@ export function createRoomAPI(store,{clock=Date.now,push=false,snapshotHz,defaul
       const change=replace(room,player,message,now,randomHex);
       if(change.response)return change.response;
       if(change.dirty&&!await store.write(room,revision,now+ROOM_TTL))continue;
-      if(message.type==='start'&&change.dirty&&room.transport==='server')streams?.start(code);
+      if(['start','practice'].includes(message.type)&&change.dirty&&room.transport==='server')streams?.start(code);
       if(message.type==='leave')return json({ok:true});
       return reply(room,change.member,now,change.created,revision+Number(!!change.dirty));
     }
