@@ -2,6 +2,19 @@ import {ROBOT_HALF_WIDTH,ROBOT_HALF_LENGTH,ROBOT_CONTACT_MARGIN} from './hab.js'
 const HW=ROBOT_HALF_WIDTH+ROBOT_CONTACT_MARGIN,HL=ROBOT_HALF_LENGTH+ROBOT_CONTACT_MARGIN;
 import {DEPOTS} from './depots.js';
 import {legalStart,defaultStart,canStartL2} from './starts.js';
+const HAB_SCALE=100,HAB_LEFT=16,HAB_TOP=15;
+const habOrigin=alliance=>alliance==='red'?-8.23:5.8;
+const habZ=z=>HAB_TOP+(z+1.625)*HAB_SCALE;
+
+function startRobot(color){
+  return `<g data-start-robot>
+    <title>Drag robot to reposition</title>
+    <rect data-bumper x="${-HW}" y="${-HL}" width="${2*HW}" height="${2*HL}" rx=".075" fill="${color}" stroke="#ffe5a2" stroke-width=".04"/>
+    <rect x="-.29" y="-.34" width=".58" height=".68" rx=".045" fill="#233047" stroke="#72859e" stroke-width=".024"/>
+    <path d="M-.3-.26V-.12 M.3-.26V-.12 M-.3.12V.26 M.3.12V.26" fill="none" stroke="#101827" stroke-width=".095" stroke-linecap="round"/>
+    <path d="M0-.22V.22 M-.14.08 0 .22 .14.08" fill="none" stroke="#fff" stroke-width=".055" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>`;
+}
 // Give a legal footprint a little magnetic pull without allowing an L3 start.
 export function snapStartDrop(profile,alliance,pose){
   const side=alliance==='red'?-1:1,x=side*pose.x,level=x>=7?2:1;
@@ -32,22 +45,26 @@ export function startDragPreview(profile,alliance,pose){
 export function createStartPicker(root,onPick){
   let profile,alliance,selection,lastKey='',backgroundKey='',drag=null;
   const presets=[['l1-left','L1 · left',1,-1],['l1-center','L1 · center',1,0],['l1-right','L1 · right',1,1],['l2-left','L2 · left',2,-1],['l2-right','L2 · right',2,1]];
-  root.innerHTML=`<div class="start-heading"><span class="eyebrow gold">STARTING POSITION</span><span id="start-height-label"></span></div><svg id="field-preview" viewBox="0 0 860 430" role="img" aria-label="Deep Space field preview. Drag the robot to reposition it."></svg><div class="hab-map-label"><span>Your HAB · drag robot to place</span><span class="map-key"><i></i> Legal start area</span></div><svg id="hab-map" viewBox="0 0 400 300" role="img" aria-label="Drag the robot to a highlighted legal start area. Position buttons are also available below."></svg><div id="start-presets" class="start-presets">${presets.map(([id,label])=>`<button type="button" data-start="${id}">${label}</button>`).join('')}</div><label class="option-row" for="start-heading">Facing<select id="start-heading"><option value="field">Toward field</option><option value="wall">Toward wall</option><option value="left">Left sideline</option><option value="right">Right sideline</option></select></label><p id="start-help" class="small-note"></p>`;
+  root.innerHTML=`<div class="start-heading"><span class="eyebrow gold">STARTING POSITION</span><span id="start-height-label"></span></div><svg id="field-preview" viewBox="0 0 860 430" role="img" aria-label="Deep Space field preview. Drag the robot to reposition it."></svg><div class="hab-map-label"><span>Your HAB · drag robot to place</span><span class="map-key"><i></i> Legal start area</span></div><svg id="hab-map" viewBox="0 0 275 355" role="img" aria-label="Drag the robot to a highlighted legal start area. Position buttons are also available below."></svg><div id="start-presets" class="start-presets">${presets.map(([id,label])=>`<button type="button" data-start="${id}">${label}</button>`).join('')}</div><label class="option-row" for="start-heading">Facing<select id="start-heading"><option value="field">Toward field</option><option value="wall">Toward wall</option><option value="left">Left sideline</option><option value="right">Right sideline</option></select></label><p id="start-help" class="small-note"></p>`;
   const field=root.querySelector('#field-preview'),hab=root.querySelector('#hab-map'),help=root.querySelector('#start-help'),heading=root.querySelector('#start-heading');
   function pick(pose,level){if(!legalStart(profile,alliance,pose,level)){help.textContent='That position is outside the supported start area. Choose a highlighted area or a preset.';return;}onPick({...pose,level});}
   root.querySelector('#start-presets').addEventListener('click',e=>{const p=presets.find(p=>p[0]===e.target.closest('[data-start]')?.dataset.start);if(p)pick(defaultStart(profile,alliance,p[2],p[3]),p[2]);});
-  function mapPoint(event,svg){const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;const matrix=svg.getScreenCTM();if(!matrix)return null;const local=point.matrixTransform(matrix.inverse()),side=alliance==='red'?-1:1;return svg===field?{x:(local.x-430)/50,z:(local.y-215)/50}:{x:side*(5.8+(local.x-25)/350*2.43),z:(local.y-20)/260*3.25-1.625};}
+  function mapPoint(event,svg){
+    const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;
+    const matrix=svg.getScreenCTM();if(!matrix)return null;
+    const local=point.matrixTransform(matrix.inverse());
+    if(svg===field)return {x:(local.x-430)/50,z:(local.y-215)/50};
+    return {x:habOrigin(alliance)+(local.x-HAB_LEFT)/HAB_SCALE,z:(local.y-HAB_TOP)/HAB_SCALE-1.625};
+  }
   function drawRobot(){
     if(!selection)return;
-    const pose=drag?.pose||selection,side=alliance==='red'?-1:1,color=alliance==='red'?'#ee3342':'#287aff',stroke=drag?(drag.valid?'#39ff14':'#ff5353'):'#ffe5a2';
+    const pose=drag?.pose||selection,stroke=drag?(drag.valid?'#39ff14':'#ff5353'):'#ffe5a2';
     const fg=field.querySelector('[data-start-robot]'),hg=hab.querySelector('[data-start-robot]');
     if(!fg||!hg)return;
-    fg.setAttribute('transform',`translate(${430+pose.x*50} ${215+pose.z*50}) rotate(${-pose.heading*180/Math.PI})`);
-    fg.querySelector('rect').setAttribute('fill',color);fg.querySelector('rect').setAttribute('stroke',stroke);
-    const sx=x=>25+(x-5.8)/2.43*350,sz=z=>20+(z+1.625)/3.25*260;
-    hg.querySelector('polygon').setAttribute('points',[[-HW,-HL],[HW,-HL],[HW,HL],[-HW,HL]].map(([x,z])=>`${sx(side*(pose.x+x*Math.cos(pose.heading)+z*Math.sin(pose.heading)))},${sz(pose.z-x*Math.sin(pose.heading)+z*Math.cos(pose.heading))}`).join(' '));
-    hg.querySelector('polygon').setAttribute('fill',color);hg.querySelector('polygon').setAttribute('stroke',stroke);
-    hg.querySelector('path').setAttribute('d',`M${sx(side*pose.x)} ${sz(pose.z)} L${sx(side*(pose.x+Math.sin(pose.heading)*.30))} ${sz(pose.z+Math.cos(pose.heading)*.30)}`);
+    const angle=-pose.heading*180/Math.PI;
+    fg.setAttribute('transform',`translate(${430+pose.x*50} ${215+pose.z*50}) rotate(${angle}) scale(50)`);
+    hg.setAttribute('transform',`translate(${HAB_LEFT+(pose.x-habOrigin(alliance))*HAB_SCALE} ${habZ(pose.z)}) rotate(${angle}) scale(${HAB_SCALE})`);
+    for(const robot of [fg,hg])robot.querySelector('[data-bumper]').setAttribute('stroke',stroke);
     root.querySelector('#start-height-label').textContent=drag&&!drag.valid?'Invalid start':`HAB L${pose.level}`;
   }
   function moveDrag(event){
@@ -97,16 +114,17 @@ export function createStartPicker(root,onPick){
       for(const z of [-3.55,3.55])f+=`<circle cx="${430+ss*2.44*50}" cy="${215+z*50}" r="25" fill="${c}" stroke="#d7e0ef" stroke-width="2"/>`;
     }
     for(const d of DEPOTS){f+=rect(430+(d.x-d.length/2)*50,215+(d.z-d.width/2)*50,d.length*50,d.width*50,'#4b5669',`stroke="${d.side<0?'#ee3342':'#287aff'}"`);for(let i=0;i<3;i++)f+=`<circle cx="${430+(d.x+(i-1)*.331)*50}" cy="${215+d.z*50}" r="8" fill="#f89b37"/>`;}
-    f+=`<g data-start-robot><title>Drag robot to reposition</title>${rect(-HW*50,-HL*50,HW*100,HL*100,color,'rx="5" stroke="#ffdb71" stroke-width="3"')}<path d="M-8 3 L0 18 L8 3" fill="none" stroke="#fff" stroke-width="3"/></g>`;field.innerHTML=f;
-    const sx=x=>25+(x-5.8)/2.43*350,sz=z=>20+(z+1.625)/3.25*260;
-    let h=rect(25,20,350,260,'#121d33','stroke="#6381ac" rx="4"');
-    h+=rect(sx(6.09),20,sx(7)-sx(6.09),260,'#8092a9')+rect(sx(7),20,sx(8.23)-sx(7),81.2,'#b3bdc9')+rect(sx(7),sz(-.61),sx(8.23)-sx(7),sz(.61)-sz(-.61),'#52617a')+rect(sx(7),sz(.61),sx(8.23)-sx(7),81.2,'#b3bdc9');
+    field.innerHTML=f+startRobot(color);
+    const mapX=x=>HAB_LEFT+(side*x-habOrigin(a))*HAB_SCALE;
+    const surface=(minX,maxX,minZ,maxZ,fill,extra)=>rect(Math.min(mapX(minX),mapX(maxX)),habZ(minZ),(maxX-minX)*HAB_SCALE,(maxZ-minZ)*HAB_SCALE,fill,extra);
+    let h=surface(5.8,8.23,-1.625,1.625,'#121d33','stroke="#6381ac" rx="4"');
+    h+=surface(6.09,7,-1.625,1.625,'#8092a9')+surface(7,8.23,-1.625,1.625,'#b3bdc9')+surface(7,8.23,-.61,.61,'#52617a');
     // Sample every candidate through the same footprint validator as match creation.
-    for(let x=6.1;x<7.9;x+=.035)for(let z=-1.3;z<1.31;z+=.04){const level=x>=7?2:1;if(legalStart(p,a,{x:side*x,z,heading:pose.heading},level))h+=rect(sx(x)-2,sz(z)-2,5.2,4.2,'#64dcb6','opacity=".55"');}
-    h+=`<text x="95" y="42" fill="#142135" font-size="13" font-weight="650">L1</text><text x="300" y="45" fill="#223047" font-size="13" font-weight="650">L2</text><text x="297" y="152" fill="#c2d0e7" font-size="12">L3 · no start</text><text x="300" y="272" fill="#223047" font-size="13" font-weight="650">L2</text>`;
-    if(p.buddyCapacity)for(const z of [-1.12,1.12])h+=rect(sx(6.32)-50,sz(z)-33,100,66,'#778497','stroke="#b9c4d4" rx="5"');
-    // HAB inset uses alliance-local X and world Z, so the robot stays true to scale.
-    h+=`<g data-start-robot><title>Drag robot to reposition</title><polygon fill="${color}" stroke="#ffe5a2" stroke-width="3"/><path stroke="#fff" stroke-width="4" stroke-linecap="round"/></g>`;hab.innerHTML=h;
+    for(let x=6.1;x<7.9;x+=.035)for(let z=-1.3;z<1.31;z+=.04){const level=x>=7?2:1;if(legalStart(p,a,{x:side*x,z,heading:pose.heading},level))h+=rect(mapX(x)-1.75,habZ(z)-2,3.5,4,'#64dcb6','opacity=".55"');}
+    const deckCenter=mapX(7.615);
+    h+=`<g text-anchor="middle" font-size="13" font-weight="650" fill="#223047"><text x="${mapX(6.55)}" y="37">L1</text><text x="${deckCenter}" y="37">L2</text><text x="${deckCenter}" y="182" fill="#e0e9f8">L3 · no start</text><text x="${deckCenter}" y="327">L2</text></g>`;
+    if(p.buddyCapacity)for(const z of [-1.12,1.12])h+=surface(6.32-HL,6.32+HL,z-HW,z+HW,'#778497','stroke="#b9c4d4" rx="5"');
+    hab.innerHTML=h+startRobot(color);
     }
     drawRobot();
     help.textContent=p.hab2Drop?'L1 or L2 supported starts. L2 drive-off is enabled for this robot.':'L1 supported starts. This preset does not have an L2 drive-off capability.';
