@@ -115,7 +115,14 @@ function requestAutoExit(){
 $('auto-exit-keep').onclick=()=>autoExitDialog.close();
 $('auto-exit-confirm').onclick=()=>{autoExitDialog.close();exitAutoTest();};
 autoExitDialog.addEventListener('close',()=>{if(autoTest&&!autoExitDialog.open){input.clear();$('viewport').focus();}});
+function togglePathPause(){
+  if(!autoTest?.run.togglePathPause())return;
+  input.clear();
+  accumulator=0;liveView.reset();
+  updateUI();$('viewport').focus();
+}
 $('auto-test-restart').onclick=restartAutoTest;
+$('auto-test-pause').onclick=togglePathPause;
 $('auto-test-finish').onclick=()=>exitAutoTest(autoTest.mode==='full'?'apply':'insert');
 $('auto-test-save').onclick=()=>exitAutoTest('preset');
 $('auto-test-back').onclick=requestAutoExit;
@@ -361,10 +368,10 @@ window.addEventListener('keydown',e=>{
   if((starting()||frozen(state))&&code!=='Backquote')return;
   performAction(code);
 });
-function performAction(code){if(screen!=='game'||replay||pauseActive||settings.isOpen())return;if(code==='Tab'){if(state.phase!=='sandstorm')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}if(code==='Backquote'){restart();return;}if(starting()||frozen(state)||(!autoTest&&autoControls(state)))return;
+function performAction(code){if(screen!=='game'||replay||pauseActive||settings.isOpen())return;if(code==='Tab'){if(state.phase!=='sandstorm')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}if(code==='Backquote'){restart();return;}if(code==='Space'&&autoTest?.mode==='record'){togglePathPause();return;}if(starting()||frozen(state)||(!autoTest&&autoControls(state)))return;
   if(code==='KeyE')act(()=>collect(state),'intake');if(code==='Space')act(()=>place(state),'score');if(code==='KeyQ')act(()=>drop(state),'drop');if(code==='KeyH')act(()=>startClimb(state),'climb');
   if(code==='KeyB')act(()=>deployBuddies(state));
-  if(code==='KeyC')act(()=>cycleClimbMode(state),'climb-mode');
+  if(code==='KeyC'&&profileFor(state).climbLevel>=3)act(()=>cycleClimbMode(state),'climb-mode');
   if(code==='KeyK')act(()=>selectPiece(state.selectedPiece==='hatch'?'cargo':'hatch'),'piece-toggle');
   if(code.startsWith('Digit'))act(()=>changeLevel(state,Number(code.at(-1))),'level-'+code.at(-1));
 }
@@ -507,6 +514,9 @@ function updateUI(){
   $('phase-label').textContent=autoTest?'AUTO TEST':replay?'REPLAY':counting?'STARTING IN':autoControls(s)?'SANDSTORM AUTO':phaseNames[s.phase]||'SANDBOX';
   if(autoTest){
     const {mode,run}=autoTest;
+    const pauseButton=$('auto-test-pause');
+    pauseButton.hidden=mode!=='record'||run.done;
+    pauseButton.querySelector('span').textContent=run.paused?'Resume path':'Pause path';
     timerText.textContent=run.time.toFixed(1)+' s';
     clockProgress.style.transform='scaleX('+Math.max(0,1-run.time/15)+')';
     $('auto-test-finish').hidden=!run.path;
@@ -516,7 +526,7 @@ function updateUI(){
     back.textContent=mode==='full'?'Cancel auto recording':mode==='record'?'Cancel path recording':'Back to editor';
     back.className=mode==='test'?'text-button':'danger-button';
     $('auto-test-finish').textContent=mode==='full'?'Save and use':'Use recorded path';
-    const note=run.done?(mode==='test'?'Test complete':'Recording complete'):
+    const note=run.paused?'Path recording paused':run.done?(mode==='test'?'Test complete':'Recording complete'):
       mode==='test'?'Playing command sequence':mode==='full'?(run.path?'Recording full auto':'Drive or use a mechanism to start recording'):
       run.path?'Recording drive path':run.recording?'Start driving to record':'Playing earlier commands. Get ready to drive.';
     if($('auto-test-status').textContent!==note)$('auto-test-status').textContent=note;
@@ -541,8 +551,17 @@ function updateUI(){
   progressPanel.hidden=!mechanism.visible;progressPanel.classList.toggle('moving',mechanism.visible);progressPanel.classList.toggle('intaking',mechanism.intaking);progressPanel.classList.toggle('aligning',!!mechanism.aligning);$('lift-status').textContent=mechanism.label;$('lift-height').value=mechanism.value;$('lift-fill').style.width=mechanism.progress*100+'%';
   $('collect-button').disabled=!!replay||!!r.held||!!s.action||!!s.assist||!!r.climb||stopped;$('place-button').disabled=status.reason==='occupied'||!!replay||!r.held||!!s.action||!!r.climb||stopped;
   $('place-button').firstChild.textContent=s.assist&&s.assist.type!=='climb'?'Cancel ':status.defenseShot?'Shoot ':status.manualShip?'Release ':r.held==='cargo'&&status.port?.structure==='ship'?'Shoot ':'Score ';$('hatch-count').textContent=s.scored.hatch;$('cargo-count').textContent=s.scored.cargo;
-  $('climb-mode-label').textContent=`L${s.climbTarget}`;$('climb-mode').disabled=!!replay||!!r.climb||s.assist?.type==='climb'||stopped||p.climbLevel<3||s.buddyArmed||s.buddyRaised;$('climb-button').disabled=!!replay||stopped||s.phase==='sandstorm'||!!r.climb||s.buddyUnloading||!s.buddyArmed&&s.buddyDeployment>.001;
-  $('climb-hint').textContent=r.climb?'Climb in progress':habLevel(s)===3&&s.mode==='match'?'L3 parked · drive-off is sandbox only':habLevel(s)>0?`On L${habLevel(s)}`:'';$('sandbox-note').hidden=true;
+  const canSwitchClimb=p.climbLevel>=3;
+  $('climb-selector').hidden=!canSwitchClimb;
+  touchControls.querySelector('[data-touch="KeyC"]').hidden=!canSwitchClimb;
+  $('climb-mode-label').textContent=`L${s.climbTarget}`;
+  $('climb-mode').setAttribute('aria-label',`Switch climb type, currently L${s.climbTarget}`);
+  $('climb-mode').disabled=!!replay||!!r.climb||s.assist?.type==='climb'||stopped||s.buddyArmed||s.buddyRaised;$('climb-button').disabled=!!replay||stopped||s.phase==='sandstorm'||!!r.climb||s.buddyUnloading||!s.buddyArmed&&s.buddyDeployment>.001;
+  const currentHabLevel=habLevel(s);
+  const climbHint=r.climb?'Climb in progress':currentHabLevel===3&&s.mode==='match'?'L3 parked · drive-off is sandbox only':currentHabLevel>0?`On L${currentHabLevel}`:'';
+  $('climb-hint').textContent=climbHint;
+  $('climb-panel').hidden=!canSwitchClimb&&!p.buddyCapacity;
+  $('climb-panel').querySelector('.climb-options').hidden=!climbHint&&!p.buddyCapacity;$('sandbox-note').hidden=true;
   $('buddy-panel').hidden=!p.buddyCapacity;$('buddy-button').disabled=!!replay||stopped||s.phase==='sandstorm'||!!r.climb||s.buddyRaised||s.buddyUnloading;$('buddy-button').firstChild.textContent=s.buddyArmed?'Unload partners ':'Deploy platforms ';$('buddy-status').textContent=s.buddyRaised?`${s.partners.filter(p=>p.loaded).length} partners supported above L3`:s.buddyUnloading?'Partners driving down ramps…':s.buddyArmed?s.buddyObstructed?'Clear the ramp deployment area':s.buddyDeployment<.999?'Deploying support forks…':`${s.partners.filter(p=>p.loaded).length}/2 aboard · crawl drive · H climbs`:'B: center at front of HAB, face your wall';
   $('reset-session').hidden=online;
   for(const id of ['result-replay','result-save','result-again'])$(id).hidden=online;
@@ -599,7 +618,7 @@ function frame(now){
   const pad=readController();
   if(online){onlineInput={...combinedInput(pad),referenceHeading:scene?.driveHeading()};multiplayer.wake();accumulator=0;}
   else if(replay){if(replayPlaying&&!settings.isOpen()&&!$('controls-dialog').open){replayClock=Math.min(replay.frames.at(-1).time,replayClock+delta*replaySpeed);while(replayIndex<replay.frames.length-1&&replay.frames[replayIndex+1].time<=replayClock)replayIndex++;if(replayIndex===replay.frames.length-1)replayPlaying=false;}replayVisual=replaySampler(replayIndex,replayClock);accumulator=0;}
-  else if(screen==='game'&&!pauseActive&&!document.hidden&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!settings.isOpen()){
+  else if(screen==='game'&&!pauseActive&&!autoTest?.run.paused&&!document.hidden&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!settings.isOpen()){
     if(countdown.active){accumulator=0;liveView.reset();if(countdown.step(delta)){playCue('phase',settings.get().volume);updateUI();}}
     else{
     accumulator+=delta;
@@ -620,7 +639,7 @@ function frame(now){
     }
   }else {accumulator=0;liveView.reset();}
   if(screen==='game'&&starting())paintCountdown(now);
-  const smoothing=screen==='game'&&!replay&&!pauseActive&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!document.hidden;
+  const smoothing=screen==='game'&&!replay&&!pauseActive&&!autoTest?.run.paused&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!document.hidden;
   if(online&&queuedServerFrame){networkView.receive(...queuedServerFrame);queuedServerFrame=null;}
   const visual=online?networkView.sample(now,onlineInput,onlineControlsActive()):smoothing?liveView.sample(state,accumulator*60):visibleState();
   if(visualChanged(visual,screen,cameraMode,scene?.revision(),innerWidth,innerHeight))settleUntil=now+550;

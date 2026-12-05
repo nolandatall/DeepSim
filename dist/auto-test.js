@@ -2,11 +2,11 @@ import {AUTO_ACTIONS,AUTO_MAX_RECORDED_ACTIONS,AUTO_MAX_TICKS,AUTO_TICK_RATE,aut
 
 export function createAutoTest({mode,plan,create,simulate}){
   const prefix=plan.reduce((ticks,step)=>ticks+Math.round(step.duration*AUTO_TICK_RATE),0);
-  let driver,ticks,pathHeading,recording,pending;
+  let driver,ticks,pathHeading,recording,pending,paused=false;
   return {
     reset(){
       driver=create(plan);
-      ticks=0;pathHeading=driver.robot.heading;
+      ticks=0;paused=false;pathHeading=driver.robot.heading;
       recording={drive:'path',duration:0,action:'',path:'',events:[]};
       pending=[];
       if(mode==='full')driver.autoPlan=[recording];
@@ -16,8 +16,13 @@ export function createAutoTest({mode,plan,create,simulate}){
       if(mode==='full'&&!this.done&&Object.hasOwn(AUTO_ACTIONS,action)&&
         pending.length+recording.events.length<AUTO_MAX_RECORDED_ACTIONS)pending.push(action);
     },
+    togglePathPause(){
+      if(mode!=='record'||this.done)return false;
+      paused=!paused;
+      return true;
+    },
     step(input){
-      if(this.done)return;
+      if(paused||this.done)return;
       if(mode==='record'&&ticks===prefix){
         driver.autoPlan=[];
         pathHeading=driver.robot.heading;
@@ -36,6 +41,7 @@ export function createAutoTest({mode,plan,create,simulate}){
       ticks++;
     },
     get recording(){return mode==='full'||mode==='record'&&ticks>=prefix;},
+    get paused(){return paused;},
     get done(){return ticks>=AUTO_MAX_TICKS;},
     get time(){return ticks/AUTO_TICK_RATE;},
     get path(){return recording.path;},

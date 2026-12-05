@@ -88,3 +88,29 @@ test('a full recording plays intake and scoring through match physics',()=>{
   assert.equal(replayed.selectedPiece,'cargo');
   assert.equal(replayed.robot.x,recorded.robot.x);
 });
+
+test('pausing a drive path freezes its simulation and adds no idle samples',()=>{
+  const create=autoPlan=>createState('elevator','red',1,'match',{...settings,autoPlan});
+  const recorder=createAutoTest({mode:'record',plan:[],create,simulate:tick});
+  const driver=recorder.reset();
+  recorder.step({forward:1});
+  const elapsed=driver.elapsed,path=recorder.path,position=driver.robot.x;
+  assert.equal(recorder.togglePathPause(),true);
+  for(let i=0;i<120;i++)recorder.step({forward:-1});
+  assert.equal(recorder.path,path);
+  assert.equal(recorder.time,1/60);
+  assert.equal(driver.elapsed,elapsed);
+  assert.equal(driver.robot.x,position);
+  recorder.togglePathPause();
+  recorder.step({forward:1});
+  assert.equal(autoPathTicks(recorder.path),2);
+  recorder.togglePathPause();
+  recorder.reset();
+  assert.equal(recorder.paused,false);
+  for(const mode of ['full','test']){
+    const run=createAutoTest({mode,plan:[],create,simulate:tick});
+    run.reset();
+    assert.equal(run.togglePathPause(),false);
+    assert.equal(run.paused,false);
+  }
+});

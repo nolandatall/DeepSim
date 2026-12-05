@@ -5,3 +5,14 @@
 
 /* Changing Orbitron digit widths must not move the adjacent bearing arrow. */
 #target-distance{display:inline-block;inline-size:5.5em;text-align:right;font-variant-numeric:tabular-nums}
+
+.climb-panel #climb-selector{width:100%;margin:0;gap:.5rem}
+#climb-selector .climb-heading{font-size:.875rem;line-height:1.25}
+#climb-selector .climb-mode{min-width:0;flex:0 1 42%}
+
+.driver-card{background:rgba(15,25,50,.76)}
+.driver-card .piece-select button,.driver-card .level-buttons button,.driver-card .climb-mode{background-color:rgba(31,49,82,.8)}
+.driver-card .piece-select button.active{background-color:rgba(62,85,136,.9)}
+.driver-card .level-buttons button.active{background-color:rgba(70,91,127,.9)}
+.driver-card .action-button{background-color:rgba(42,63,100,.86)}
+.driver-card .score-button{background-color:rgba(255,198,75,.94)}
