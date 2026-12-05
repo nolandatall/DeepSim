@@ -25,8 +25,8 @@ export function createAutoTest({mode,plan,create,simulate}){
       if(capturesActions&&this.recording&&!paused&&!this.done&&Object.hasOwn(AUTO_ACTIONS,action)&&
         pending.length+recording.events.length<AUTO_MAX_RECORDED_ACTIONS)pending.push(action);
     },
-    togglePathPause(){
-      if(!recordsSegment||this.done)return false;
+    toggleRecordingPause(){
+      if((!recordsSegment&&!capturesActions)||this.done)return false;
       paused=!paused;
       return true;
     },

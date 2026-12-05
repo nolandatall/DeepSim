@@ -60,7 +60,7 @@ test('room snapshots expose the active auto without sending the drive recording 
   assert.equal(state.autoPlan,undefined);
 });
 
-test('a full recording plays intake and scoring through match physics',()=>{
+test('a full recording pauses scoring and replays through match physics',()=>{
   const create=autoPlan=>{
     const driver=createState('elevator','red',1,'match',{...settings,autoPlan,shotSeed:1});
     const bay=driver.ports.find(port=>port.id==='red-ship-front--0.37');
@@ -72,7 +72,14 @@ test('a full recording plays intake and scoring through match physics',()=>{
   recording.step({});
   assert.equal(recording.time,0);
   recording.queue('score');
-  for(let i=0;i<180;i++)recording.step({});
+  for(let i=0;i<20;i++)recording.step({});
+  const beforePause={time:recording.time,path:recording.path,elapsed:recorded.elapsed,lift:recorded.robot.lift};
+  assert.equal(recording.toggleRecordingPause(),true);
+  recording.queue('drop');
+  for(let i=0;i<120;i++)recording.step({forward:-1});
+  assert.deepEqual({time:recording.time,path:recording.path,elapsed:recorded.elapsed,lift:recorded.robot.lift},beforePause);
+  assert.equal(recording.toggleRecordingPause(),true);
+  for(let i=20;i<180;i++)recording.step({});
   assert.equal(recorded.scored.hatch,1);
   recording.queue('piece-cargo');
   recording.queue('intake');
@@ -101,22 +108,22 @@ test('pausing a drive path freezes its simulation and adds no idle samples',()=>
   const driver=recorder.reset();
   recorder.step({forward:1});
   const elapsed=driver.elapsed,path=recorder.path,position=driver.robot.x;
-  assert.equal(recorder.togglePathPause(),true);
+  assert.equal(recorder.toggleRecordingPause(),true);
   for(let i=0;i<120;i++)recorder.step({forward:-1});
   assert.equal(recorder.path,path);
   assert.equal(recorder.time,1/60);
   assert.equal(driver.elapsed,elapsed);
   assert.equal(driver.robot.x,position);
-  recorder.togglePathPause();
+  recorder.toggleRecordingPause();
   recorder.step({forward:1});
   assert.equal(autoPathTicks(recorder.path),2);
-  recorder.togglePathPause();
+  recorder.toggleRecordingPause();
   recorder.reset();
   assert.equal(recorder.paused,false);
-  for(const mode of ['full','test']){
+  for(const mode of ['test','path-preview']){
     const run=createAutoTest({mode,plan:[],create,simulate:tick});
     run.reset();
-    assert.equal(run.togglePathPause(),false);
+    assert.equal(run.toggleRecordingPause(),false);
     assert.equal(run.paused,false);
   }
 });
@@ -171,12 +178,12 @@ test('a partly recorded auto preserves its prefix and can be paused before addin
   recorder.queue('drop');
   recorder.step({forward:1});
   const pausedAt=recorder.time,path=recorder.path;
-  assert.equal(recorder.togglePathPause(),true);
+  assert.equal(recorder.toggleRecordingPause(),true);
   recorder.queue('level-3');
   recorder.step({forward:-1});
   assert.equal(recorder.time,pausedAt);
   assert.equal(recorder.path,path);
-  assert.equal(recorder.togglePathPause(),true);
+  assert.equal(recorder.toggleRecordingPause(),true);
   recorder.step({forward:1});
   const segment=normalizeAutoPlan([recorder.recordedCommand]);
   assert.equal(isFullAutoRecording(segment),false);

@@ -116,14 +116,14 @@ function requestAutoExit(){
 $('auto-exit-keep').onclick=()=>autoExitDialog.close();
 $('auto-exit-confirm').onclick=()=>{autoExitDialog.close();exitAutoTest();};
 autoExitDialog.addEventListener('close',()=>{if(autoTest&&!autoExitDialog.open){input.clear();$('viewport').focus();}});
-function togglePathPause(){
-  if(!autoTest?.run.togglePathPause())return;
+function toggleRecordingPause(){
+  if(!autoTest?.run.toggleRecordingPause())return;
   input.clear();
   accumulator=0;liveView.reset();
   updateUI();$('viewport').focus();
 }
 $('auto-test-restart').onclick=restartAutoTest;
-$('auto-test-pause').onclick=togglePathPause;
+$('auto-test-pause').onclick=toggleRecordingPause;
 $('auto-test-finish').onclick=()=>exitAutoTest(autoTest.mode==='full'?'apply':'insert');
 $('auto-test-save').onclick=()=>exitAutoTest('preset');
 $('auto-test-back').onclick=()=>autoTest?.fromPreset||autoTest?.mode==='path-preview'?exitAutoTest():requestAutoExit();
@@ -357,10 +357,10 @@ window.addEventListener('keydown',e=>{
   }
   if(pauseActive)return;
   if(screen!=='game'||e.target?.matches?.('select,input,textarea,[contenteditable="true"]'))return;
-  if(e.key==='Enter'&&autoTest?.mode==='segment'){
+  if(e.key==='Enter'&&(autoTest?.mode==='segment'||autoTest?.mode==='full')){
     if(e.target?.closest?.('button,a[href],summary'))return;
     e.preventDefault();
-    if(!e.repeat)togglePathPause();
+    if(!e.repeat)toggleRecordingPause();
     return;
   }
   const code=canonicalKey(settings.get(),e.code);if(!code)return;
@@ -372,7 +372,7 @@ window.addEventListener('keydown',e=>{
   if((starting()||frozen(state))&&code!=='Backquote')return;
   performAction(code);
 });
-function performAction(code){if(screen!=='game'||replay||pauseActive||settings.isOpen())return;if(code==='Tab'){if(state.phase!=='sandstorm')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}if(code==='Backquote'){restart();return;}if(code==='Space'&&autoTest?.mode==='record'){togglePathPause();return;}if(starting()||frozen(state)||(!autoTest&&autoControls(state)))return;
+function performAction(code){if(screen!=='game'||replay||pauseActive||settings.isOpen())return;if(code==='Tab'){if(state.phase!=='sandstorm')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}if(code==='Backquote'){restart();return;}if(code==='Space'&&autoTest?.mode==='record'){toggleRecordingPause();return;}if(starting()||frozen(state)||(!autoTest&&autoControls(state)))return;
   if(code==='KeyE')act(()=>collect(state),'intake');if(code==='Space')act(()=>place(state),'score');if(code==='KeyQ')act(()=>drop(state),'drop');if(code==='KeyH')act(()=>startClimb(state),'climb');
   if(code==='KeyB')act(()=>deployBuddies(state));
   if(code==='KeyC'&&profileFor(state).climbLevel>=3)act(()=>cycleClimbMode(state),'climb-mode');
@@ -518,13 +518,13 @@ function updateUI(){
   $('phase-label').textContent=autoTest?'AUTO TEST':replay?'REPLAY':counting?'STARTING IN':autoControls(s)?'SANDSTORM AUTO':phaseNames[s.phase]||'SANDBOX';
   if(autoTest){
     const {mode,run}=autoTest;
-    const watching=mode==='test'||mode==='path-preview',partial=mode==='record'||mode==='segment';
+    const watching=mode==='test'||mode==='path-preview',actionRecording=mode==='full'||mode==='segment';
     const pauseButton=$('auto-test-pause');
-    pauseButton.hidden=!partial||run.done;
-    pauseButton.querySelector('span').textContent=mode==='segment'?(run.paused?'Resume recording':'Pause recording'):(run.paused?'Resume path':'Pause path');
+    pauseButton.hidden=watching||run.done;
+    pauseButton.querySelector('span').textContent=actionRecording?(run.paused?'Resume recording':'Pause recording'):(run.paused?'Resume path':'Pause path');
     const pauseKey=pauseButton.querySelector('kbd');
-    pauseKey.dataset.control=mode==='segment'?'':'Space';
-    pauseKey.textContent=mode==='segment'?'Enter':keyName(settings.get().keys.Space);
+    pauseKey.dataset.control=actionRecording?'':'Space';
+    pauseKey.textContent=actionRecording?'Enter':keyName(settings.get().keys.Space);
     timerText.textContent=run.time.toFixed(1)+' s';
     clockProgress.style.transform='scaleX('+Math.max(0,1-run.time/15)+')';
     $('auto-test-finish').hidden=!run.path;
@@ -535,7 +535,7 @@ function updateUI(){
       mode==='segment'?'Cancel recording':autoTest.fromPreset?'Back to preset':'Back to editor';
     back.className=watching?'text-button':'danger-button';
     $('auto-test-finish').textContent=mode==='full'?'Save and use':mode==='segment'?'Use recorded sequence':'Use recorded path';
-    const note=run.paused?(mode==='segment'?'Command recording paused':'Path recording paused'):
+    const note=run.paused?(mode==='full'?'Full auto recording paused':mode==='segment'?'Command recording paused':'Path recording paused'):
       run.done?(watching?'Playback complete':run.path?'Recording complete':'No time left for a recording'):
       mode==='path-preview'?'Playing drive path':
       mode==='test'?(autoTest.fromPreset?'Playing recorded auto':'Playing command sequence'):mode==='full'?(run.path?'Recording full auto':'Drive or use a mechanism to start recording'):
