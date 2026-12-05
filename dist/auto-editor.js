@@ -28,7 +28,7 @@ export function createAutoEditor(dialog){
     test=form.querySelector('[data-test]'),save=form.querySelector('[data-save]'),submit=form.querySelector('[type="submit"]'),
     status=form.querySelector('[data-auto-status]'),pathPicker=form.elements.savedPath,
     insertPath=form.querySelector('[data-insert-path]');
-  const title=dialog.querySelector('h2'),presetLabel=dialog.querySelector('[data-preset-label]'),
+  const title=dialog.querySelector('h2'),
     presetActions=dialog.querySelector('[data-preset-actions]'),watchButton=dialog.querySelector('[data-watch-preset]');
   const choice=dialog.querySelector('[data-auto-choice]'),program=choice.querySelector('[data-program-custom]'),
     programTools=form.querySelector('[data-program-tools]'),recordSequence=programTools.querySelector('[data-record-sequence]');
@@ -47,15 +47,16 @@ export function createAutoEditor(dialog){
     return Array.from(rows.children,row=>row.readCommand());
   }
   const minimumSeconds=commands=>commands.reduce((sum,step)=>sum+autoCommandTicks(step),0)/AUTO_TICK_RATE;
-  function showView(view,presetName){
+  function showView(view){
     choice.hidden=view!=='choice';
     editChoice.hidden=view!=='edit-choice';
     library.hidden=view!=='library';
     form.hidden=view!=='editor'&&view!=='recorded';
     programTools.hidden=view!=='editor';
     rerecord.hidden=view!=='recorded'||!editingPreset;
-    presetLabel.hidden=presetActions.hidden=view!=='preset';
-    title.textContent=view==='preset'?presetName:view==='choice'?'Add auto':
+    title.hidden=view==='preset';
+    presetActions.hidden=view!=='preset';
+    title.textContent=view==='preset'?'Watch auto':view==='choice'?'Add auto':
       view==='edit-choice'?'Edit auto':view==='library'?(recordedLibrary?'Fully recorded presets':'Programmed presets'):
       view==='recorded'?(editingPreset||'Recorded auto'):'Autonomous command sequence';
   }
@@ -389,7 +390,7 @@ export function createAutoEditor(dialog){
       editingPreset=null;
       previewPlan=mode==='view'?normalizeAutoPlan(presets[targetName]):null;
       loadDraft([]);
-      showView(mode==='view'?'preset':mode==='edit'?'edit-choice':'choice',targetName);
+      showView(mode==='view'?'preset':mode==='edit'?'edit-choice':'choice');
       dialog.showModal();
       if(previewPlan)watchButton.focus();
     }

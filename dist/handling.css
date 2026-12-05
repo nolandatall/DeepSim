@@ -107,9 +107,9 @@
 }
 .auto-recording-path .alliance-score,.auto-recording-path .foul-banner{display:none}
 
-#auto-dialog:has([data-preset-actions]:not([hidden]),.auto-choice:not([hidden])){width:min(440px,calc(100vw - 32px))}
-#auto-dialog [data-preset-label]{color:#b9cbed;margin-bottom:.4rem}
-#auto-dialog [data-preset-actions]{margin-top:1.1rem}
+#auto-dialog:has(.auto-choice:not([hidden])){width:min(440px,calc(100vw - 32px))}
+#auto-dialog:has([data-preset-actions]:not([hidden])){width:fit-content;max-width:calc(100vw - 32px);padding:1rem}
+#auto-dialog .exit-actions[data-preset-actions]{margin-top:0}
 #auto-dialog h2{overflow-wrap:anywhere}
 .auto-preset-library{margin-top:1rem}
 .auto-preset-library label{display:grid;gap:.45rem;font-weight:650}
