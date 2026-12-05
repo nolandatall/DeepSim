@@ -22,7 +22,7 @@ async function roomJSON(url,options={}){
   }finally{clearTimeout(timer);}
 }
 
-export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onConnection,onChooseRobot,onEditAuto}){
+export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onConnection,onChooseRobot,onEditAuto,bindAutoPresets}){
   const get=id=>document.getElementById(id);
   const screen=get('multiplayer-screen'), entry=get('multiplayer-entry'), lobby=get('multiplayer-lobby');
   const codeField=get('multiplayer-code'), status=get('multiplayer-status'), network=get('multiplayer-network');
@@ -35,6 +35,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   let serverStream,receivingPush=false,nextStreamAt=0,serverRtt=0;
   const ready=get('multiplayer-ready'),facing=get('multiplayer-facing'),shuffle=get('multiplayer-shuffle');
   const randomize=get('multiplayer-randomize'),practice=get('multiplayer-practice'),auto=get('multiplayer-auto');
+  const editAutoButton=get('multiplayer-auto-edit');
   const startLevel=get('multiplayer-start-level'),preload=get('multiplayer-preload');
   const cargoPreload=preload.querySelector('[value="cargo"]');
   const optionsButton=get('multiplayer-options'),optionsDialog=get('room-options-dialog'),optionsForm=get('room-options-form');
@@ -80,7 +81,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   function setBusy(value){
     busy=value;
     shipSetup.setBusy(value);
-    for(const control of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,startLevel,preload,shuffle,randomize,practice,auto,optionsButton])control.disabled=value;
+    for(const control of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,startLevel,preload,shuffle,randomize,practice,auto,editAutoButton,get('multiplayer-auto-preset'),optionsButton])control.disabled=value;
     if(seat&&room)lineup.update(room,value);
     if(!value&&room)start.disabled=!canStart();
   }
@@ -161,7 +162,8 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     const readyCount=room.roster.filter(p=>p.connected&&p.ready).length;
     const connected=room.roster.filter(p=>p.connected).length;
     get('multiplayer-start-note').textContent=readyCount+'/'+connected+' ready · '+(room.host?'You can start with any lineup.':'Waiting for the host.');
-    auto.textContent=own.autoPlan?.length?'Edit auto · '+own.autoPlan.length+' steps':'Configure auto';
+    editAutoButton.hidden=!own.autoPlan?.length;
+    refreshAutoPresets();
     const handling=get('multiplayer-handling'),tuning=own.handling;
     handling.hidden=!tuning;
     if(tuning)handling.textContent=`${tuning.massKg} kg · Drive ${Math.round(tuning.speedScale*100)}% · Turn ${Math.round(tuning.turnScale*100)}% · Auto-align ${(tuning.alignTimeScale*alignReferenceTime(profiles.find(p=>p.id===own.profileId))).toFixed(2)} s / 1 m · ${tuning.acceleration.toFixed(1)} m/s²`;
@@ -471,7 +473,15 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   shuffle.onclick=()=>command({type:'shuffle'});
   randomize.onclick=()=>command({type:'randomize'});
   practice.onclick=()=>command({type:'practice'});
-  auto.onclick=()=>onEditAuto(room.roster.find(p=>p.id===room.seatId)?.autoPlan||[],steps=>command({type:'auto-plan',steps}));
+  const ownPlayer=()=>room?.roster.find(p=>p.id===room.seatId);
+  const applyAuto=steps=>command({type:'auto-plan',steps});
+  const refreshAutoPresets=bindAutoPresets(get('multiplayer-auto-preset'),()=>ownPlayer()?.autoPlan||[],applyAuto);
+  function editAuto(steps){
+    const player=ownPlayer();
+    if(player)onEditAuto(player,{...room.options,shipPresets:room.shipPresets},steps,applyAuto);
+  }
+  auto.onclick=()=>editAuto([]);
+  editAutoButton.onclick=()=>editAuto(ownPlayer()?.autoPlan||[]);
   optionsButton.onclick=()=>{
     for(const [name,value] of Object.entries(roomOptions(room?.options))){
       const control=optionsForm.elements.namedItem(name);

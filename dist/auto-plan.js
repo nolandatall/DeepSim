@@ -5,36 +5,76 @@ export const AUTO_DIRECTIONS={
 };
 export const AUTO_ACTIONS={
   intake:'Intake',score:'Align and score',drop:'Drop','level-1':'Set elevator to L1',
-  'level-2':'Set elevator to L2','level-3':'Set elevator to L3','piece-toggle':'Toggle hatch / cargo'
+  'level-2':'Set elevator to L2','level-3':'Set elevator to L3','piece-toggle':'Toggle hatch / cargo',
+  'piece-hatch':'Select hatch','piece-cargo':'Select cargo'
 };
+export const AUTO_TICK_RATE=60,AUTO_MAX_TICKS=15*AUTO_TICK_RATE,AUTO_MAX_COMMANDS=12;
+export const AUTO_MAX_RECORDED_ACTIONS=90;
+const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const sampleSize=5;
+const inputChar=value=>alphabet[Math.round(30*Math.max(-1,Math.min(1,Number(value)||0)))+30];
+export function encodeAutoDrive(input,pathHeading){
+  const delta=(Number.isFinite(input.referenceHeading)?input.referenceHeading:pathHeading)-pathHeading;
+  const wrapped=Math.atan2(Math.sin(delta),Math.cos(delta));
+  const angle=Math.round(wrapped/(2*Math.PI)*4096)&4095;
+  return inputChar(input.forward)+inputChar(input.strafe)+inputChar(input.turn)+alphabet[angle>>6]+alphabet[angle&63];
+}
+export const autoPathTicks=path=>path.length/sampleSize;
+export function autoDriveAt(path,tick,heading){
+  const offset=tick*sampleSize,read=index=>alphabet.indexOf(path[offset+index]);
+  return {forward:(read(0)-30)/30,strafe:(read(1)-30)/30,turn:(read(2)-30)/30,
+    referenceHeading:heading+((read(3)<<6)+read(4))/4096*2*Math.PI};
+}
 export function normalizeAutoPlan(value){
   const steps=[];
-  let remaining=150;
-  for(const step of (Array.isArray(value)?value.slice(0,12):[])){
-    if(remaining<2)break;
-    const ticks=Math.round(Number(step?.duration)*10);
-    if(!Number.isFinite(ticks)||ticks<2||!Object.hasOwn(AUTO_DIRECTIONS,step.drive))continue;
-    const length=Math.min(remaining,ticks);
-    steps.push({duration:length/10,drive:step.drive,action:Object.hasOwn(AUTO_ACTIONS,step.action)?step.action:''});
+  let remaining=AUTO_MAX_TICKS;
+  for(const step of (Array.isArray(value)?value.slice(0,AUTO_MAX_COMMANDS):[])){
+    if(!remaining)break;
+    const action=Object.hasOwn(AUTO_ACTIONS,step?.action)?step.action:'';
+    if(step?.drive==='path'){
+      if(typeof step.path!=='string'||step.path.length>sampleSize*AUTO_MAX_TICKS||step.path.length%sampleSize!==0||!/^(?:[A-Za-z0-8]{3}[\w-]{2})+$/.test(step.path))continue;
+      const length=Math.min(remaining,autoPathTicks(step.path));
+      const events=(Array.isArray(step.events)?step.events.slice(0,AUTO_MAX_RECORDED_ACTIONS):[]).filter(event=>
+        Array.isArray(event)&&Number.isInteger(event[0])&&event[0]>=0&&event[0]<length&&Object.hasOwn(AUTO_ACTIONS,event[1])
+      ).map(([tick,action])=>[tick,action]).sort((a,b)=>a[0]-b[0]);
+      steps.push({duration:length/AUTO_TICK_RATE,drive:'path',action,path:step.path.slice(0,length*sampleSize),...(events.length?{events}:{})});
+      remaining-=length;
+      continue;
+    }
+    const ticks=Math.round(Number(step?.duration)*10)*6;
+    if(!Number.isFinite(ticks)||ticks<12||!Object.hasOwn(AUTO_DIRECTIONS,step?.drive)||remaining<12)continue;
+    const length=Math.min(remaining-remaining%6,ticks);
+    steps.push({duration:length/AUTO_TICK_RATE,drive:step.drive,action});
     remaining-=length;
   }
   return steps;
 }
-export const autoControls=driver=>driver.phase==='sandstorm'&&!!driver.autoPlan?.length;
+export const autoControls=driver=>driver.phase==='sandstorm'&&(driver.autoActive===true||!!driver.autoPlan?.length);
 export function autoInput(driver,manual,dt,applyAction){
   const plan=driver.autoPlan;
-  if(!autoControls(driver))return manual;
-  let end=0;
+  if(!autoControls(driver)||!plan?.length)return manual;
+  const tick=Math.round((driver.elapsed-dt)*AUTO_TICK_RATE);
+  let start=0;
   for(const [index,step] of plan.entries()){
-    end+=step.duration;
-    if(driver.elapsed-dt>=end-1e-8)continue;
+    const end=start+Math.round(step.duration*AUTO_TICK_RATE);
+    if(tick>=end){start=end;continue;}
     if(driver.autoStep!==index){
       driver.autoStep=index;
+      driver.autoPathHeading=driver.robot.heading;
+      driver.autoEventIndex=0;
       if(step.action)applyAction(driver,step.action);
     }
-    const command=AUTO_DIRECTIONS[step.drive][1];
+    if(step.drive==='path'){
+      // Play mechanism inputs in the same physics tick as their recorded drive inputs.
+      while(step.events?.[driver.autoEventIndex]?.[0]<=tick-start){
+        applyAction(driver,step.events[driver.autoEventIndex][1]);
+        driver.autoEventIndex++;
+      }
+      return autoDriveAt(step.path,Math.max(0,tick-start),driver.autoPathHeading);
+    }
+    const command={...AUTO_DIRECTIONS[step.drive][1],referenceHeading:driver.autoHeading};
     if(command.forward||command.strafe||command.turn)driver.assist=null;
-    return {...command,referenceHeading:driver.autoHeading};
+    return command;
   }
   return {};
 }

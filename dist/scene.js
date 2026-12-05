@@ -152,7 +152,7 @@ export function createScene(container,initial){
     for(let i=0;i<11;i++){const d=(low+high)/2;camera.position.copy(targetPoint).addScaledVector(dir,d);camera.lookAt(targetPoint);camera.updateMatrixWorld();const fits=fitPoints.every(p=>{const v=p.clone().project(camera);return v.x>-.95&&v.x<.95-2*reserve&&Math.abs(v.y)<.82;});if(fits)high=d;else low=d;}
     return {position:targetPoint.clone().addScaledVector(dir,high*(screen==='menu'?.86:1)),target:targetPoint};
   }
-  function render(s,{cameraMode='overview',screen='game',dt=1/60,replayView=false,settings={},refreshHz=60,multiplayer=false}={}){
+  function render(s,{cameraMode='overview',screen='game',dt=1/60,replayView=false,autoPreview=false,settings={},refreshHz=60,multiplayer=false}={}){
     if(profileId!==s.profileId||allianceId!==s.alliance)buildRobot(s);
     const r=s.robot,p=profileFor(s);
     if(renderer.shadowMap.enabled!==(settings.shadows!==false)){renderer.shadowMap.enabled=settings.shadows!==false;renderer.shadowMap.needsUpdate=true;}
@@ -236,7 +236,7 @@ export function createScene(container,initial){
     if(status.port){const a=portAnchor(status.port,r.held||s.selectedPiece);target.position.set(a.x+a.nx*.05,a.y,a.z+a.nz*.05);target.lookAt(target.position.clone().add(new THREE.Vector3(a.nx,0,a.nz)));target.material.color.set(status.willReject?'#ff3030':status.ready?'#a6ffb1':'#ffe090');cargoTarget.position.copy(target.position);cargoTarget.quaternion.copy(target.quaternion);cargoTarget.material.color.set(status.willReject?'#ff3030':'#a6ffb1');}
     const zone=climbZone(s);climbMarker.position.set(zone.x,.087,zone.z);climbMarker.visible=screen==='game'&&!replayView&&zone.near&&!r.climb&&!s.buddyRaised&&!['sandstorm','field-reset','settling','finished'].includes(s.phase);
     climbSigns.forEach((sign,i)=>{sign.visible=climbMarker.visible&&zone.target===i+2;sign.position.set(zone.x-(s.alliance==='red'?-1:1)*.35,.21,zone.z+(zone.z>0?-.74:.74));});
-    const effective=effectiveCamera(s,screen,cameraMode),force=effective==='robot';
+    const effective=autoPreview?'follow':effectiveCamera(s,screen,cameraMode),force=effective==='robot';
     robot.visible=effective!=='robot';
     if(effective==='robot'){
       const guide=sandstormScoringGuide(s,status);target.visible=guide.visible&&!cargoAim;cargoTarget.visible=guide.visible&&cargoAim;

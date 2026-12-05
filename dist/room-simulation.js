@@ -44,8 +44,8 @@ export function view(room,member,now,includeState=true,snapshotField=matchFor(ro
     const {drivers}=match;
     const own=drivers.find(driver=>driver.playerId===member.id);
     if(own){
-      const {ruleFlags,...visible}=own;
-      result.state={...visible,...snapshotField,events:[],remoteRobots:drivers.filter(driver=>driver!==own).map(driver=>({
+      const {ruleFlags,autoPlan,...visible}=own;
+      result.state={...visible,...snapshotField,autoActive:autoControls(own),events:[],remoteRobots:drivers.filter(driver=>driver!==own).map(driver=>({
         ...driver.robot,alliance:driver.alliance,profileId:driver.profileId,id:driver.playerId,intakingPiece:driver.action?.pieceIndex
       }))};
     }

@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {autoControls,autoDriveAt,autoPathTicks,encodeAutoDrive,normalizeAutoPlan} from '../dist/auto-plan.js';
+import {createAutoTest} from '../dist/auto-test.js';
+import {createRoomMatch,createState,tick,tickRoomMatch} from '../dist/engine.js';
+import {view} from '../dist/room-simulation.js';
+
+const prefix=[{drive:'wait',action:'level-2',duration:.2}];
+const player={id:'driver',profileId:'high-swerve',alliance:'red',slot:0,habLane:0,preload:'hatch',seen:0};
+const settings={matchType:'playoff'};
+
+test('a drive recording plays from the same pose in singleplayer and room practice',()=>{
+  for(const multiplayer of [false,true]){
+    const create=autoPlan=>multiplayer?createRoomMatch([{...player,autoPlan}],settings).drivers[0]:
+      createState(player.profileId,player.alliance,undefined,'match',{...settings,autoPlan});
+    const simulate=multiplayer?(driver,input,dt)=>tickRoomMatch([driver],{[player.id]:input},dt):tick;
+    const recorder=createAutoTest({mode:'record',plan:prefix,create,simulate});
+    const recorded=recorder.reset();
+    for(let i=0;i<12;i++)recorder.step({});
+    assert.equal(recorded.robot.level,2);
+    recorder.step({});
+    assert.equal(recorder.time,.2);
+    assert.equal(recorder.path,'');
+    for(let i=0;i<93;i++)recorder.step({forward:.8,strafe:i>30?.35:0,turn:i<28?.6:0,referenceHeading:1.55+i*.003});
+    assert.equal(autoPathTicks(recorder.path),93);
+    const plan=normalizeAutoPlan([...prefix,{drive:'path',path:recorder.path}]);
+    const runner=createAutoTest({mode:'test',plan,create,simulate});
+    for(let run=0;run<2;run++){
+      const playback=runner.reset();
+      for(let i=0;i<105;i++)runner.step({});
+      for(const key of ['x','z','heading','lift']){
+        assert.ok(Math.abs(recorded.robot[key]-playback.robot[key])<1e-8,key);
+      }
+    }
+    recorder.reset();
+    assert.equal(recorder.time,0);
+    assert.equal(recorder.path,'');
+  }
+});
+
+test('recorded commands respect the Sandstorm budget and validate their payload',()=>{
+  const sample=encodeAutoDrive({forward:1,strafe:-1,referenceHeading:Math.PI/4},0);
+  const command=autoDriveAt(sample,0,Math.PI/4);
+  assert.deepEqual(command,{forward:1,strafe:-1,turn:0,referenceHeading:Math.PI/2});
+  assert.deepEqual(normalizeAutoPlan([{drive:'path',path:'<>'},{drive:'path',path:'---AA'}]),[]);
+  const plan=normalizeAutoPlan([{drive:'wait',duration:14.5},{drive:'path',path:sample.repeat(60),duration:1}]);
+  assert.equal(plan[1].duration,.5);
+  assert.equal(autoPathTicks(plan[1].path),30);
+  assert.ok(JSON.stringify(normalizeAutoPlan([{drive:'path',path:sample.repeat(900)}])).length<5000);
+});
+
+test('room snapshots expose the active auto without sending the drive recording every frame',()=>{
+  const path=encodeAutoDrive({forward:1},0).repeat(60);
+  const member={...player,autoPlan:normalizeAutoPlan([{drive:'path',path}])};
+  const room={code:'ROOM',players:[member],hostId:member.id,match:createRoomMatch([member],settings)};
+  const {state}=view(room,member,0);
+  assert.ok(autoControls(state));
+  assert.equal(state.autoPlan,undefined);
+});
+
+test('a full recording plays intake and scoring through match physics',()=>{
+  const create=autoPlan=>{
+    const driver=createState('elevator','red',1,'match',{...settings,autoPlan,shotSeed:1});
+    const bay=driver.ports.find(port=>port.id==='red-ship-front--0.37');
+    Object.assign(driver.robot,{x:bay.x-.91,z:bay.z,y:0,heading:Math.PI/2,held:'hatch',lift:.48});
+    return driver;
+  };
+  const recording=createAutoTest({mode:'full',plan:[],create,simulate:tick});
+  const recorded=recording.reset();
+  recording.step({});
+  assert.equal(recording.time,0);
+  recording.queue('score');
+  for(let i=0;i<180;i++)recording.step({});
+  assert.equal(recorded.scored.hatch,1);
+  recording.queue('piece-cargo');
+  recording.queue('intake');
+  for(let i=0;i<75;i++)recording.step({});
+  recording.queue('level-2');
+  recording.step({});
+  assert.deepEqual(recording.recordedCommand.events,[[0,'score'],[180,'piece-cargo'],[180,'intake'],[255,'level-2']]);
+  const plan=normalizeAutoPlan([recording.recordedCommand]);
+  const playback=createAutoTest({mode:'test',plan,create,simulate:tick});
+  const replayed=playback.reset();
+  for(let i=0;i<256;i++)playback.step({forward:-1});
+  assert.deepEqual(replayed.events,recorded.events);
+  assert.equal(replayed.scored.hatch,1);
+  assert.equal(replayed.robot.level,2);
+  assert.equal(replayed.selectedPiece,'cargo');
+  assert.equal(replayed.robot.x,recorded.robot.x);
+});
