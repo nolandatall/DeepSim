@@ -171,10 +171,19 @@ test('watching a path starts at that command and stops at the end of the segment
 
 test('a partly recorded auto preserves its prefix and can be paused before adding more commands',()=>{
   const create=autoPlan=>createState('elevator','red',1,'match',{...settings,autoPlan});
-  const recorder=createAutoTest({mode:'segment',plan:prefix,create,simulate:tick});
+  const firstSegment={drive:'path',recordingKind:'segment',path:encodeAutoDrive({forward:1,turn:.5},Math.PI/2).repeat(45),events:[[0,'piece-cargo']]};
+  const commands=normalizeAutoPlan([...prefix,firstSegment]);
+  const recorder=createAutoTest({mode:'segment',plan:commands,create,simulate:tick});
   const driver=recorder.reset();
-  for(let i=0;i<12;i++)recorder.step({});
+  const prefixPlayback=createAutoTest({mode:'test',plan:commands,create,simulate:tick});
+  const expected=prefixPlayback.reset();
+  for(let i=0;i<57;i++)prefixPlayback.step({});
+  assert.equal(recorder.time,57/60);
+  assert.equal(recorder.recording,true);
+  assert.equal(recorder.path,'');
+  assert.deepEqual(driver.robot,expected.robot);
   assert.equal(driver.robot.level,2);
+  assert.equal(driver.selectedPiece,'cargo');
   recorder.queue('drop');
   recorder.step({forward:1});
   const pausedAt=recorder.time,path=recorder.path;
@@ -188,11 +197,11 @@ test('a partly recorded auto preserves its prefix and can be paused before addin
   const segment=normalizeAutoPlan([recorder.recordedCommand]);
   assert.equal(isFullAutoRecording(segment),false);
   assert.deepEqual(segment[0].events,[[0,'drop']]);
-  const plan=normalizeAutoPlan([...prefix,...segment,{drive:'wait',action:'piece-cargo',untilDone:true}]);
+  const plan=normalizeAutoPlan([...commands,...segment,{drive:'wait',action:'piece-hatch',untilDone:true}]);
   const playback=createAutoTest({mode:'test',plan,create,simulate:tick});
   const replayed=playback.reset();
-  for(let i=0;i<15;i++)playback.step({});
+  for(let i=0;i<60;i++)playback.step({});
   assert.equal(replayed.robot.level,2);
   assert.equal(replayed.robot.held,null);
-  assert.equal(replayed.selectedPiece,'cargo');
+  assert.equal(replayed.selectedPiece,'hatch');
 });

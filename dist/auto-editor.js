@@ -26,22 +26,21 @@ export function createAutoEditor(dialog){
   const form=dialog.querySelector('form'),name=form.elements.presetName,rows=dialog.querySelector('.auto-steps'),
     total=dialog.querySelector('output'),add=form.querySelector('[data-add]'),record=form.querySelector('[data-record]'),full=dialog.querySelector('[data-record-full]'),
     test=form.querySelector('[data-test]'),save=form.querySelector('[data-save]'),submit=form.querySelector('[type="submit"]'),
-    status=form.querySelector('[data-auto-status]'),pathPicker=form.elements.savedPath,
-    insertPath=form.querySelector('[data-insert-path]');
-  const title=dialog.querySelector('h2'),
-    presetActions=dialog.querySelector('[data-preset-actions]'),watchButton=dialog.querySelector('[data-watch-preset]');
+    status=form.querySelector('[data-auto-status]'),savedPaths=form.querySelector('.saved-drive-paths'),
+    pathList=savedPaths.querySelector('[data-auto-options]');
+  const title=dialog.querySelector('h2');
   const choice=dialog.querySelector('[data-auto-choice]'),program=choice.querySelector('[data-program-custom]'),
     programTools=form.querySelector('[data-program-tools]'),recordSequence=programTools.querySelector('[data-record-sequence]');
   const rerecord=form.querySelector('[data-rerecord]');
   const deleteDialog=document.getElementById('delete-auto-preset-dialog'),
-    confirmDelete=deleteDialog.querySelector('[data-confirm-delete-preset]');
+    confirmDelete=deleteDialog.querySelector('[data-confirm-delete-preset]'),keepItem=deleteDialog.querySelector('[data-keep-preset]');
   const pathDialog=document.getElementById('save-auto-path-dialog'),
     pathForm=pathDialog.querySelector('form'),pathName=pathForm.elements.pathName;
   const fullAutoDialog=document.getElementById('save-full-auto-dialog'),
     fullAutoForm=fullAutoDialog.querySelector('form'),fullAutoName=fullAutoForm.elements.presetName;
   let presets=loadLibrary(storageKey),paths=loadLibrary(pathStorageKey),pathToSave;
   const selectors=new Set();
-  let apply,run,previewPlan,selectedPreset,editingPreset,removingPreset;
+  let apply,run,selectedPreset,editingPreset,removal;
   function read(){
     return Array.from(rows.children,row=>row.readCommand());
   }
@@ -51,9 +50,7 @@ export function createAutoEditor(dialog){
     form.hidden=view!=='editor'&&view!=='recorded';
     programTools.hidden=view!=='editor';
     rerecord.hidden=view!=='recorded'||!editingPreset;
-    title.hidden=view==='preset';
-    presetActions.hidden=view!=='preset';
-    title.textContent=view==='preset'?'Watch auto':view==='choice'?'Add auto':
+    title.textContent=view==='choice'?'Add auto':
       view==='recorded'?(editingPreset||'Recorded auto'):'Autonomous command sequence';
   }
   function update(){
@@ -65,18 +62,17 @@ export function createAutoEditor(dialog){
     recordSequence.disabled=record.disabled=!valid||commands.length>=AUTO_MAX_COMMANDS||maxSeconds-seconds<1/AUTO_TICK_RATE-1e-8;
     test.disabled=save.disabled=!valid||!commands.length;
     submit.disabled=!valid;
-    const labels=Object.keys(paths);
-    pathPicker.parentElement.parentElement.hidden=!labels.length;
-    for(const option of pathPicker.options){
-      if(option.value==='')continue;
-      const path=paths[option.value];
-      option.disabled=!valid||commands.length>=AUTO_MAX_COMMANDS||seconds+autoPathTicks(path)/AUTO_TICK_RATE>maxSeconds+1e-8;
+    for(const button of pathList.querySelectorAll('[data-path-duration]')){
+      button.disabled=!valid||commands.length>=AUTO_MAX_COMMANDS||seconds+Number(button.dataset.pathDuration)>maxSeconds+1e-8;
     }
-    insertPath.disabled=pathPicker.value===''||pathPicker.selectedOptions[0]?.disabled;
     Array.from(rows.children).forEach((row,index)=>{
       row.querySelector('[data-earlier]').disabled=index===0;
       row.querySelector('[data-later]').disabled=index===rows.children.length-1;
     });
+  }
+  function watchPath(plan,button){
+    dialog.close();
+    run('path-preview',normalizeAutoPlan(plan),()=>{dialog.showModal();button.focus();});
   }
   function append(step){
     const row=document.createElement('div');
@@ -130,14 +126,12 @@ export function createAutoEditor(dialog){
     }
     tools.append(earlier,later);
     if(step.drive==='path'){
-      const watchPath=control('Watch path',()=>{
+      const watch=control('Watch path',()=>{
         if(!form.reportValidity())return;
         const end=Array.from(rows.children).indexOf(row)+1;
-        const plan=normalizeAutoPlan(read().slice(0,end));
-        dialog.close();
-        run('path-preview',plan,()=>{dialog.showModal();watchPath.focus();});
+        watchPath(read().slice(0,end),watch);
       });
-      tools.append(watchPath);
+      tools.append(watch);
     }
     const remove=control('Remove',()=>{row.remove();update();});
     remove.className='danger-button';
@@ -229,17 +223,26 @@ export function createAutoEditor(dialog){
   };
   rows.oninput=update;
   function refreshPaths(){
-    const selected=pathPicker.value;
-    pathPicker.replaceChildren(new Option('Choose a path',''),...Object.keys(paths).map(label=>new Option(label,label)));
-    if(Object.hasOwn(paths,selected))pathPicker.value=selected;
+    const pathRows=Object.entries(paths).map(([label,path])=>{
+      const [step]=normalizeAutoPlan([{drive:'path',recordingKind:'drive',path}]);
+      if(!step)return null;
+      const row=document.createElement('div'),title=document.createElement('strong'),actions=document.createElement('div');
+      row.className='auto-preset-row';
+      title.className='saved-drive-path-name';title.textContent=label;
+      actions.className='auto-selection-actions';
+      const watch=control('Watch path',()=>watchPath([step],watch));
+      const insert=control('Insert path',()=>{append(step);rows.lastElementChild.querySelector('button:not(:disabled)').focus();});
+      const remove=control('Remove path',()=>requestDelete(label,'path'));
+      insert.className='secondary-button';remove.className='danger-button';
+      for(const button of [watch,insert,remove])button.setAttribute('aria-label',button.textContent+' · '+label);
+      insert.dataset.pathDuration=step.duration;
+      actions.append(watch,insert,remove);row.append(title,actions);
+      return row;
+    }).filter(Boolean);
+    pathList.replaceChildren(...pathRows);
+    savedPaths.hidden=!pathRows.length;
     update();
   }
-  pathPicker.onchange=update;
-  insertPath.onclick=()=>{
-    if(insertPath.disabled)return;
-    const path=paths[pathPicker.value];
-    append({drive:'path',duration:autoPathTicks(path)/AUTO_TICK_RATE,action:'',recordingKind:'drive',path});
-  };
   function savePath(path){
     pathToSave=path;
     let index=1;
@@ -261,15 +264,27 @@ export function createAutoEditor(dialog){
   form.querySelector('[data-close]').onclick=()=>dialog.close();
   choice.querySelector('[data-close-choice]').onclick=()=>dialog.close();
   program.onclick=()=>{showView('editor');add.focus();};
-  function requestDelete(label){
-    if(!Object.hasOwn(presets,label))return;
-    removingPreset=label;
-    deleteDialog.querySelector('p').textContent='Remove “'+label+'” from the saved autos in this browser?';
+  function requestDelete(label,kind='auto'){
+    const isPath=kind==='path';
+    if(!Object.hasOwn(isPath?paths:presets,label))return;
+    removal={label,isPath};
+    deleteDialog.querySelector('h2').textContent=isPath?'Remove drive path?':'Delete preset?';
+    deleteDialog.querySelector('p').textContent='Remove “'+label+'” from the '+(isPath?'saved drive paths':'saved autos')+' in this browser?';
+    keepItem.textContent=isPath?'Keep path':'Keep preset';
+    confirmDelete.textContent=isPath?'Remove path':'Delete preset';
     deleteDialog.showModal();
   }
-  deleteDialog.querySelector('[data-keep-preset]').onclick=()=>deleteDialog.close();
+  keepItem.onclick=()=>deleteDialog.close();
   confirmDelete.onclick=async()=>{
-    const label=removingPreset;
+    const {label,isPath}=removal;
+    if(isPath){
+      delete paths[label];
+      try{localStorage.setItem(pathStorageKey,JSON.stringify(paths));status.textContent='Drive path removed.';}
+      catch{status.textContent='Drive path removed for this visit.';}
+      deleteDialog.close();refreshPaths();
+      (savedPaths.hidden?record:savedPaths.querySelector('summary')).focus();
+      return;
+    }
     confirmDelete.disabled=true;
     try{
       for(const binding of selectors){
@@ -283,14 +298,6 @@ export function createAutoEditor(dialog){
       refreshSelectors();
       deleteDialog.close();
     }finally{confirmDelete.disabled=false;}
-  };
-  dialog.querySelector('[data-close-preset]').onclick=()=>dialog.close();
-  watchButton.onclick=()=>{
-    dialog.close();
-    run('test',previewPlan,()=>{
-      dialog.showModal();
-      watchButton.focus();
-    },true);
   };
   function launch(mode){
     if(mode!=='full'&&!form.reportValidity())return;
@@ -352,7 +359,7 @@ export function createAutoEditor(dialog){
         if(!button||list.inert)return;
         const action=button.dataset.autoAction;
         if(action==='remove'){requestDelete(value);return;}
-        if(action){onOpen(action,value);return;}
+        if(action){onOpen(action,value,()=>button.focus({preventScroll:true}));return;}
         if(value===picker.dataset.selectedPreset)return;
         list.inert=true;
         let applied=false;
@@ -366,20 +373,19 @@ export function createAutoEditor(dialog){
       refresh();
       return refresh;
     },
-    open(steps,onApply,onRun,selectedName,mode='add',targetName){
+    open(steps,onApply,onRun,selectedName,mode='add',targetName,onBack){
       if(mode!=='add'&&!Object.hasOwn(presets,targetName))return;
+      const targetPlan=normalizeAutoPlan(presets[targetName]);
+      if(mode==='view'){onRun('test',targetPlan,onBack,true);return;}
       apply=onApply;run=onRun;
       const plan=normalizeAutoPlan(steps),current=planKey(plan);
       const matchedName=typeof selectedName==='string'&&Object.hasOwn(presets,selectedName)&&planKey(presets[selectedName])===current?selectedName:
         Object.keys(presets).find(label=>plan.length&&planKey(presets[label])===current);
       selectedPreset=matchedName;
       editingPreset=mode==='edit'?targetName:null;
-      const targetPlan=normalizeAutoPlan(presets[targetName]);
-      previewPlan=mode==='view'?targetPlan:null;
       loadDraft(editingPreset?targetPlan:[],editingPreset||'');
-      showView(editingPreset?(isFullAutoRecording(targetPlan)?'recorded':'editor'):mode==='view'?'preset':'choice');
+      showView(editingPreset?(isFullAutoRecording(targetPlan)?'recorded':'editor'):'choice');
       dialog.showModal();
-      if(previewPlan)watchButton.focus();
       if(editingPreset)name.focus();
     }
   };

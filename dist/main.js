@@ -106,12 +106,13 @@ const autoExitDialog=$('auto-exit-dialog');
 const fullAutoSaveDialog=$('save-full-auto-dialog');
 function requestAutoExit(){
   if(!autoTest||autoExitDialog.open)return;
+  if(autoTest.fromPreset||autoTest.mode==='path-preview'){exitAutoTest();return;}
   const recording=['full','record','segment'].includes(autoTest.mode);
   input.clear();accumulator=0;
-  $('auto-exit-title').textContent=recording?'Discard this recording?':autoTest.fromPreset?'Stop watching this auto?':'End this auto preview?';
+  $('auto-exit-title').textContent=recording?'Discard this recording?':'End this auto preview?';
   $('auto-exit-note').textContent=recording?'This take will be lost. Your command sequence will stay in the editor.':
-    autoTest.fromPreset?'You’ll return to the saved preset.':'Your command sequence will stay in the editor.';
-  $('auto-exit-confirm').textContent=recording?'Discard recording':autoTest.fromPreset?'Stop watching':'End preview';
+    'Your command sequence will stay in the editor.';
+  $('auto-exit-confirm').textContent=recording?'Discard recording':'End preview';
   autoExitDialog.showModal();
 }
 $('auto-exit-keep').onclick=()=>autoExitDialog.close();
@@ -219,13 +220,13 @@ function applySetupAuto(steps){
 }
 const setupAutoPicker=$('setup-auto-preset');
 const refreshSetupPresets=autoEditor.bindPresets(setupAutoPicker,()=>rememberedSetup.autoPlan,applySetupAuto,openSetupAuto);
-function openSetupAuto(mode,targetName){
+function openSetupAuto(mode,targetName,onBack){
   const steps=mode==='add'?[]:rememberedSetup.autoPlan,presetName=setupAutoPicker.dataset.selectedPreset;
   autoEditor.open(steps,applySetupAuto,(mode,plan,finish,fromPreset)=>{
     const settings={...options(),shipPresets:shipPresetsByMode.match,shotSeed:1};
     const speed=Number($('speed').value)/100,profile=selectedProfile,alliance=selectedAlliance;
     launchAutoTest('setup',mode,plan,finish,autoPlan=>createState(profile,alliance,speed,'match',{...settings,autoPlan}),tick,fromPreset);
-  },presetName,mode,targetName);
+  },presetName,mode,targetName,onBack);
 }
 $('setup-auto').onclick=()=>openSetupAuto('add');
 $('start-session').addEventListener('click',startSession);
@@ -309,14 +310,14 @@ const multiplayer=createMultiplayerClient({
   onExit:openMenu,
   onChooseRobot:openHangar,
   bindAutoPresets:autoEditor.bindPresets,
-  onEditAuto(player,roomSettings,steps,apply,presetName,editorMode,targetName){
+  onEditAuto(player,roomSettings,steps,apply,presetName,editorMode,targetName,onBack){
     autoEditor.open(steps,apply,(mode,plan,finish,fromPreset)=>{
       launchAutoTest('multiplayer',mode,plan,finish,autoPlan=>{
         const driver=createRoomMatch([{...player,autoPlan}],roomSettings).drivers[0];
         driver.shotSeed=1;
         return driver;
       },(driver,command,dt)=>tickRoomMatch([driver],{[driver.playerId]:command},dt),fromPreset);
-    },presetName,editorMode,targetName);
+    },presetName,editorMode,targetName,onBack);
   },
   onEnd(message){
     autoTest=null;$('save-auto-path-dialog').close();fullAutoSaveDialog.close();$('auto-dialog').close();
@@ -545,13 +546,13 @@ function updateUI(){
     $('auto-test-save').textContent=mode==='full'?'Save as preset…':'Save drive path…';
     const back=$('auto-test-back');
     back.textContent=mode==='full'?'Cancel auto recording':mode==='record'?'Cancel path recording':
-      mode==='segment'?'Cancel recording':autoTest.fromPreset?'Back to preset':'Back to editor';
+      mode==='segment'?'Cancel recording':autoTest.fromPreset?'Back to presets':'Back to editor';
     back.className=watching?'text-button':'danger-button';
     $('auto-test-finish').textContent=mode==='full'?'Save and use':mode==='segment'?'Use recorded sequence':'Use recorded path';
     const note=run.paused?(mode==='full'?'Full auto recording paused':mode==='segment'?'Command recording paused':'Path recording paused'):
       run.done?(watching?'Playback complete':run.path?'Recording complete':'No time left for a recording'):
       mode==='path-preview'?'Playing drive path':
-      mode==='test'?(autoTest.fromPreset?'Playing recorded auto':'Playing command sequence'):mode==='full'?(run.path?'Recording full auto':'Drive or use a mechanism to start recording'):
+      mode==='test'?(autoTest.fromPreset?'Playing saved auto':'Playing command sequence'):mode==='full'?(run.path?'Recording full auto':'Drive or use a mechanism to start recording'):
       mode==='segment'&&run.recording?(run.path?'Recording command sequence':'Drive or use a mechanism to start recording'):
       run.path?'Recording drive path':run.recording?'Start driving to record':'Playing earlier commands. Get ready to drive.';
     if($('auto-test-status').textContent!==note)$('auto-test-status').textContent=note;

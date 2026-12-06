@@ -12,9 +12,10 @@ export function createAutoTest({mode,plan,create,simulate}){
       if(mode==='full'||recordsSegment)recording.recordingKind=mode==='record'?'drive':mode;
       pending=[];
       if(mode==='full')driver.autoPlan=[recording];
-      if(mode==='path-preview'){
-        // Set up the path from the end of the preceding commands, then play it.
-        while(ticks<AUTO_MAX_TICKS&&!autoPlanComplete(driver,ticks,driver.autoPlan.length-1)){
+      if(mode==='path-preview'||mode==='segment'){
+        // Run the prefix with match physics to reach the next step's starting state.
+        const end=driver.autoPlan.length-(mode==='path-preview'?1:0);
+        while(ticks<AUTO_MAX_TICKS&&!autoPlanComplete(driver,ticks,end)){
           simulate(driver,{},1/AUTO_TICK_RATE);
           ticks++;
         }

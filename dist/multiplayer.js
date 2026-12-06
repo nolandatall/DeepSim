@@ -480,11 +480,11 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   const ownPlayer=()=>room?.roster.find(p=>p.id===room.seatId);
   const applyAuto=steps=>command({type:'auto-plan',steps});
   const refreshAutoPresets=bindAutoPresets(autoPresetPicker,()=>ownPlayer()?.autoPlan||[],applyAuto,openAuto);
-  function openAuto(mode,targetName){
+  function openAuto(mode,targetName,onBack){
     const player=ownPlayer();
     if(!player)return;
     const steps=mode==='add'?[]:player.autoPlan||[],presetName=autoPresetPicker.dataset.selectedPreset;
-    onEditAuto(player,{...room.options,shipPresets:room.shipPresets},steps,applyAuto,presetName,mode,targetName);
+    onEditAuto(player,{...room.options,shipPresets:room.shipPresets},steps,applyAuto,presetName,mode,targetName,onBack);
   }
   auto.onclick=()=>openAuto('add');
   optionsButton.onclick=()=>{
