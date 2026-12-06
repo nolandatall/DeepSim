@@ -67,6 +67,12 @@
 .saved-replay-actions :is(.primary-button,.danger-button,.text-button){min-height:44px;padding:.4rem .75rem}
 .saved-replay-actions .primary-button{min-width:0;font-size:1.1rem;font-weight:750}
 
+.run-stats #end-practice.danger-button{
+  min-height:44px;padding:.55rem .9rem;background:#a52639;border-color:#f47081;
+  color:#fff5f6;font-size:clamp(.9rem,.85rem + .25vw,1.05rem);font-weight:750;
+}
+.run-stats #end-practice.danger-button:hover:not(:disabled){background:#c02d43}
+
 @media(max-width:850px){.robot-hangar #profile-list{grid-template-columns:1fr}}
 @media(max-width:700px){
   .multiplayer-footer :is(.primary-button,.secondary-button,.text-button){font-size:.875rem}
