@@ -57,8 +57,13 @@ export function createScene(container,initial){
     box(.11,.98,8.3,dark,side*8.3,.49,0);box(.09,.08,8.3,alliance,side*8.23,1.01,0);
     // Three actual deck elevations: 3 in, 9 in, and 22 in from carpet.
     box(.91,.08,3.25,mat('#c7cbd0'),side*6.545,.04,0);
-    for(const z of [-1.12,1.12]){box(1.23,.212,1.02,mat('#a4abb5'),side*7.615,.106,z);box(1.23,.018,1.02,alliance,side*7.615,.221,z);}
-    box(1.23,.542,1.22,mat('#acb4bd'),side*7.615,.271,0);box(1.23,.018,1.22,alliance,side*7.615,.551,0);
+    for(const [z,width,height,color] of [[-1.12,1.02,.212,'#a4abb5'],[0,1.22,.542,'#acb4bd'],[1.12,1.02,.212,'#a4abb5']]){
+      // The red risers' backlit faces show bands when they sample their own shadows.
+      // Keep the painted tops and ramp receiving shadows.
+      const riser=box(1.23,height,width,mat(color),side*7.615,height/2,z);
+      if(side<0)riser.receiveShadow=false;
+      box(1.23,.018,width,alliance,side*7.615,height+.009,z);
+    }
     const rampGeo=new THREE.BufferGeometry();rampGeo.setAttribute('position',new THREE.Float32BufferAttribute(HAB_RAMP_TRIANGLES.flatMap(t=>t.flatMap(v=>[side*v[0],v[1]+.002,v[2]])),3));rampGeo.computeVertexNormals();const ramp=new THREE.Mesh(rampGeo,mat('#c3c9d0',{side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));ramp.receiveShadow=true;scene.add(ramp);
     for(const lane of [-1,1])box(.91,.007,.0508,alliance,side*6.545,.005,lane*1.915);
     box(.03,.015,3.28,alliance,side*5.79,.01,0);label('HAB 1',side*6.55,0,.55,'#3d4658');
