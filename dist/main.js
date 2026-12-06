@@ -109,6 +109,7 @@ function exitAutoTest(action,command=autoTest?.run.recordedCommand){
   finish(action?command:null,action);
 }
 const autoExitDialog=$('auto-exit-dialog');
+const abortDialog=$('abort-dialog');
 const fullAutoSaveDialog=$('save-full-auto-dialog');
 const sequenceNameDialog=$('name-auto-sequence-dialog');
 function requestAutoExit(){
@@ -356,7 +357,7 @@ function selectPiece(kind){if(profileFor(state).hatchOnly&&kind==='cargo')return
 document.querySelectorAll('[data-piece]').forEach(b=>b.addEventListener('click',()=>act(()=>selectPiece(b.dataset.piece),'piece-'+b.dataset.piece)));
 function setCamera(value){cameraMode=value;updateUI();}
 $('camera-button').addEventListener('click',()=>performAction('Tab'));
-$('end-practice').addEventListener('click',()=>{if(state.mode!=='sandbox'||replay)return;if(online){void multiplayer.abortMatch();return;}finishPractice(state);capture(true);setScreen('results');saveCurrentReplay().catch(()=>toast('Replay could not be saved.'));});
+$('end-practice').addEventListener('click',()=>{if(state.mode!=='sandbox'||replay)return;if(online){confirmEndForRoom();return;}finishPractice(state);capture(true);setScreen('results');saveCurrentReplay().catch(()=>toast('Replay could not be saved.'));});
 async function restart(){if(autoTest){restartAutoTest();return;}if(online)return;try{await saveCurrentReplay();}catch(error){toast('Replay could not be saved.');}selectedProfile=state.profileId;selectedAlliance=state.alliance;selectedMode=sessionMode;startSession();}
 $('reset-session').addEventListener('click',restart);$('result-again').addEventListener('click',restart);$('result-menu').addEventListener('click',openMenu);
 $('result-room').addEventListener('click',async()=>{
@@ -451,6 +452,7 @@ function openPause(){
   input.clear();capture(true);pauseActive=true;
   $('pause-title').textContent=online&&state.mode!=='sandbox'?'Match clock running':'Paused';
   $('pause-abort').hidden=!online||!multiplayer.canAbort();
+  $('pause-abort').textContent=state.mode==='sandbox'?'End alliance practice':'Abort match';
   $('pause-leave').textContent=online?'Leave room':state.mode==='sandbox'?'Leave sandbox':'Abort match';
   $('pause-dialog').showModal();
 }
@@ -461,18 +463,26 @@ $('pause-button').addEventListener('click',openPause);
 $('pause-resume').addEventListener('click',resumeSession);
 $('pause-settings').addEventListener('click',()=>settings.open());
 $('pause-leave').addEventListener('click',requestExit);
-$('pause-abort').addEventListener('click',()=>{
-  if(!multiplayer.canAbort())return;
+function confirmEndForRoom(){
+  if(!multiplayer.canAbort()||abortDialog.open)return;
+  const practice=state.mode==='sandbox';
+  input.clear();
+  $('abort-title').textContent=practice?'Are you sure you want to end alliance practice?':'Abort this match?';
+  $('abort-note').textContent=practice?'Everyone practicing will return to the room.':'The match will end for everyone. All players will return to this room.';
+  $('keep-match').textContent=practice?'Keep practicing':'Keep playing';
+  $('confirm-abort').textContent=practice?'End practice':'Abort match';
   $('abort-error').hidden=true;
-  $('abort-dialog').showModal();
-});
-$('keep-match').addEventListener('click',()=>$('abort-dialog').close());
+  abortDialog.showModal();
+}
+$('pause-abort').addEventListener('click',confirmEndForRoom);
+$('keep-match').addEventListener('click',()=>abortDialog.close());
+abortDialog.addEventListener('cancel',event=>{if($('confirm-abort').disabled)event.preventDefault();});
 $('confirm-abort').addEventListener('click',async()=>{
-  const button=$('confirm-abort'),error=$('abort-error');
-  button.disabled=true;error.hidden=true;
+  const button=$('confirm-abort'),keep=$('keep-match'),error=$('abort-error');
+  button.disabled=keep.disabled=true;error.hidden=true;
   try{await multiplayer.abortMatch();}
   catch(failure){error.textContent=failure.message;error.hidden=false;}
-  finally{button.disabled=false;}
+  finally{button.disabled=keep.disabled=false;}
 });
 $('pause-dialog').addEventListener('cancel',e=>{e.preventDefault();resumeSession();});
 function requestExit(){
@@ -637,12 +647,12 @@ function readController(){
  let pad=null;try{pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);}catch{}
  settings.controllerStatus(pad?'Connected: '+pad.id:'No controller detected. Connect it and press a button.');
  const sample=gamepadInput(pad,settings.get()),pressed=new Set(sample.actions);
- const active=screen==='game'&&!pauseActive&&!starting()&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open;
+ const active=screen==='game'&&!pauseActive&&!starting()&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!abortDialog.open;
  if(active)for(const code of pressed)if(!padPrevious.has(code)){if(replay){if(code==='Tab')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);}else performAction(code);}
  padPrevious=pressed;return active&&!replay?sample:{forward:0,strafe:0,turn:0};
 }
 function combinedInput(pad){return input.sample(pad,settings.get().precisionSpeed);}
-function onlineControlsActive(){return screen==='game'&&!pauseActive&&!starting()&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open;}
+function onlineControlsActive(){return screen==='game'&&!pauseActive&&!starting()&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!abortDialog.open;}
 const touchControls=document.createElement('div');touchControls.className='touch-controls';touchControls.hidden=true;touchControls.setAttribute('aria-label','Touch driver controls');
 const touchButton=(code,label)=>`<button type="button" data-touch="${code}" aria-label="${label}">${label}</button>`;
 touchControls.innerHTML='<div class="touch-pad">'+[['KeyJ','↶'],['KeyW','↑'],['KeyL','↷'],['KeyA','←'],['KeyS','↓'],['KeyD','→']].map(([c,l])=>touchButton(c,l)).join('')+'</div><div class="touch-actions">'+[['KeyE','Intake'],['Space','Score'],['KeyK','Piece'],['KeyQ','Drop'],['KeyH','Climb'],['KeyC','L2/L3'],['Tab','Camera'],['Digit1','Low'],['Digit2','Mid'],['Digit3','High']].map(([c,l])=>touchButton(c,l)).join('')+'</div>';
