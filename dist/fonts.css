@@ -4,6 +4,11 @@
 @font-face{font-family:Orbitron;src:url('./fonts/orbitron.ttf') format('truetype');font-style:normal;font-weight:400 800;font-display:swap}
 :root{font-family:var(--ui-font,Orbitron,sans-serif)}
 #main-menu .menu-content>.eyebrow{font-size:clamp(.9rem,1.4vw,1.2rem);line-height:1.35}
+.menu-button{gap:.75rem}
+.menu-icon{display:block;flex:none;width:clamp(2.15rem,4vw,2.75rem);height:auto;fill:none;stroke:#a3bbf4;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.primary-menu .menu-icon{stroke:#5e4b25}
+.menu-gear-teeth{stroke-width:3.35;stroke-linecap:butt}
+.menu-gear-body{fill:#a3bbf4;fill-rule:evenodd;stroke:none}
 .font-preview{border:1px solid #7993b64d;border-radius:7px;background:#1b2c49;padding:18px;margin:12px 0}
 .font-preview strong{display:block;font-size:26px;line-height:1.35;font-weight:700;margin-bottom:9px}
 .font-preview p{font-size:16px;color:#c0d1eb;margin:0;line-height:1.7;font-variant-numeric:tabular-nums}
