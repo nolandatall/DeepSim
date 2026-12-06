@@ -1,14 +1,10 @@
 import {shipBays,normalizeShipPresets} from './ship-presets.js';
 export function createShipSetup(root,onChange,{allianceOnly=false}={}){
   let mode='match',alliance='red',presets={},lastAlliance=null,lastKey='';
-  root.innerHTML='<summary>Cargo ship presets <span data-ship-part="summary"></span></summary><div class="ship-setup-content"><div><div class="ship-alliance"><button data-ship-alliance="red">Red ship</button><button data-ship-alliance="blue">Blue ship</button></div><div class="ship-diagram"><div data-ship-part="side-a" class="ship-side"></div><div class="ship-spine"><span>FIELD CENTER</span><span>Alliance wall →</span></div><div data-ship-part="side-b" class="ship-side"></div><div data-ship-part="front" class="ship-front"></div></div></div><div class="ship-preset-tools"><p>Click a bay to change its starting piece.</p><div><button data-ship-part="all-hatches" class="secondary-button">All NULL hatches</button><button data-ship-part="no-hatches" class="secondary-button">No hatches</button><button data-ship-part="default" class="text-button">Default</button></div><p data-ship-part="preset-rule" class="small-note"></p></div></div>';
+  root.innerHTML='<summary>Cargo ship presets <span data-ship-part="summary"></span></summary><div class="ship-setup-content"><div><div class="ship-alliance"><button data-ship-alliance="red">Red ship</button><button data-ship-alliance="blue">Blue ship</button></div><div class="ship-diagram"><div data-ship-part="side-a" class="ship-side"></div><div class="ship-spine"><span>Field center</span><span>Alliance wall</span></div><div data-ship-part="side-b" class="ship-side"></div><div data-ship-part="front" class="ship-front"></div></div></div><div class="ship-preset-tools"><p data-ship-part="edit-hint"></p><div><button data-ship-part="all-hatches" class="secondary-button">All NULL hatches</button><button data-ship-part="no-hatches" class="secondary-button">All cargo</button><button data-ship-part="default" class="text-button">Reset bays</button></div><p data-ship-part="preset-rule" class="small-note"></p></div></div>';
   const part=name=>root.querySelector('[data-ship-part="'+name+'"]');
   root.querySelector('.ship-alliance').hidden=allianceOnly;
-  if(allianceOnly){
-    root.querySelector('.ship-preset-tools > p').textContent='Anyone on your alliance can edit your six side bays before the match. Front bays always start with cargo.';
-    part('no-hatches').textContent='All cargo';
-    part('default').hidden=true;
-  }
+  part('default').hidden=allianceOnly;
   let busy=false;
   const change=next=>{
     if(busy)return;
@@ -36,7 +32,9 @@ export function createShipSetup(root,onChange,{allianceOnly=false}={}){
       part(bay.front?'front':bay.row===0?'side-a':'side-b').append(button);
     }
     const hatches=shipBays(alliance).filter(b=>presets[b.id]==='hatch').length;part('summary').textContent=`${alliance==='red'?'Red':'Blue'} · ${hatches} ${hatches===1?'hatch':'hatches'}`;
-    part('preset-rule').textContent=mode==='match'?'NULL hatches score 0. Preset cargo scores 3 when secured by a hatch during Sandstorm: 5 total with the new hatch. Unsecured preset cargo spills for 0 points.':'Sandbox allows empty bays, hatch panels, or cargo. Starting pieces add no sandbox points.';
+    part('no-hatches').textContent=mode==='match'?'All cargo':'Empty bays';
+    part('edit-hint').textContent=mode==='match'?'Select a side bay. Front cargo is fixed.':'Select a bay to change its piece.';
+    part('preset-rule').textContent=mode==='match'?'NULL hatches score 0. Adding a hatch over cargo in Sandstorm scores 5 total.':'Preset pieces do not score in Sandbox.';
   }
   return {render,setBusy};
 }

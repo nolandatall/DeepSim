@@ -135,7 +135,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     get('multiplayer-code-value').hidden=copyCode.hidden=!privateRoom;
     const shownCode=privateRoom?room.code:'';
     if(roomCode.textContent!==shownCode)roomCode.textContent=shownCode;
-    get('multiplayer-room-details').textContent=(options.visibility==='private'?'Private room · code required':'Public room · open join')+' · '+(options.matchType==='playoff'?'Playoff':'Qualification');
+    get('multiplayer-room-details').textContent=options.visibility==='private'?'Private room · code required':'Public room · open join';
     for(const team of ['red','blue']){
       get('multiplayer-'+team+'-count').textContent=room.roster.filter(p=>p.alliance===team&&p.connected).length+'/3 drivers';
     }
@@ -159,8 +159,8 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     if(cargoPreload.disabled!==hatchOnly)cargoPreload.disabled=hatchOnly;
     if(preload.value!==own.preload)preload.value=own.preload;
     get('room-seat-hint').textContent=room.host
-      ?'Drag drivers between seats or onto marked HAB starts. You can also select a driver and an open start.'
-      :'Drag your robot to an open HAB start on your alliance, or select a start on the map.';
+      ?'Drag drivers to seats or HAB starts, or select a driver and a start.'
+      :'Drag your robot or select an open start on your side.';
     facing.value=own.facing||'field';
     ready.textContent=own.ready?'Ready ✓':'Ready';
     ready.setAttribute('aria-pressed',String(own.ready));

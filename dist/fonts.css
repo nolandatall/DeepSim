@@ -14,3 +14,61 @@
 @media(max-width:700px){.session-label{max-width:42vw}.session-label .eyebrow{font-size:11px;letter-spacing:1px}.session-label strong{font-size:20px;max-width:none}.session-label small{font-size:13px;max-width:none}.font-preview strong{font-size:23px}.settings-row select[data-pref=font]{min-width:0;max-width:60%;width:240px}}
 
 .mode-tabs button{font-size:clamp(20px,1.6vw,26px);font-weight:800;min-height:64px;line-height:1.3;padding:14px 10px}
+
+:where(.setup,.robot-hangar,.multiplayer-screen,#auto-dialog,.replay-library,#settings-dialog)
+  :is(.primary-button,.secondary-button,.text-button,.danger-button,.dropdown-trigger){
+  font-size:clamp(.95rem,.9rem + .25vw,1.1rem);
+  font-weight:650;
+  line-height:1.35;
+}
+.setup .main-menu-button,.multiplayer-screen .main-menu-button{font-size:1rem}
+.setup-top h2,.hangar-heading h2{font-size:clamp(1.5rem,2.6vw,2rem);line-height:1.25;margin:0}
+.hangar-heading{gap:clamp(.75rem,2vw,1.5rem);padding-bottom:1rem}
+#hangar-back{min-height:44px;padding:.55rem .9rem}
+.robot-hangar #profile-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+.robot-hangar .profile-top{display:flex;flex-wrap:nowrap;gap:clamp(.45rem,1.15vw,1rem)}
+.robot-hangar .profile-top strong{font-size:clamp(1.05rem,1.4vw,1.4rem);font-weight:750;line-height:1.24}
+.robot-hangar .profile-top small{font-size:.9rem;font-weight:650;letter-spacing:0;color:#c0d2ef}
+.robot-hangar .profile-top>span{min-width:0;overflow-wrap:anywhere}
+.robot-hangar .profile-check{display:block;flex:none;font-size:1rem}
+.hangar-details h3{font-size:clamp(1.5rem,2.2vw,2rem);margin-top:0}
+#hangar-description,.chosen-robot>.muted{font-size:1rem;color:#c0d2ef;line-height:1.5}
+.chosen-robot>small{font-size:.9rem;font-weight:700}
+.hangar-capabilities>span{font-size:.95rem;color:#b9cbe8;line-height:1.35}
+.hangar-capabilities b{font-weight:650;text-align:right}
+.chosen-robot>.primary-button,.hangar-details>.primary-button{font-size:1.05rem;min-height:44px}
+
+.ship-setup>summary{font-size:1.1rem;line-height:1.35;flex-wrap:wrap;gap:.35rem .65rem}
+.ship-setup>summary>span{font-size:.85rem}
+.ship-alliance{flex-wrap:wrap}
+.ship-alliance button{font-size:1rem;font-weight:650;min-height:42px}
+.ship-diagram{grid-template-columns:minmax(0,1fr) minmax(74px,18%);grid-template-rows:auto minmax(31px,auto) auto}
+.ship-side{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ship-bay{min-width:0;overflow-wrap:anywhere;line-height:1.3}
+.ship-bay small{font-size:clamp(.8rem,.75rem + .25vw,.95rem);font-weight:650;color:#c2d2ed}
+.ship-bay strong{font-size:clamp(.85rem,.8rem + .25vw,1rem);font-weight:700}
+.ship-spine{font-size:.78rem;font-weight:650;line-height:1.35;letter-spacing:0;gap:.4rem;padding:.2rem .55rem}
+.ship-preset-tools>p,.ship-preset-tools .small-note{font-size:.95rem;color:#c1d1e9;line-height:1.5}
+.ship-preset-tools :is(.secondary-button,.text-button){font-size:.95rem;font-weight:650}
+
+#auto-dialog .auto-preview output{font-size:clamp(1rem,.9rem + .4vw,1.2rem);font-weight:750;line-height:1.35}
+#auto-dialog .auto-preview figcaption,.auto-selection summary{font-size:1rem}
+#auto-dialog .auto-command-actions button,.auto-preset-row .auto-selection-actions button{font-size:.875rem}
+.auto-selection [data-auto-selected]{font-size:.95rem}
+
+.library-heading{gap:clamp(.5rem,1.6vw,1.25rem);padding-bottom:.8rem}
+.library-heading h2{margin:0}
+.replay-list{gap:.5rem;margin-top:.7rem}
+.saved-replay{display:flex;flex-wrap:wrap;gap:.5rem 1rem;padding:.6rem .8rem}
+.saved-replay h3{margin:0 0 .25rem}
+.saved-replay-meta{display:flex;flex-wrap:wrap;gap:.15rem .85rem;color:#c1d1e9;line-height:1.4}
+.saved-replay-meta,.saved-replay-meta time{font-size:.875rem}
+.saved-replay-actions{gap:.6rem;margin:0;flex-wrap:wrap}
+.saved-replay-actions :is(.primary-button,.danger-button,.text-button){min-height:44px;padding:.4rem .75rem}
+.saved-replay-actions .primary-button{min-width:0;font-size:1.1rem;font-weight:750}
+
+@media(max-width:850px){.robot-hangar #profile-list{grid-template-columns:1fr}}
+@media(max-width:700px){
+  .multiplayer-footer :is(.primary-button,.secondary-button,.text-button){font-size:.875rem}
+  .ship-bay{gap:.25rem;padding:.4rem .2rem}
+}

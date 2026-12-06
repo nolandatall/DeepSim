@@ -169,15 +169,16 @@ function startSession(){
 
 }
 // Robot selection is its own screen, separate from match configuration.
-const robotDescription=p=>p.description+' Scoring up to L'+p.maxLevel+' · HAB L'+p.climbLevel+' · Floor hatch '+(p.floorHatch?'yes':'no');
+const robotLevels=p=>`Score L${p.maxLevel} · HAB L${p.climbLevel}`;
+const robotDescription=p=>`${p.description} ${robotLevels(p)}${p.floorHatch?' · Floor hatches':''}`;
 const robotList=$('profile-list'),originalRobotPanel=document.querySelector('.setup-robots');
 const hangar=document.createElement('section');hangar.id='robot-hangar';hangar.className='robot-hangar';hangar.hidden=true;hangar.setAttribute('aria-label','Robot selection');
-hangar.innerHTML='<div class="hangar-heading"><button id="hangar-back" class="text-button">← Back</button><div><h2>Robot hangar</h2></div><span class="pill">06 ARCHETYPES</span></div><div class="hangar-grid"><div id="hangar-list"></div><aside class="hangar-details"><span class="eyebrow gold">SELECTED ROBOT</span><h3 id="hangar-name"></h3><div class="hangar-illustration"><img id="hangar-photo" alt="Selected robot model"></div><p id="hangar-description" class="muted"></p><div id="hangar-capabilities" class="hangar-capabilities"></div><button id="use-robot" class="primary-button">Use this robot <span>→</span></button></aside></div>';
-$('world').append(hangar);$('hangar-list').append(robotList);hangar.querySelector('.pill').textContent=String(PROFILES.length).padStart(2,'0')+' ARCHETYPES';
+hangar.innerHTML='<div class="hangar-heading"><button id="hangar-back" class="secondary-button">Back</button><h2>Robot hangar</h2></div><div class="hangar-grid"><div id="hangar-list"></div><aside class="hangar-details"><h3 id="hangar-name"></h3><div class="hangar-illustration"><img id="hangar-photo" alt="Selected robot model"></div><p id="hangar-description" class="muted"></p><div id="hangar-capabilities" class="hangar-capabilities"></div><button id="use-robot" class="primary-button">Use this robot</button></aside></div>';
+$('world').append(hangar);$('hangar-list').append(robotList);
 originalRobotPanel.innerHTML='<span class="eyebrow">YOUR ROBOT</span><div class="chosen-robot"><img id="chosen-photo" class="chosen-photo" alt="Selected robot model"><strong id="chosen-name"></strong><small id="chosen-drive"></small><p id="chosen-description" class="muted"></p><button id="change-robot" class="primary-button">Change robot <span>→</span></button></div>';
 for(const p of PROFILES){
   const b=document.createElement('button');b.className='profile-button';b.dataset.profile=p.id;
-  b.innerHTML=`<div class="profile-top"><img class="robot-photo" data-photo="${p.id}" alt="${p.name} robot model"><span><strong>${p.name}</strong><small>${p.drive.toUpperCase()} · ${p.maxLevel===3?'ALL LEVELS':p.maxLevel===2?'LOW + MID':'LOW LEVEL'}</small></span><span class="profile-check">✓</span></div><p class="profile-description">${robotDescription(p)}</p>`;
+  b.innerHTML=`<div class="profile-top"><img class="robot-photo" data-photo="${p.id}" alt=""><span><strong>${p.name}</strong><small>${robotLevels(p)}</small></span><span class="profile-check" aria-hidden="true">✓</span></div>`;
   b.addEventListener('click',()=>{
     hangarSelection=p.id;
     if(hangarReturn==='multiplayer')hangarPreview=createState(p.id,hangarPreview.alliance);
@@ -193,17 +194,14 @@ function openHangar(profileId=selectedProfile,alliance=selectedAlliance){
 }
 function updateHangar(){
   const p=PROFILES.find(p=>p.id===hangarSelection),d=handlingDefaults(p);
-  let visible=0;
   for(const b of robotList.querySelectorAll('[data-profile]')){
     const active=b.dataset.profile===p.id;
     b.hidden=hangarReturn==='multiplayer'&&!!PROFILES.find(profile=>profile.id===b.dataset.profile)?.buddyCapacity;
-    if(!b.hidden)visible++;
     b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
     b.querySelector('.profile-check').style.visibility=active?'visible':'hidden';
   }
-  hangar.querySelector('.pill').textContent=String(visible).padStart(2,'0')+' ARCHETYPES';
-  $('hangar-name').textContent=p.name;$('hangar-description').textContent=robotDescription(p);$('hangar-photo').src=robotPhotos[p.id]||'';
-  $('hangar-capabilities').innerHTML=`<span>Drivetrain <b>${p.drive==='tank'?'Tank / differential':'Camera-relative swerve'}</b></span><span>Floor cargo <b>${p.floorCargo?'Yes':'No'}</b></span><span>L2 drive-off <b>${p.hab2Drop?'Yes':'No'}</b></span><span>Mechanism accuracy <b>${Math.round(p.accuracy*100)}%</b></span><span>Default drive <b>${(p.speed*d.speedScale).toFixed(2)} m/s</b></span><span>Default turn <b>${Math.round(p.turn*d.turnScale*180/Math.PI)}°/s</b></span><span>Default auto-align time <b>${(d.alignTimeScale*alignReferenceTime(p)).toFixed(2)} s</b></span>`;
+  $('hangar-name').textContent=p.name;$('hangar-description').textContent=p.description;$('hangar-photo').src=robotPhotos[p.id]||'';
+  $('hangar-capabilities').innerHTML=`<span>Drive type <b>${p.drive==='tank'?'Tank':'Swerve'}</b></span><span>Floor hatches <b>${p.floorHatch?'Yes':'No'}</b></span><span>Floor cargo <b>${p.floorCargo?'Yes':'No'}</b></span><span>L2 start <b>${p.hab2Drop?'Yes':'No'}</b></span><span>Accuracy <b>${Math.round(p.accuracy*100)}%</b></span><span>Drive speed <b>${(p.speed*d.speedScale).toFixed(2)} m/s</b></span><span>Turn speed <b>${Math.round(p.turn*d.turnScale*180/Math.PI)}°/s</b></span><span>Align time (1 m) <b>${(d.alignTimeScale*alignReferenceTime(p)).toFixed(2)} s</b></span>`;
 }
 startPicker=createStartPicker($('start-picker'),pose=>{startPose={x:pose.x,z:pose.z,heading:pose.heading};$('starting-level').value=String(pose.level);refreshPreview();});
 $('starting-level').addEventListener('change',()=>{startPose=null;refreshPreview();});

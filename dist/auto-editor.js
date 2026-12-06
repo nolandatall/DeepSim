@@ -43,7 +43,7 @@ export function createAutoEditor(dialog){
   const sequenceDialog=document.getElementById('name-auto-sequence-dialog'),
     sequenceForm=sequenceDialog.querySelector('form'),sequenceName=sequenceForm.elements.sequenceName;
   const preview=createAutoPreview(form.querySelector('.auto-preview'),()=>form.reportValidity()?normalizeAutoPlan(read()):[]);
-  dialog.addEventListener('close',()=>{if(!dialog.open)preview.reset();});
+  dialog.addEventListener('close',()=>{if(!dialog.open)preview.stop();});
   let presets=loadLibrary(storageKey),paths=loadLibrary(pathStorageKey),pathToSave;
   const selectors=new Set();
   let apply,run,selectedPreset,editingPreset,removal;

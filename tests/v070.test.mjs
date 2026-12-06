@@ -7,6 +7,7 @@ import {bodyContacts,terrainHeight} from '../dist/hab.js';
 import {hatchPickupPose} from '../dist/pickup-pose.js';
 import {createRobotModel,poseRobot} from '../dist/robot-model.js';
 import {DEPOTS} from '../dist/depots.js';
+import {fieldOverviewMarkup} from '../dist/start-picker.js';
 const advance=(s,input={},seconds=1)=>{for(let i=0;i<Math.ceil(seconds*60);i++)tick(s,input);};
 function shot(seed=1){const s=createState('elevator','red',1,'sandbox',{shotSeed:seed});s.pieces=[];const p=s.ports.find(p=>p.structure==='rocket'&&p.alliance==='red'&&p.level===1&&p.nx<0);p.hatch=true;const a=portAnchor(p,'cargo');Object.assign(s.robot,{x:a.x,z:a.z+a.nz*.91,y:0,heading:Math.atan2(-a.nx,-a.nz),held:'cargo',lift:a.y});return {s,p,other:oppositeRocketPort(s.ports,p)};}
 function createState(id='elevator',alliance='red',speed=1,mode='sandbox',options={}){return rawCreateState(id,alliance,speed,mode,{shotSeed:1,...options});}
@@ -41,6 +42,11 @@ test('an in-flight cargo reserves its destination against a second shot',()=>{
 test('each alliance has two correctly sized depots seeded with six non-overlapping cargo',()=>{
   const s=createState();assert.equal(DEPOTS.length,4);assert.equal(s.pieces.filter(p=>p.kind==='cargo').length,24);
   for(const d of DEPOTS){const cargo=s.pieces.filter(p=>p.depotId===d.id);assert.equal(cargo.length,6);assert.ok(cargo.every(p=>Math.abs(p.x-d.x)+.1651<d.length/2+.001&&Math.abs(p.z-d.z)+Math.sqrt(.1651**2-(.1651-.028575)**2)<d.width/2+.001));for(let i=0;i<6;i++)for(let j=0;j<i;j++)assert.ok(Math.hypot(cargo[i].x-cargo[j].x,cargo[i].y-cargo[j].y,(cargo[i].z-cargo[j].z)/(cargo[i].depotSquash||1))>=.3302);}
+});
+test('the field overview draws six cargo in each of the four depots',()=>{
+  const groups=[...fieldOverviewMarkup().matchAll(/<g data-field-depot="([^"]+)">(.*?)<\/g>/gs)];
+  assert.deepEqual(groups.map(([,id])=>id),DEPOTS.map(depot=>depot.id));
+  for(const [,id,markup] of groups)assert.equal([...markup.matchAll(/<circle\b/g)].length,6,id);
 });
 test('swerve accepts only the current camera reference, including old robot/field options',()=>{
   for(const old of ['robot','field','camera']){const s=createState('swerve','red',1,'sandbox',{driveFrame:old});s.pieces=[];s.driveFrame=old;Object.assign(s.robot,{x:4.2,z:0,y:0,heading:2.1});advance(s,{forward:1,referenceHeading:.6,turn:1},.2);assert.ok(Math.abs(Math.atan2(s.robot.vx,s.robot.vz)-.6)<1e-8);const clean=validateReplay({format:'deepspacesim-replay-v2',frames:[{time:s.elapsed,state:snapshot(s)}]}).frames[0].state;assert.equal(clean.driveFrame,'camera');}

@@ -1,6 +1,6 @@
 import {ROBOT_HALF_WIDTH,ROBOT_HALF_LENGTH,ROBOT_CONTACT_MARGIN} from './hab.js';
 const HW=ROBOT_HALF_WIDTH+ROBOT_CONTACT_MARGIN,HL=ROBOT_HALF_LENGTH+ROBOT_CONTACT_MARGIN;
-import {DEPOTS} from './depots.js';
+import {DEPOTS,depotCargo} from './depots.js';
 import {legalStart,defaultStart,canStartL2} from './starts.js';
 import {syncDropdown} from './dropdown.js';
 const HAB_SCALE=100,HAB_LEFT=16,HAB_TOP=15;
@@ -16,6 +16,18 @@ export function startRobot(color,title){
   </g>`;
 }
 const rect=(x,y,w,h,fill,extra='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${extra}/>`;
+export function fieldDepotMarkup(project,scale){
+  const cargo=depotCargo();
+  return DEPOTS.map(depot=>{
+    const [x,y]=project({x:depot.x-depot.length/2,z:depot.z-depot.width/2});
+    const outline=rect(x,y,depot.length*scale,depot.width*scale,'#4b5669',`stroke="${depot.side<0?'#ee3342':'#287aff'}"`);
+    const pieces=cargo.filter(piece=>piece.depotId===depot.id).map(piece=>{
+      const [cx,cy]=project({x:piece.x,z:piece.z-depot.lane*.025});
+      return `<circle cx="${cx}" cy="${cy}" r="${.12*scale}" fill="#f89b37"/>`;
+    }).join('');
+    return `<g data-field-depot="${depot.id}">${outline}${pieces}</g>`;
+  }).join('');
+}
 export function fieldOverviewMarkup(){
   let field=rect(18,9,824,412,'#3b4659','rx="5" stroke="#98acc8" stroke-width="2"');
   field+=rect(296,179.6,268,70.8,'#8591a5')+rect(428,10,4,410,'#b1c2dd');
@@ -24,11 +36,7 @@ export function fieldOverviewMarkup(){
     field+=rect(hab-60.75,133.75,121.5,162.5,color,'opacity=".42"');
     for(const z of [-3.55,3.55])field+=`<circle cx="${430+side*2.44*50}" cy="${215+z*50}" r="25" fill="${color}" stroke="#d7e0ef" stroke-width="2"/>`;
   }
-  for(const d of DEPOTS){
-    field+=rect(430+(d.x-d.length/2)*50,215+(d.z-d.width/2)*50,d.length*50,d.width*50,'#4b5669',`stroke="${d.side<0?'#ee3342':'#287aff'}"`);
-    for(let i=0;i<3;i++)field+=`<circle cx="${430+(d.x+(i-1)*.331)*50}" cy="${215+d.z*50}" r="8" fill="#f89b37"/>`;
-  }
-  return field;
+  return field+fieldDepotMarkup(fieldOverviewPoint,50);
 }
 export const fieldOverviewPoint=({x,z})=>[430+x*50,215+z*50];
 export const fieldOverviewTransform=pose=>`translate(${fieldOverviewPoint(pose).join(' ')}) rotate(${-pose.heading*180/Math.PI}) scale(50)`;
@@ -64,7 +72,7 @@ export function createStartPicker(root,onPick){
   const presets=[['l1-left','L1 · left',1,-1],['l1-center','L1 · center',1,0],['l1-right','L1 · right',1,1],['l2-left','L2 · left',2,-1],['l2-right','L2 · right',2,1]];
   root.innerHTML=`<div class="start-heading"><span class="eyebrow gold">STARTING POSITION</span><span id="start-height-label"></span></div><svg id="field-preview" viewBox="0 0 860 430" role="img" aria-label="Deep Space field preview. Drag the robot to reposition it."></svg><div class="hab-map-label"><span>Your HAB · drag robot to place</span><span class="map-key"><i></i> Legal start area</span></div><svg id="hab-map" viewBox="0 0 275 355" role="img" aria-label="Drag the robot to a highlighted legal start area. Position buttons are also available below."></svg><div id="start-presets" class="start-presets">${presets.map(([id,label])=>`<button type="button" data-start="${id}">${label}</button>`).join('')}</div><label class="option-row" for="start-heading">Facing<select id="start-heading"><option value="field">Toward field</option><option value="wall">Toward wall</option><option value="left">Left sideline</option><option value="right">Right sideline</option></select></label><p id="start-help" class="small-note"></p>`;
   const field=root.querySelector('#field-preview'),hab=root.querySelector('#hab-map'),help=root.querySelector('#start-help'),heading=root.querySelector('#start-heading');
-  function pick(pose,level){if(!legalStart(profile,alliance,pose,level)){help.textContent='That position is outside the supported start area. Choose a highlighted area or a preset.';return;}onPick({...pose,level});}
+  function pick(pose,level){if(!legalStart(profile,alliance,pose,level)){help.textContent='Choose a highlighted start or a preset.';return;}onPick({...pose,level});}
   root.querySelector('#start-presets').addEventListener('click',e=>{const p=presets.find(p=>p[0]===e.target.closest('[data-start]')?.dataset.start);if(p)pick(defaultStart(profile,alliance,p[2],p[3]),p[2]);});
   function mapPoint(event,svg){
     const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;
@@ -90,7 +98,7 @@ export function createStartPicker(root,onPick){
     const pose={x:point.x-drag.dx,z:point.z-drag.dz,heading:selection.heading};
     const preview=startDragPreview(profile,alliance,pose);
     drag.pose=preview.pose;drag.valid=preview.valid;
-    help.textContent=preview.valid?`Release to start on HAB L${preview.pose.level}.`:'Invalid start. Drop in a highlighted L1 or supported L2 area.';
+    help.textContent=preview.valid?`Release to start on HAB L${preview.pose.level}.`:'Drop inside a highlighted start.';
     drawRobot();
   }
   function finishDrag(event,cancelled=false){
@@ -99,7 +107,7 @@ export function createStartPicker(root,onPick){
     const active=drag;drag=null;active.svg.classList.remove('dragging');
     if(active.svg.hasPointerCapture(active.id))active.svg.releasePointerCapture(active.id);
     if(!cancelled&&active.valid)pick(active.pose,active.pose.level);
-    else help.textContent='Position unchanged. Drag the robot into a highlighted legal area.';
+    else help.textContent='Position unchanged. Choose a highlighted start.';
     drawRobot();
   }
   for(const svg of [hab,field]){
@@ -136,7 +144,7 @@ export function createStartPicker(root,onPick){
     hab.innerHTML=h+robot;
     }
     drawRobot();
-    help.textContent=p.hab2Drop?'L1 or L2 supported starts. L2 drive-off is enabled for this robot.':'L1 supported starts. This preset does not have an L2 drive-off capability.';
+    help.textContent=p.hab2Drop?'Starts on HAB L1 or L2.':'Starts on HAB L1 only.';
     root.querySelectorAll('[data-start]').forEach(button=>{const preset=presets.find(x=>x[0]===button.dataset.start),candidate=defaultStart(p,a,preset[2],preset[3]);button.disabled=preset[2]===2&&!canStartL2(p)||!legalStart(p,a,candidate,preset[2]);button.setAttribute('aria-pressed',String(pose.level===preset[2]&&Math.abs(pose.x-candidate.x)<.03&&Math.abs(pose.z-candidate.z)<.03));});
     heading.value=Math.abs(pose.heading+side*Math.PI/2)<.01?'field':Math.abs(pose.heading-side*Math.PI/2)<.01?'wall':Math.abs(pose.heading-Math.PI)<.01?'left':'right';
     syncDropdown(heading);

@@ -12,7 +12,7 @@
   border-radius: .35rem;
   color: #edf3ff;
   font-family: inherit;
-  font-size: .9rem;
+  font-size: clamp(.95rem,.9rem + .25vw,1.1rem);
   font-weight: 650;
   line-height: 1.35;
   text-align: left;
@@ -42,7 +42,7 @@
   border: 1px solid #607ba5;
   border-radius: .45rem;
   box-shadow: 0 .6rem 1.5rem #06091399;
-  font: 650 .9rem/1.35 var(--ui-font, Orbitron, sans-serif);
+  font: 650 .95rem/1.35 var(--ui-font, Orbitron, sans-serif);
 }
 .dropdown-menu [role="option"] {
   display: flex;
