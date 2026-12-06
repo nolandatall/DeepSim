@@ -25,7 +25,7 @@ export const fieldOverviewTransform=pose=>`translate(${fieldOverviewPoint(pose).
 export function snapStartDrop(profile,alliance,pose){
   const side=alliance==='red'?-1:1,x=side*pose.x,level=x>=7?2:1;
   if(!Number.isFinite(x)||!Number.isFinite(pose.z)||x<5.8||x>8.23||Math.abs(pose.z)>1.625)return null;
-  if(level===2&&!canStartL2(profile))return null;
+  if(level===2&&(!canStartL2(profile)||Math.abs(pose.z)<.61))return null;
   if(legalStart(profile,alliance,pose,level))return {...pose,level};
   let nearest=null,distance=.55**2;
   for(let cx=Math.max(level===2?7:5.8,x-.55);cx<=Math.min(level===2?8.2:6.99,x+.55);cx+=.025){
@@ -38,15 +38,9 @@ export function snapStartDrop(profile,alliance,pose){
   }
   return nearest;
 }
-// Clamp the preview footprint, not the pointer used to validate a drop. A cursor
-// outside the map must never turn into a valid start just because it was clamped.
-export function startDragPreview(profile,alliance,pose){
-  const candidate=snapStartDrop(profile,alliance,pose);if(candidate)return {pose:candidate,valid:true};
-  const side=alliance==='red'?-1:1,fallback=defaultStart(profile,alliance),heading=Number.isFinite(pose.heading)?pose.heading:fallback.heading;
-  const ex=HW*Math.abs(Math.cos(heading))+HL*Math.abs(Math.sin(heading)),ez=HW*Math.abs(Math.sin(heading))+HL*Math.abs(Math.cos(heading)),margin=.025;
-  const x=Number.isFinite(pose.x)?side*pose.x:side*fallback.x,z=Number.isFinite(pose.z)?pose.z:fallback.z;
-  const boundedX=Math.max(5.8+ex+margin,Math.min(8.23-ex-margin,x)),boundedZ=Math.max(-1.625+ez+margin,Math.min(1.625-ez-margin,z));
-  return {pose:{x:side*boundedX,z:boundedZ,heading,level:boundedX>=7?2:1},valid:false};
+export function startDragPreview(profile,alliance,pose,lastLegal){
+  const candidate=snapStartDrop(profile,alliance,pose);
+  return {pose:candidate??lastLegal,blocked:!candidate};
 }
 export function createStartPicker(root,onPick){
   let profile,alliance,selection,lastKey='',backgroundKey='',drag=null;
@@ -64,38 +58,38 @@ export function createStartPicker(root,onPick){
   }
   function drawRobot(){
     if(!selection)return;
-    const pose=drag?.pose||selection,stroke=drag?(drag.valid?'#39ff14':'#ff5353'):'#ffe5a2';
+    const pose=drag?.pose||selection,stroke=drag?'#39ff14':'#ffe5a2';
     const fg=field.querySelector('[data-start-robot]'),hg=hab.querySelector('[data-start-robot]');
     if(!fg||!hg)return;
     const angle=-pose.heading*180/Math.PI;
     fg.setAttribute('transform',fieldOverviewTransform(pose));
     hg.setAttribute('transform',`translate(${HAB_LEFT+(pose.x-habOrigin(alliance))*HAB_SCALE} ${habZ(pose.z)}) rotate(${angle}) scale(${HAB_SCALE})`);
     for(const robot of [fg,hg])robot.querySelector('[data-bumper]').setAttribute('stroke',stroke);
-    root.querySelector('#start-height-label').textContent=drag&&!drag.valid?'Invalid start':`HAB L${pose.level}`;
+    root.querySelector('#start-height-label').textContent=`HAB L${pose.level}`;
   }
   function moveDrag(event){
     if(!drag||event.pointerId!==drag.id)return;
     const point=mapPoint(event,drag.svg);if(!point)return;
     const pose={x:point.x-drag.dx,z:point.z-drag.dz,heading:selection.heading};
-    const preview=startDragPreview(profile,alliance,pose);
-    drag.pose=preview.pose;drag.valid=preview.valid;
-    help.textContent=preview.valid?`Release to start on HAB L${preview.pose.level}.`:'Drop inside a highlighted start.';
-    drawRobot();
+    const preview=startDragPreview(profile,alliance,pose,drag.pose);
+    if(preview.pose!==drag.pose){drag.pose=preview.pose;drawRobot();}
+    const hint=preview.blocked?'The robot stays on the last legal start.':`Release to start on HAB L${preview.pose.level}.`;
+    if(help.textContent!==hint)help.textContent=hint;
   }
   function finishDrag(event,cancelled=false){
     if(!drag||event.pointerId!==drag.id)return;
     if(!cancelled)moveDrag(event);
     const active=drag;drag=null;active.svg.classList.remove('dragging');
     if(active.svg.hasPointerCapture(active.id))active.svg.releasePointerCapture(active.id);
-    if(!cancelled&&active.valid)pick(active.pose,active.pose.level);
-    else help.textContent='Position unchanged. Choose a highlighted start.';
+    if(!cancelled)pick(active.pose,active.pose.level);
+    help.textContent=canStartL2(profile)?'Starts on HAB L1 or L2.':'Starts on HAB L1 only.';
     drawRobot();
   }
   for(const svg of [hab,field]){
     svg.addEventListener('pointerdown',event=>{
       if(drag||!event.isPrimary||event.button!==0||!event.target.closest('[data-start-robot]'))return;
       const point=mapPoint(event,svg);if(!point)return;event.preventDefault();
-      drag={id:event.pointerId,svg,dx:point.x-selection.x,dz:point.z-selection.z,pose:{...selection},valid:true};
+      drag={id:event.pointerId,svg,dx:point.x-selection.x,dz:point.z-selection.z,pose:selection};
       svg.setPointerCapture(event.pointerId);svg.classList.add('dragging');drawRobot();
     });
     svg.addEventListener('pointermove',moveDrag);
@@ -107,7 +101,8 @@ export function createStartPicker(root,onPick){
   window.addEventListener('blur',cancelDrag);document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelDrag();});
   heading.addEventListener('change',()=>{const side=alliance==='red'?-1:1,angle=heading.value==='field'?-side*Math.PI/2:heading.value==='wall'?side*Math.PI/2:heading.value==='left'?Math.PI:0;pick({...selection,heading:angle},selection.level);});
   return {render(p,a,pose){
-    profile=p;alliance=a;selection=pose;const key=JSON.stringify([p.id,a,pose]);if(key===lastKey)return;lastKey=key;
+    const key=JSON.stringify([p.id,a,pose]);if(key===lastKey)return;lastKey=key;
+    cancelDrag();profile=p;alliance=a;selection=pose;
     const side=a==='red'?-1:1,color=a==='red'?'#ee3342':'#287aff';
     const nextBackground=JSON.stringify([p.id,p.hab2Drop,p.buddyCapacity,a,pose.heading]);
     if(nextBackground!==backgroundKey){backgroundKey=nextBackground;
