@@ -55,6 +55,16 @@
 .ship-front .ship-bay small{white-space:nowrap}
 .ship-bay strong{font-size:clamp(.85rem,.8rem + .25vw,1rem);font-weight:700}
 .hatch>.bay-piece{width:1.45rem;height:1.45rem;border:0}
+.cargo>.bay-piece{
+  position:relative;overflow:hidden;width:1.45rem;height:1.45rem;border-color:#f3ad64;
+  background:radial-gradient(circle at 32% 24%,#ffda9b,#ffac4b 28%,#eb7f22 63%,#ad4916);
+  box-shadow:inset -2px -2px 4px #8d381a66,0 1px 2px #111b2a88;
+}
+.cargo>.bay-piece::before,.cargo>.bay-piece::after{
+  content:'';position:absolute;border-radius:50%;transform:rotate(-29deg);
+}
+.cargo>.bay-piece::before{inset:-18% 23%;border-inline:1px solid #95421bb3}
+.cargo>.bay-piece::after{inset:23% -12% 31%;border-bottom:1px solid #95421bb3}
 .bay-piece canvas,.piece-icon canvas{display:block;width:100%;height:100%}
 .piece-icon{flex:none;width:1.65rem;height:1.65rem;display:grid;place-items:center;color:#91a8ce}
 .piece-icon[data-kind="cargo"]{color:#ff913d}
