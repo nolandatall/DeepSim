@@ -8,6 +8,7 @@ import {canStartL2} from './starts.js';
 import {createLobbyLineup} from './lobby-lineup.js';
 import {createShipSetup} from './ship-setup.js';
 import {loadMultiplayerRobot,saveMultiplayerRobot} from './setup-preferences.js';
+import {syncDropdown} from './dropdown.js';
 
 const SERVER_POLL_MS=25;
 const pollingLanes=['regular','extra','third','fourth','fifth','sixth'];
@@ -84,6 +85,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     shipSetup.setBusy(value);
     autoPresetPicker.inert=value;
     for(const control of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,startLevel,preload,shuffle,randomize,practice,auto,optionsButton])control.disabled=value;
+    for(const control of [alliance,facing,startLevel,preload])syncDropdown(control);
     if(seat&&room)lineup.update(room,value);
     if(!value&&room)start.disabled=!canStart();
   }
@@ -164,6 +166,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     ready.setAttribute('aria-pressed',String(own.ready));
     for(const option of alliance.options)option.disabled=option.value!==own.alliance
       &&room.roster.filter(p=>p.alliance===option.value).length>=3;
+    for(const control of [alliance,facing,startLevel,preload])syncDropdown(control);
     const readyCount=room.roster.filter(p=>p.connected&&p.ready).length;
     const connected=room.roster.filter(p=>p.connected).length;
     get('multiplayer-start-note').textContent=readyCount+'/'+connected+' ready · '+(room.host?'You can start with any lineup.':'Waiting for the host.');
@@ -490,7 +493,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   optionsButton.onclick=()=>{
     for(const [name,value] of Object.entries(roomOptions(room?.options))){
       const control=optionsForm.elements.namedItem(name);
-      if(control)control.value=value;
+      if(control){control.value=value;syncDropdown(control);}
     }
     get('room-options-error').hidden=true;
     optionsDialog.showModal();

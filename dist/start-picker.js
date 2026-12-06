@@ -2,6 +2,7 @@ import {ROBOT_HALF_WIDTH,ROBOT_HALF_LENGTH,ROBOT_CONTACT_MARGIN} from './hab.js'
 const HW=ROBOT_HALF_WIDTH+ROBOT_CONTACT_MARGIN,HL=ROBOT_HALF_LENGTH+ROBOT_CONTACT_MARGIN;
 import {DEPOTS} from './depots.js';
 import {legalStart,defaultStart,canStartL2} from './starts.js';
+import {syncDropdown} from './dropdown.js';
 const HAB_SCALE=100,HAB_LEFT=16,HAB_TOP=15;
 const habOrigin=alliance=>alliance==='red'?-8.23:5.8;
 const habZ=z=>HAB_TOP+(z+1.625)*HAB_SCALE;
@@ -138,5 +139,6 @@ export function createStartPicker(root,onPick){
     help.textContent=p.hab2Drop?'L1 or L2 supported starts. L2 drive-off is enabled for this robot.':'L1 supported starts. This preset does not have an L2 drive-off capability.';
     root.querySelectorAll('[data-start]').forEach(button=>{const preset=presets.find(x=>x[0]===button.dataset.start),candidate=defaultStart(p,a,preset[2],preset[3]);button.disabled=preset[2]===2&&!canStartL2(p)||!legalStart(p,a,candidate,preset[2]);button.setAttribute('aria-pressed',String(pose.level===preset[2]&&Math.abs(pose.x-candidate.x)<.03&&Math.abs(pose.z-candidate.z)<.03));});
     heading.value=Math.abs(pose.heading+side*Math.PI/2)<.01?'field':Math.abs(pose.heading-side*Math.PI/2)<.01?'wall':Math.abs(pose.heading-Math.PI)<.01?'left':'right';
+    syncDropdown(heading);
   }};
 }

@@ -1,5 +1,6 @@
 import {AUTO_ACTIONS,AUTO_DIRECTIONS,AUTO_MAX_COMMANDS,AUTO_MAX_TICKS,AUTO_TICK_RATE,autoCommandTicks,autoPathTicks,isFullAutoRecording,normalizeAutoPlan} from './auto-plan.js';
 import {createAutoPreview} from './auto-preview.js';
+import {enhanceDropdown} from './dropdown.js';
 
 const storageKey='deepsim-auto-presets-v1';
 const pathStorageKey='deepsim-auto-paths-v1';
@@ -120,6 +121,7 @@ export function createAutoEditor(dialog){
           action:type==='action'?key:type==='combined'?step.action:''};
       };
       row.append(command,time);
+      enhanceDropdown(command);
     }
     const tools=document.createElement('div');
     tools.className='auto-command-actions';
@@ -240,7 +242,7 @@ export function createAutoEditor(dialog){
   add.onclick=()=>{
     const remaining=maxSeconds-minimumSeconds(read());
     append({duration:Math.min(1,Math.floor(remaining*10+1e-8)/10),drive:'wait',action:''});
-    rows.lastElementChild.querySelector('select').focus();
+    enhanceDropdown(rows.lastElementChild.querySelector('select')).focus();
   };
   rows.oninput=update;
   function refreshPaths(){

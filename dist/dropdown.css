@@ -1,0 +1,65 @@
+.dropdown { display: inline-flex; min-width: 0; max-width: 100%; }
+.dropdown-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+  width: 100%;
+  min-height: 2.55rem;
+  padding: .5rem .7rem;
+  background: #172844;
+  border: 1px solid #607ba5;
+  border-radius: .35rem;
+  color: #edf3ff;
+  font-family: inherit;
+  font-size: .9rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.dropdown-trigger::after {
+  content: '';
+  flex: none;
+  width: .42rem;
+  height: .42rem;
+  border: solid #c5d5f0;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-.12rem) rotate(45deg);
+}
+.dropdown-trigger[aria-expanded="true"] { border-color: #f3c967; }
+.dropdown-trigger[aria-expanded="true"]::after { transform: translateY(.12rem) rotate(225deg); }
+.dropdown-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: .3rem;
+  max-height: min(var(--dropdown-room, 16rem), 16rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #111d34;
+  color: #dce8ff;
+  border: 1px solid #607ba5;
+  border-radius: .45rem;
+  box-shadow: 0 .6rem 1.5rem #06091399;
+  font: 650 .9rem/1.35 var(--ui-font, Orbitron, sans-serif);
+}
+.dropdown-menu [role="option"] {
+  display: flex;
+  align-items: center;
+  min-height: 2.3rem;
+  padding: .3rem .55rem;
+  border: 1px solid transparent;
+  border-radius: .25rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.dropdown-menu [aria-selected="true"] { background: #354767; color: #ffe3a6; }
+.dropdown-menu .active, .dropdown-menu [aria-disabled="false"]:hover { border-color: #8eaff2; }
+.dropdown-menu [aria-disabled="true"] { opacity: .45; cursor: default; }
+.option-row > .dropdown { max-width: 55%; }
+.settings-row > .dropdown { flex: 0 1 13rem; }
+.replay-speed > .dropdown { width: 5.75rem; }
+.replay-speed .dropdown-trigger { padding-inline: .45rem; }
+.room-entry-options .dropdown, .room-options-fields .dropdown, .multiplayer-choices .dropdown { width: 100%; }
+.room-entry-options .dropdown, .room-options-fields .dropdown { margin-top: .35rem; }

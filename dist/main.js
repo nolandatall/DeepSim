@@ -1,5 +1,6 @@
 import {createAutoEditor} from './auto-editor.js';
 import {createAutoTest} from './auto-test.js';
+import {closeDropdown,enhanceDropdowns,syncDropdown} from './dropdown.js';
 import {autoControls} from './auto-plan.js';
 import {createLiveView} from './live-view.js';
 import {createFramePacer} from './frame-pacing.js';
@@ -60,6 +61,7 @@ const newRecordingId=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValue
 const formatTime=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 function toast(text,tone='neutral'){$('toast').dataset.tone=tone;$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').hidden=true,4200);}
 function setScreen(value){
+  closeDropdown();
   screen=value;document.body.dataset.screen=value;
   $('viewport').inert=value==='multiplayer';
   $('viewport').setAttribute('aria-hidden',String(value==='multiplayer'));
@@ -518,6 +520,7 @@ function updateUI(){
   $('setup-note').hidden=!chosen.buddyCapacity;
   $('setup-note').textContent=chosen.buddyCapacity?'Face your alliance wall in the center HAB lane. Press B to board partners, then H to lift.':'';
   $('start-session').firstChild.textContent=sandbox?'Enter sandbox ':'Enter match ';for(const id of ['preload','sandstorm-view'])$(id).disabled=sandbox;$('preload').querySelector('option[value=cargo]').disabled=chosen.hatchOnly;$('starting-level').querySelector('option[value="2"]').disabled=!chosen.hab2Drop;startPicker?.render(chosen,selectedAlliance,{x:preview.robot.x,z:preview.robot.z,heading:preview.robot.heading,level:preview.startingLevel});
+  for(const id of ['preload','sandstorm-view','starting-level'])syncDropdown($(id));
   shipSetup?.render(selectedMode,selectedAlliance,shipPresets);
   }
   $('fps-hud').hidden=!settings.get().showFps;$('fps-hud').textContent=(scene?.performance().fps||0)+' FPS';touchControls.hidden=!settings.get().touch||screen!=='game'||!!replay;
@@ -616,6 +619,7 @@ function updateUI(){
 
   $('replay-player').hidden=!replay;
   if(replay){$('replay-speed').value=String(replaySpeed);$('replay-slider').value=String(Math.round(replayClock*1000));$('replay-time').value=formatTime(replayClock);$('replay-play').textContent=replayPlaying?'Ⅱ':'▶';$('replay-play').setAttribute('aria-label',replayPlaying?'Pause replay':'Play replay');}
+  if(replay)syncDropdown($('replay-speed'));
   updateKeyHints();
 }
 function applySettings(prefs,persisted){input.clear();playCue('phase',prefs.volume);scene?.resetOverview();updateUI();if(!persisted)toast('Settings applied for this visit; browser storage is unavailable.');}
@@ -648,6 +652,7 @@ function releaseTouch(e){const code=touchPointers.get(e.pointerId);touchPointers
 for(const event of ['pointerup','pointercancel','lostpointercapture'])touchControls.addEventListener(event,releaseTouch);
 loadHandling(selectedProfile);
 $('preload').value=rememberedSetup.preload;$('starting-level').value=String(rememberedSetup.startingLevel);$('sandstorm-view').value=rememberedSetup.sandstormView;
+enhanceDropdowns(document);
 refreshPreview();
 try{scene=createScene($('viewport'),state);robotPhotos=scene.thumbnails(PROFILES);document.querySelectorAll('[data-photo]').forEach(img=>img.src=robotPhotos[img.dataset.photo]);}catch(error){console.error(error);$('renderer-error').hidden=false;}
 updateHangar();updateUI();let previous=performance.now(),lastRenderAt=0,accumulator=0,uiElapsed=0,settleUntil=0;
