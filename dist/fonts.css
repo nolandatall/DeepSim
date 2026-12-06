@@ -47,6 +47,10 @@
 .ship-bay{min-width:0;overflow-wrap:anywhere;line-height:1.3}
 .ship-bay small{font-size:clamp(.8rem,.75rem + .25vw,.95rem);font-weight:650;color:#c2d2ed}
 .ship-bay strong{font-size:clamp(.85rem,.8rem + .25vw,1rem);font-weight:700}
+.hatch>.bay-piece{width:1.45rem;height:1.45rem;border:0}
+.bay-piece canvas,.piece-icon canvas{display:block;width:100%;height:100%}
+.piece-icon{flex:none;width:1.65rem;height:1.65rem;display:grid;place-items:center;color:#91a8ce}
+.piece-icon[data-kind="cargo"]{color:#ff913d}
 .ship-spine{font-size:.78rem;font-weight:650;line-height:1.35;letter-spacing:0;gap:.4rem;padding:.2rem .55rem}
 .ship-preset-tools>p,.ship-preset-tools .small-note{font-size:.95rem;color:#c1d1e9;line-height:1.5}
 .ship-preset-tools :is(.secondary-button,.text-button){font-size:.95rem;font-weight:650}

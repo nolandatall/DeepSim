@@ -22,6 +22,7 @@ import {replayPhaseMarkers} from './replay-timeline.js';
 import {PROFILES,createState,createRoomMatch,tick,tickRoomMatch,collect,place,drop,changeLevel,cycleClimbMode,finishPractice,startClimb,deployBuddies,targetStatus,profileFor,snapshot,validateReplay,habLevel,frozen,portLabel} from './engine.js';
 import {normalizeShipPresets} from './ship-presets.js';
 import {createShipSetup} from './ship-setup.js';
+import {createHatchIcon} from './hatch-model.js';
 import {saveReplay} from './replay-store.js';
 import {createReplayLibrary} from './replay-library.js';
 import {createStartPicker} from './start-picker.js';
@@ -589,7 +590,11 @@ function updateUI(){
   $('camera-button').disabled=storm;
   $('score-key-hint').textContent=status.defenseShot?'SHOOT CARGO':status.manualShip?'RELEASE CARGO':r.held==='cargo'&&status.port?.structure==='ship'?'SHOOT CARGO':'ALIGN & SCORE';
   $('blind-veil').hidden=!(storm&&s.sandstormView==='blind');
-  $('held-icon').textContent=r.held==='hatch'?'◉':r.held==='cargo'?'●':'○';$('held-icon').style.color=r.held==='cargo'?'#ff913d':r.held==='hatch'?'#fff8d1':'#91a8ce';
+  const heldIcon=$('held-icon'),heldKind=r.held||'empty';
+  if(heldIcon.dataset.kind!==heldKind){
+    heldIcon.dataset.kind=heldKind;
+    heldIcon.replaceChildren(heldKind==='hatch'?createHatchIcon():heldKind==='cargo'?'●':'○');
+  }
   $('held-label').textContent=r.held==='hatch'?'Hatch panel held':r.held==='cargo'?'Cargo held':s.action?.type==='shoot'?'Preparing shot…':s.action||s.assist?.type==='station'?'Intaking…':'Empty intake';$('piece-label').textContent=(s.selectedPiece==='hatch'?'Hatch panel':'Cargo')+' selected · K to switch';
   document.querySelectorAll('[data-piece]').forEach(b=>{const active=b.dataset.piece===s.selectedPiece;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||stopped||p.hatchOnly&&b.dataset.piece==='cargo';});
   document.querySelectorAll('[data-level]').forEach(b=>{const active=Number(b.dataset.level)===r.level;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));b.disabled=!!replay||stopped||Number(b.dataset.level)>p.maxLevel;});

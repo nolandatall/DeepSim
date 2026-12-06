@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.js';
 import {batchStaticGeometry} from './static-batch.js';
 export const HATCH_DIMENSIONS={outer:.2413,inner:.0762,thickness:.0047625,tapeInner:.2159};
 export const HATCH_COLORS={yellow:'#f5cd13',charcoal:'#344347',year:'#d1d23b',tape:'#f4f3e9',glass:'#d6e2df'};
-export function createHatchTexture(){
+function createHatchArtwork(){
  const c=document.createElement('canvas');c.width=c.height=512;const ctx=c.getContext('2d'),u=512/(2*HATCH_DIMENSIONS.outer),colors=HATCH_COLORS;
  ctx.translate(256,256);ctx.scale(u,-u);ctx.lineCap='butt';
  const ring=(radius,width,color)=>{ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();};
@@ -15,7 +15,20 @@ export function createHatchTexture(){
  ctx.strokeStyle='#cdd1c9';ctx.lineWidth=.0007;for(let i=0;i<60;i++){const a=i*Math.PI/30;ctx.beginPath();ctx.moveTo(Math.cos(a)*.219,Math.sin(a)*.219);ctx.lineTo(Math.cos(a)*.2408,Math.sin(a)*.2408);ctx.stroke();}
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=colors.year;ctx.font='bold 43px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
  for(const angle of [0,Math.PI]){ctx.save();ctx.translate(256,256);ctx.rotate(angle);ctx.fillText('2019',0,-.157*u);ctx.restore();}
- const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;return texture;
+ return c;
+}
+export function createHatchTexture(){
+ const texture=new THREE.CanvasTexture(createHatchArtwork());texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;return texture;
+}
+let iconArtwork;
+export function createHatchIcon(){
+ iconArtwork??=createHatchArtwork();
+ const icon=document.createElement('canvas');icon.width=icon.height=96;icon.setAttribute('aria-hidden','true');
+ const ctx=icon.getContext('2d');
+ ctx.beginPath();ctx.arc(48,48,46,0,Math.PI*2);ctx.arc(48,48,46*HATCH_DIMENSIONS.inner/HATCH_DIMENSIONS.outer,0,Math.PI*2,true);
+ ctx.fillStyle='rgba(214,226,223,.35)';ctx.fill();
+ ctx.drawImage(iconArtwork,2,2,92,92);
+ return icon;
 }
 export function createHatchFactory({mat,texture=createHatchTexture()}){
  const d=HATCH_DIMENSIONS,shape=new THREE.Shape();shape.absarc(0,0,d.outer,0,Math.PI*2);const hole=new THREE.Path();hole.absarc(0,0,d.inner,0,Math.PI*2,true);shape.holes.push(hole);

@@ -1,4 +1,5 @@
 import {shipBays,normalizeShipPresets} from './ship-presets.js';
+import {createHatchIcon} from './hatch-model.js';
 export function createShipSetup(root,onChange,{allianceOnly=false}={}){
   let mode='match',alliance='red',presets={},lastAlliance=null,lastKey='';
   root.innerHTML='<summary>Cargo ship presets <span data-ship-part="summary"></span></summary><div class="ship-setup-content"><div><div class="ship-alliance"><button data-ship-alliance="red">Red ship</button><button data-ship-alliance="blue">Blue ship</button></div><div class="ship-diagram"><div data-ship-part="side-a" class="ship-side"></div><div class="ship-spine"><span>Field center</span><span>Alliance wall</span></div><div data-ship-part="side-b" class="ship-side"></div><div data-ship-part="front" class="ship-front"></div></div></div><div class="ship-preset-tools"><p data-ship-part="edit-hint"></p><div><button data-ship-part="all-hatches" class="secondary-button">All NULL hatches</button><button data-ship-part="no-hatches" class="secondary-button">All cargo</button><button data-ship-part="default" class="text-button">Reset bays</button></div><p data-ship-part="preset-rule" class="small-note"></p></div></div>';
@@ -29,6 +30,7 @@ export function createShipSetup(root,onChange,{allianceOnly=false}={}){
       const value=presets[bay.id],button=document.createElement('button');button.className=`ship-bay ${value}`;button.dataset.bay=bay.id;const required=mode==='match'&&bay.front;button.toggleAttribute('data-required',required);button.disabled=busy||required;
       button.setAttribute('aria-label',`${alliance==='red'?'Red':'Blue'} ${bay.label}: ${value==='hatch'?'NULL hatch panel (0 pts)':value==='cargo'?'Cargo':'Empty'}${required?' (required)':''}`);
       button.innerHTML=`<small>${bay.label}</small><span class="bay-piece" aria-hidden="true"></span>${value==='hatch'?'<strong>NULL</strong>':value==='empty'?'<strong>Empty</strong>':''}`;
+      if(value==='hatch')button.querySelector('.bay-piece').append(createHatchIcon());
       part(bay.front?'front':bay.row===0?'side-a':'side-b').append(button);
     }
     const hatches=shipBays(alliance).filter(b=>presets[b.id]==='hatch').length;part('summary').textContent=`${alliance==='red'?'Red':'Blue'} · ${hatches} ${hatches===1?'hatch':'hatches'}`;
