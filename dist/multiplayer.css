@@ -49,8 +49,9 @@ button.main-menu-button:hover { background: #513c24; color: #fff1cf; }
 .multiplayer-room-code span { display: block; font-size: .77rem; color: #c3d1ec; }
 .multiplayer-room-code strong { color: #ffd371; font: bold 1.3rem/1.4 monospace; letter-spacing: .12em; user-select: text; }
 #multiplayer-copy-code { padding: .5rem .7rem; font-size: .82rem; }
-.multiplayer-entry-grid, .multiplayer-roster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-.multiplayer-entry-grid { max-width: 56rem; }
+.multiplayer-entry-grid, .multiplayer-roster { display: grid; gap: 1rem; }
+.multiplayer-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.multiplayer-entry-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr)); max-width: 65rem; }
 .multiplayer-card {
   min-width: 0;
   padding: 1.2rem;
@@ -163,6 +164,7 @@ button.main-menu-button:hover { background: #513c24; color: #fff1cf; }
 }
 
 .room-entry-options, .room-options-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; margin-top: .8rem; }
+.room-entry-options { grid-template-columns: minmax(0, 1fr) minmax(17rem, 1.2fr); }
 .room-entry-options input, .room-entry-options select, .room-options-fields input, .room-options-fields select { width: 100%; margin-top: .35rem; }
 .multiplayer-directory { margin-top: 1.45rem; max-width: 56rem; }
 .multiplayer-directory header, .room-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; }
@@ -214,7 +216,7 @@ button.main-menu-button:hover { background: #513c24; color: #fff1cf; }
   .multiplayer-lobby-grid { grid-template-columns: 1fr; }
 }
 @media(max-width:550px) {
-  .room-entry-options, .room-options-fields { grid-template-columns: 1fr; }
+  .room-entry-options, .room-options-fields { grid-template-columns: minmax(0, 1fr); }
   .multiplayer-directory li { grid-template-columns: minmax(0,1fr) auto; }
   .room-list-detail { grid-row: 2; }
 }
