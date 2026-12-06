@@ -49,6 +49,7 @@ const targetIndicator=createTargetIndicator($('target-bearing'),$('target-distan
 let screen='menu',selectedProfile=rememberedSetup.profileId,selectedAlliance=rememberedSetup.alliance,selectedMode=rememberedSetup.mode,cameraMode='follow',sessionMode='sandbox';
 let state=createState(),preview=createState(),hasSession=false,pauseActive=false,scene,lastNoticeId=0;
 let autoTest=null;
+const autoRecordingModes=['full','record','segment'];
 let replaySampler=null,replayVisual=null,replaySpeed=1;
 let frames=[],lastCaptured=-1,replay=null,replayIndex=0,replayClock=0,replayPlaying=false,wasPlayingOnExit=false;
 let hangarReturn='setup',hangarSelection=selectedProfile,hangarPreview,toastTimeout;
@@ -111,7 +112,7 @@ const sequenceNameDialog=$('name-auto-sequence-dialog');
 function requestAutoExit(){
   if(!autoTest||autoExitDialog.open)return;
   if(autoTest.fromPreset||autoTest.mode==='path-preview'){exitAutoTest();return;}
-  const recording=['full','record','segment'].includes(autoTest.mode);
+  const recording=autoRecordingModes.includes(autoTest.mode);
   input.clear();accumulator=0;
   $('auto-exit-title').textContent=recording?'Discard this recording?':'End this auto preview?';
   $('auto-exit-note').textContent=recording?'This take will be lost. Your command sequence will stay in the editor.':
@@ -385,7 +386,7 @@ window.addEventListener('keydown',e=>{
   }
   if(pauseActive)return;
   if(screen!=='game'||e.target?.matches?.('select,input,textarea,[contenteditable="true"]'))return;
-  if(e.key==='Enter'&&(autoTest?.mode==='segment'||autoTest?.mode==='full')){
+  if(e.key==='Enter'&&autoRecordingModes.includes(autoTest?.mode)){
     if(e.target?.closest?.('button,a[href],summary'))return;
     e.preventDefault();
     if(!e.repeat)toggleRecordingPause();
@@ -400,7 +401,7 @@ window.addEventListener('keydown',e=>{
   if((starting()||frozen(state))&&code!=='Backquote')return;
   performAction(code);
 });
-function performAction(code){if(screen!=='game'||replay||pauseActive||settings.isOpen())return;if(code==='Tab'){if(state.phase!=='sandstorm')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}if(code==='Backquote'){restart();return;}if(code==='Space'&&autoTest?.mode==='record'){toggleRecordingPause();return;}if(starting()||frozen(state)||(!autoTest&&autoControls(state)))return;
+function performAction(code){if(screen!=='game'||replay||pauseActive||settings.isOpen())return;if(code==='Tab'){if(state.phase!=='sandstorm')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);return;}if(code==='Backquote'){restart();return;}if(starting()||frozen(state)||(!autoTest&&autoControls(state)))return;
   if(code==='KeyE')act(()=>collect(state),'intake');if(code==='Space')act(()=>place(state),'score');if(code==='KeyQ')act(()=>drop(state),'drop');if(code==='KeyH')act(()=>startClimb(state),'climb');
   if(code==='KeyB')act(()=>deployBuddies(state));
   if(code==='KeyC'&&profileFor(state).climbLevel>=3)act(()=>cycleClimbMode(state),'climb-mode');
@@ -550,9 +551,6 @@ function updateUI(){
     const pauseButton=$('auto-test-pause');
     pauseButton.hidden=watching||run.done;
     pauseButton.querySelector('span').textContent=actionRecording?(run.paused?'Resume recording':'Pause recording'):(run.paused?'Resume path':'Pause path');
-    const pauseKey=pauseButton.querySelector('kbd');
-    pauseKey.dataset.control=actionRecording?'':'Space';
-    pauseKey.textContent=actionRecording?'Enter':keyName(settings.get().keys.Space);
     timerText.textContent=run.time.toFixed(1)+' s';
     clockProgress.style.transform='scaleX('+Math.max(0,1-run.time/15)+')';
     $('auto-test-finish').hidden=!run.path;
