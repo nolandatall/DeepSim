@@ -217,10 +217,12 @@ function replace(room,player,message,now,randomHex){
       drivers.forEach((p,i)=>{
         const profile=profiles[Math.floor(random()*profiles.length)], defaults=handlingDefaults(profile);
         const vary=value=>Number((value*(.85+random()*.30)).toFixed(2));
+        const handling=message.advancedHandling===true
+          ?normalizeHandling(profile,Object.fromEntries(Object.entries(defaults).map(([key,value])=>[key,vary(value)])))
+          :defaults;
         resetStart(p);
         Object.assign(p,{alliance:TEAMS[i%2],slot:Math.floor(i/2),ready:false,profileId:profile.id,
-          preload:normalizePreload(p.preload??room.options?.preload,profile),
-          handling:normalizeHandling(profile,Object.fromEntries(Object.entries(defaults).map(([key,value])=>[key,vary(value)])))});
+          preload:normalizePreload(p.preload??room.options?.preload,profile),handling});
       });
       room.players=drivers;
       return {member:player,dirty:true};

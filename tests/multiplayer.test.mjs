@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {createMemoryRoomStore,createRoomAPI} from '../multiplayer-room.mjs';
-import {CARGO_RADIUS,createRoomMatch,createState,keepRoomBumpersApart,tick,tickRoomMatch,newPiece,predictRoomDrive,portAnchor,robotBlocked,targetStatus,wrap} from '../dist/engine.js';
+import {CARGO_RADIUS,createRoomMatch,createState,keepRoomBumpersApart,tick,tickRoomMatch,newPiece,predictRoomDrive,portAnchor,profileFor,robotBlocked,targetStatus,wrap} from '../dist/engine.js';
+import {handlingDefaults} from '../dist/handling-presets.js';
 import {createMultiplayerView} from '../dist/multiplayer-view.js';
 import {createMultiplayerQuality} from '../dist/multiplayer-quality.js';
 import {shipCargoRest} from '../dist/ship-layout.js';
@@ -11,9 +12,9 @@ import {unpackRoomPorts} from '../dist/room-ports.js';
 import {shipBays} from '../dist/ship-presets.js';
 import {groundPose} from '../dist/hab.js';
 
-function endpoints(store=createMemoryRoomStore()){
+function endpoints(store=createMemoryRoomStore(),randomHex=size=>randomBytes(size).toString('hex')){
   let now=0;
-  const handle=createRoomAPI(store,{clock:()=>now,randomHex:size=>randomBytes(size).toString('hex')});
+  const handle=createRoomAPI(store,{clock:()=>now,randomHex});
   async function post(body){
     const response=await handle(new Request('http://localhost/api/multiplayer',{
       method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)
@@ -974,14 +975,17 @@ test('alliance practice uses independent fields and returns to the lobby with th
 });
 
 test('randomized handling is used by the authoritative match and transfers through a direct roster',async()=>{
-  const {post,from}=endpoints();
+  const {post,from}=endpoints(undefined,size=>size===3?'000000':randomBytes(size).toString('hex'));
   const host=await post({type:'create',direct:true,server:true});
   const guest=await post({type:'join',code:host.code,direct:true,server:true});
   assert.equal((await from(guest,'randomize')).status,403);
-  const randomized=await from(host,'randomize');
+  await from(host,'randomize',{advancedHandling:true});
+  const standard=await from(host,'randomize');
+  for(const driver of standard.roster)assert.deepEqual(driver.handling,handlingDefaults(profileFor(driver)));
+  const randomized=await from(host,'randomize',{advancedHandling:true});
   assert.equal(new Set(randomized.roster.map(p=>p.alliance)).size,2);
   const setup=randomized.roster.find(p=>p.id===host.seatId);
-  assert.ok(setup.handling.massKg>=35);
+  assert.notDeepEqual(setup.handling,handlingDefaults(profileFor(setup)));
   const autoPlan=[{duration:1,drive:'forward',action:'level-2'}];
   const changed=await from(host,'auto-plan',{steps:autoPlan});
   assert.deepEqual(changed.roster.find(p=>p.id===host.seatId).autoPlan,autoPlan);

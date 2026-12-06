@@ -1,12 +1,12 @@
 import {alliances,elevatedLanes,roomLanes,seatRoles} from './room-lineup.js';
-import {fieldDepotMarkup} from './start-picker.js';
+import {FIELD} from './engine.js';
+import {fieldOverviewMarkup} from './field-preview.js';
 
 const labelFor={red:'Red',blue:'Blue'};
 
 export function createLobbyLineup(root,{list,map,profileName,supportsL2,move}){
   const nodes=[];
-  const scale=199/8.23;
-  map.querySelector('svg').insertAdjacentHTML('beforeend',fieldDepotMarkup(({x,z})=>[200+x*scale,100+z*scale],scale));
+  map.querySelector('svg').innerHTML=fieldOverviewMarkup('lobby-field',400,200,398/FIELD.length);
   const dragPreview=document.createElement('div');
   dragPreview.className='room-drag-preview';
   dragPreview.hidden=true;

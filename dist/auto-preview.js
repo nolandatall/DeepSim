@@ -1,5 +1,6 @@
 import {AUTO_ACTIONS,AUTO_DIRECTIONS,AUTO_MAX_TICKS,AUTO_TICK_RATE,autoPlanComplete} from './auto-plan.js';
-import {fieldOverviewMarkup,fieldOverviewPoint,fieldOverviewTransform,startRobot} from './start-picker.js';
+import {fieldOverviewMarkup} from './field-preview.js';
+import {fieldOverviewPoint,fieldOverviewTransform,startRobot} from './start-picker.js';
 
 function previewTrail(frames){
   // Sample by distance so pausing or crawling does not concentrate points in a turn.
@@ -94,7 +95,7 @@ export function createAutoPreview(root,readPlan){
       create=createState;simulate=simulateStep;
       const start=create([]);
       const red=start.alliance==='red',[x,y]=fieldOverviewPoint(start.robot);
-      map.innerHTML=fieldOverviewMarkup()+`<path data-preview-trail fill="none" stroke="#ffcf65" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1 1"/>
+      map.innerHTML=fieldOverviewMarkup('auto-field')+`<path data-preview-trail fill="none" stroke="#ffcf65" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1 1"/>
         <circle cx="${x}" cy="${y}" r="27" fill="none" stroke="#ffe5a2" stroke-width="4" stroke-dasharray="6 6"/>`+
         startRobot(red?'#ee3342':'#287aff','Robot heading');
       robot=map.querySelector('[data-start-robot]');

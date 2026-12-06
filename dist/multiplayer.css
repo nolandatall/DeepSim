@@ -137,6 +137,13 @@ button.main-menu-button:hover { background: #513c24; color: #fff1cf; }
   padding: .8rem 0 max(.8rem, env(safe-area-inset-bottom));
 }
 #multiplayer-start-note { flex: 1 1 16rem; color: #b6c8e6; font-size: .86rem; line-height: 1.5; }
+.randomize-teams { position: relative; display: inline-flex; }
+#multiplayer-randomize { border-start-end-radius: 0; border-end-end-radius: 0; }
+#multiplayer-randomize-toggle { display: grid; place-items: center; min-width: 2.5rem; padding-inline: .5rem; border-inline-start: 0; border-start-start-radius: 0; border-end-start-radius: 0; }
+#multiplayer-randomize-toggle::before { content: ''; width: .46rem; height: .46rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-.1rem) rotate(45deg); }
+#multiplayer-randomize-toggle[aria-expanded="true"]::before { transform: translateY(.1rem) rotate(225deg); }
+.randomize-options { position: absolute; inset-inline: 0; bottom: calc(100% + .3rem); z-index: 7; padding: .3rem; background: #111d34; border: 1px solid #607ba5; border-radius: .45rem; box-shadow: 0 .6rem 1.5rem #06091399; }
+.randomize-options button { width: 100%; text-align: left; }
 #multiplayer-direct-status, #multiplayer-status { padding-block: .5rem; font-size: .85rem; overflow-wrap: anywhere; }
 #multiplayer-status { color: #ffd371; }
 #multiplayer-status:empty { display: none; }
@@ -188,11 +195,6 @@ button.main-menu-button:hover { background: #513c24; color: #fff1cf; }
 [data-room-drag="true"]:enabled { cursor: grab; }
 .room-map { position: relative; margin-top: .8rem; }
 .room-map svg { width: 100%; height: auto; display: block; }
-.map-floor { fill: #1b2b42; stroke: #697e9c; }
-.map-mid { fill: none; stroke: #627791; stroke-dasharray: 3 3; }
-.map-ship { fill: #6d809b; stroke: #8094af; }
-.map-red { fill: #73394a; stroke: #ec7c8a; }
-.map-blue { fill: #2f528a; stroke: #7ab2ff; }
 .room-marker {
   position: absolute; transform: translate(-50%,-50%); display: grid; place-items: center;
   width: clamp(1rem, 2.1vw, 1.62rem); aspect-ratio: 1; padding: 0; border-radius: .18rem;

@@ -37,6 +37,8 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   let serverStream,receivingPush=false,nextStreamAt=0,serverRtt=0;
   const ready=get('multiplayer-ready'),facing=get('multiplayer-facing'),shuffle=get('multiplayer-shuffle');
   const randomize=get('multiplayer-randomize'),practice=get('multiplayer-practice'),auto=get('multiplayer-auto');
+  const randomizeGroup=get('multiplayer-randomize-teams'),randomizeToggle=get('multiplayer-randomize-toggle');
+  const randomizeOptions=get('multiplayer-randomize-options'),randomizeHandling=get('multiplayer-randomize-handling');
   const autoPresetPicker=get('multiplayer-auto-preset');
   const startLevel=get('multiplayer-start-level'),preload=get('multiplayer-preload');
   const cargoPreload=preload.querySelector('[value="cargo"]');
@@ -84,7 +86,8 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     busy=value;
     shipSetup.setBusy(value);
     autoPresetPicker.inert=value;
-    for(const control of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,startLevel,preload,shuffle,randomize,practice,auto,optionsButton])control.disabled=value;
+    for(const control of [get('multiplayer-create'),get('multiplayer-join'),profile,alliance,start,ready,facing,startLevel,preload,shuffle,randomize,randomizeToggle,randomizeHandling,practice,auto,optionsButton])control.disabled=value;
+    if(value)setRandomizeOptions(false);
     for(const control of [alliance,facing,startLevel,preload])syncDropdown(control);
     if(seat&&room)lineup.update(room,value);
     if(!value&&room)start.disabled=!canStart();
@@ -174,7 +177,7 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
     const handling=get('multiplayer-handling'),tuning=own.handling;
     handling.hidden=!tuning;
     if(tuning)handling.textContent=`${tuning.massKg} kg · Drive ${Math.round(tuning.speedScale*100)}% · Turn ${Math.round(tuning.turnScale*100)}% · Auto-align ${(tuning.alignTimeScale*alignReferenceTime(profiles.find(p=>p.id===own.profileId))).toFixed(2)} s / 1 m · ${tuning.acceleration.toFixed(1)} m/s²`;
-    start.hidden=shuffle.hidden=randomize.hidden=practice.hidden=optionsButton.hidden=!room.host;
+    start.hidden=shuffle.hidden=randomizeGroup.hidden=practice.hidden=optionsButton.hidden=!room.host;
     start.disabled=busy||!canStart();
   }
   async function streamServer(){
@@ -479,6 +482,24 @@ export function createMultiplayerClient({input,onMatch,onLobby,onExit,onEnd,onCo
   ready.onclick=()=>command({type:'ready',ready:ready.getAttribute('aria-pressed')!=='true'});
   shuffle.onclick=()=>command({type:'shuffle'});
   randomize.onclick=()=>command({type:'randomize'});
+  function setRandomizeOptions(open){
+    randomizeOptions.hidden=!open;
+    randomizeToggle.setAttribute('aria-expanded',String(open));
+  }
+  randomizeToggle.onclick=()=>setRandomizeOptions(randomizeOptions.hidden);
+  randomizeHandling.onclick=async()=>{
+    if(await command({type:'randomize',advancedHandling:true})&&!randomizeToggle.disabled)randomizeToggle.focus({preventScroll:true});
+  };
+  randomizeGroup.addEventListener('focusout',event=>{
+    if(!randomizeGroup.contains(event.relatedTarget))setRandomizeOptions(false);
+  });
+  randomizeGroup.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||randomizeOptions.hidden)return;
+    event.preventDefault();setRandomizeOptions(false);randomizeToggle.focus();
+  });
+  document.addEventListener('pointerdown',event=>{
+    if(!randomizeOptions.hidden&&!randomizeGroup.contains(event.target))setRandomizeOptions(false);
+  });
   practice.onclick=()=>command({type:'practice'});
   const ownPlayer=()=>room?.roster.find(p=>p.id===room.seatId);
   const applyAuto=steps=>command({type:'auto-plan',steps});

@@ -3,6 +3,7 @@
 @font-face{font-family:'Space Grotesk';src:url('./fonts/space-grotesk.ttf') format('truetype');font-style:normal;font-weight:400 700;font-display:swap}
 @font-face{font-family:Orbitron;src:url('./fonts/orbitron.ttf') format('truetype');font-style:normal;font-weight:400 800;font-display:swap}
 :root{font-family:var(--ui-font,Orbitron,sans-serif)}
+#main-menu .menu-content>.eyebrow{font-size:clamp(.9rem,1.4vw,1.2rem);line-height:1.35}
 .font-preview{border:1px solid #7993b64d;border-radius:7px;background:#1b2c49;padding:18px;margin:12px 0}
 .font-preview strong{display:block;font-size:26px;line-height:1.35;font-weight:700;margin-bottom:9px}
 .font-preview p{font-size:16px;color:#c0d1eb;margin:0;line-height:1.7;font-variant-numeric:tabular-nums}
@@ -13,7 +14,7 @@
 .session-label small{font-size:16px;font-weight:650;line-height:1.45}
 @media(max-width:700px){.session-label{max-width:42vw}.session-label .eyebrow{font-size:11px;letter-spacing:1px}.session-label strong{font-size:20px;max-width:none}.session-label small{font-size:13px;max-width:none}.font-preview strong{font-size:23px}.settings-row select[data-pref=font]{min-width:0;max-width:60%;width:240px}}
 
-.mode-tabs button{font-size:clamp(20px,1.6vw,26px);font-weight:800;min-height:64px;line-height:1.3;padding:14px 10px}
+.mode-tabs button{font-size:clamp(1.125rem,5.6vw,1.9rem);font-weight:800;min-height:64px;line-height:1.3;padding:14px clamp(.25rem,1.4vw,.75rem);white-space:nowrap}
 
 :where(.setup,.robot-hangar,.multiplayer-screen,#auto-dialog,.replay-library,#settings-dialog)
   :is(.primary-button,.secondary-button,.text-button,.danger-button,.dropdown-trigger){
@@ -74,9 +75,14 @@
 
 .run-stats #end-practice.danger-button{
   min-height:44px;padding:.55rem .9rem;background:#a52639;border-color:#f47081;
-  color:#fff5f6;font-size:clamp(.9rem,.85rem + .25vw,1.05rem);font-weight:750;
+  color:#fff5f6;font-size:clamp(.9rem,.85rem + .25vw,1.05rem);
 }
 .run-stats #end-practice.danger-button:hover:not(:disabled){background:#c02d43}
+
+button:is(#start-session,#multiplayer-start,#force-room-start,#pause-abort,#pause-leave,#confirm-abort,#confirm-exit,
+  #end-practice,#auto-test-back,#auto-exit-confirm,#cancel-room-options,#settings-cancel,[data-close-choice],
+  [data-cancel-full-auto],[data-cancel-path],[data-cancel-sequence]),
+#auto-dialog button[data-close]{font-weight:800}
 
 @media(max-width:850px){.robot-hangar #profile-list{grid-template-columns:1fr}}
 @media(max-width:700px){

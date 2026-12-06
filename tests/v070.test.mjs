@@ -7,7 +7,7 @@ import {bodyContacts,terrainHeight} from '../dist/hab.js';
 import {hatchPickupPose} from '../dist/pickup-pose.js';
 import {createRobotModel,poseRobot} from '../dist/robot-model.js';
 import {DEPOTS} from '../dist/depots.js';
-import {fieldOverviewMarkup} from '../dist/start-picker.js';
+import {fieldOverviewMarkup} from '../dist/field-preview.js';
 const advance=(s,input={},seconds=1)=>{for(let i=0;i<Math.ceil(seconds*60);i++)tick(s,input);};
 function shot(seed=1){const s=createState('elevator','red',1,'sandbox',{shotSeed:seed});s.pieces=[];const p=s.ports.find(p=>p.structure==='rocket'&&p.alliance==='red'&&p.level===1&&p.nx<0);p.hatch=true;const a=portAnchor(p,'cargo');Object.assign(s.robot,{x:a.x,z:a.z+a.nz*.91,y:0,heading:Math.atan2(-a.nx,-a.nz),held:'cargo',lift:a.y});return {s,p,other:oppositeRocketPort(s.ports,p)};}
 function createState(id='elevator',alliance='red',speed=1,mode='sandbox',options={}){return rawCreateState(id,alliance,speed,mode,{shotSeed:1,...options});}

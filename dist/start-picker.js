@@ -1,6 +1,6 @@
 import {ROBOT_HALF_WIDTH,ROBOT_HALF_LENGTH,ROBOT_CONTACT_MARGIN} from './hab.js';
 const HW=ROBOT_HALF_WIDTH+ROBOT_CONTACT_MARGIN,HL=ROBOT_HALF_LENGTH+ROBOT_CONTACT_MARGIN;
-import {DEPOTS,depotCargo} from './depots.js';
+import {fieldOverviewMarkup} from './field-preview.js';
 import {legalStart,defaultStart,canStartL2} from './starts.js';
 import {syncDropdown} from './dropdown.js';
 const HAB_SCALE=100,HAB_LEFT=16,HAB_TOP=15;
@@ -10,34 +10,15 @@ const habZ=z=>HAB_TOP+(z+1.625)*HAB_SCALE;
 export function startRobot(color,title){
   return `<g data-start-robot>
     <title>${title}</title>
+    <rect x="${-HW+.025}" y="${-HL+.04}" width="${2*HW}" height="${2*HL}" rx=".08" fill="#101721" opacity=".5"/>
     <rect data-bumper x="${-HW}" y="${-HL}" width="${2*HW}" height="${2*HL}" rx=".075" fill="${color}" stroke="#ffe5a2" stroke-width=".04"/>
-    <rect x="-.29" y="-.34" width=".58" height=".68" rx=".045" fill="#233047" stroke="#72859e" stroke-width=".024"/>
-    <path d="M0-.22V.22 M-.14.08 0 .22 .14.08" fill="none" stroke="#fff" stroke-width=".055" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="-.33" y="-.38" width=".66" height=".76" rx=".047" fill="#374456" stroke="#cad3de" stroke-width=".024"/>
+    <rect x="-.28" y="-.33" width=".56" height=".66" rx=".033" fill="#202c3f"/>
+    <path d="M-.245-.20v.40m.49-.40v.40" stroke="#8293a6" stroke-width=".033"/>
+    <path d="M0-.21V.22 M-.14.08 0 .22 .14.08" fill="none" stroke="#fff" stroke-width=".058" stroke-linecap="round" stroke-linejoin="round"/>
   </g>`;
 }
 const rect=(x,y,w,h,fill,extra='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${extra}/>`;
-export function fieldDepotMarkup(project,scale){
-  const cargo=depotCargo();
-  return DEPOTS.map(depot=>{
-    const [x,y]=project({x:depot.x-depot.length/2,z:depot.z-depot.width/2});
-    const outline=rect(x,y,depot.length*scale,depot.width*scale,'#4b5669',`stroke="${depot.side<0?'#ee3342':'#287aff'}"`);
-    const pieces=cargo.filter(piece=>piece.depotId===depot.id).map(piece=>{
-      const [cx,cy]=project({x:piece.x,z:piece.z-depot.lane*.025});
-      return `<circle cx="${cx}" cy="${cy}" r="${.12*scale}" fill="#f89b37"/>`;
-    }).join('');
-    return `<g data-field-depot="${depot.id}">${outline}${pieces}</g>`;
-  }).join('');
-}
-export function fieldOverviewMarkup(){
-  let field=rect(18,9,824,412,'#3b4659','rx="5" stroke="#98acc8" stroke-width="2"');
-  field+=rect(296,179.6,268,70.8,'#8591a5')+rect(428,10,4,410,'#b1c2dd');
-  for(const side of [-1,1]){
-    const color=side<0?'#ee3342':'#287aff',hab=430+side*7.015*50;
-    field+=rect(hab-60.75,133.75,121.5,162.5,color,'opacity=".42"');
-    for(const z of [-3.55,3.55])field+=`<circle cx="${430+side*2.44*50}" cy="${215+z*50}" r="25" fill="${color}" stroke="#d7e0ef" stroke-width="2"/>`;
-  }
-  return field+fieldDepotMarkup(fieldOverviewPoint,50);
-}
 export const fieldOverviewPoint=({x,z})=>[430+x*50,215+z*50];
 export const fieldOverviewTransform=pose=>`translate(${fieldOverviewPoint(pose).join(' ')}) rotate(${-pose.heading*180/Math.PI}) scale(50)`;
 // Give a legal footprint a little magnetic pull without allowing an L3 start.
@@ -131,11 +112,13 @@ export function createStartPicker(root,onPick){
     const nextBackground=JSON.stringify([p.id,p.hab2Drop,p.buddyCapacity,a,pose.heading]);
     if(nextBackground!==backgroundKey){backgroundKey=nextBackground;
     const robot=startRobot(color,'Drag robot to reposition');
-    field.innerHTML=fieldOverviewMarkup()+robot;
+    field.innerHTML=fieldOverviewMarkup('start-field')+robot;
     const mapX=x=>HAB_LEFT+(side*x-habOrigin(a))*HAB_SCALE;
     const surface=(minX,maxX,minZ,maxZ,fill,extra)=>rect(Math.min(mapX(minX),mapX(maxX)),habZ(minZ),(maxX-minX)*HAB_SCALE,(maxZ-minZ)*HAB_SCALE,fill,extra);
     let h=surface(5.8,8.23,-1.625,1.625,'#121d33','stroke="#6381ac" rx="4"');
-    h+=surface(6.09,7,-1.625,1.625,'#8092a9')+surface(7,8.23,-1.625,1.625,'#b3bdc9')+surface(7,8.23,-.61,.61,'#52617a');
+    h+=surface(5.8,6.09,-1.625,1.625,'#627286')+surface(6.09,7,-1.625,1.625,'#a3afb9','stroke="#66758a"')+
+      surface(7,8.23,-1.625,1.625,'#b3bdc9','stroke="#72849a"')+surface(7,8.23,-.61,.61,'#52617a','stroke="#72849a"')+
+      surface(7,7.055,-1.625,1.625,color,'opacity=".85"');
     // Sample every candidate through the same footprint validator as match creation.
     for(let x=6.1;x<7.9;x+=.035)for(let z=-1.3;z<1.31;z+=.04){const level=x>=7?2:1;if(legalStart(p,a,{x:side*x,z,heading:pose.heading},level))h+=rect(mapX(x)-1.75,habZ(z)-2,3.5,4,'#64dcb6','opacity=".55"');}
     const deckCenter=mapX(7.615);
