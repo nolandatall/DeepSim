@@ -269,7 +269,7 @@ export function createScene(container,initial){
       desiredPos.set(pose.position.x,pose.position.y,pose.position.z);desiredTarget.set(pose.target.x,pose.target.y,pose.target.z);
     }
     if(screen==='game')camera.fov=Math.min(110,camera.fov+(settings.fov||72)-72);
-    const identity=effective+screen;if(!lastMode||force){smoothPosition.copy(desiredPos);smoothTarget.copy(desiredTarget);smoothFov=camera.fov;}else{smoothPosition.lerp(desiredPos,1-Math.exp(-dt*13));smoothTarget.lerp(desiredTarget,1-Math.exp(-dt*15));smoothFov+=(camera.fov-smoothFov)*(1-Math.exp(-dt*13));}camera.fov=smoothFov;
+    const identity=effective+screen;if(!lastMode||force||lastMode==='robotgame'){smoothPosition.copy(desiredPos);smoothTarget.copy(desiredTarget);smoothFov=camera.fov;}else{smoothPosition.lerp(desiredPos,1-Math.exp(-dt*13));smoothTarget.lerp(desiredTarget,1-Math.exp(-dt*15));smoothFov+=(camera.fov-smoothFov)*(1-Math.exp(-dt*13));}camera.fov=smoothFov;
     lastMode=identity;camera.position.copy(smoothPosition);camera.lookAt(smoothTarget);camera.updateProjectionMatrix();
     const subjects=[{x:r.x,y:r.y+.3,z:r.z},{x:r.x+Math.sin(r.heading)*.5,y:r.y+r.lift,z:r.z+Math.cos(r.heading)*.5}];
     if(status.port&&status.ready){const a=portAnchor(status.port,r.held||s.selectedPiece);subjects.push(a);}

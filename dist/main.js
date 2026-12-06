@@ -15,7 +15,7 @@ import {createSettings} from './settings-ui.js';
 import {canonicalKey,gamepadInput,keyName,DEFAULT_KEYS} from './settings-core.js';
 import {playCue} from './sound.js';
 import {createReplaySampler,replayIndexAt} from './replay-playback.js';
-import {DRIVER_CAMERAS} from './camera-policy.js';
+import {DRIVER_CAMERAS,DRIVER_CAMERA_LABELS,effectiveCamera} from './camera-policy.js';
 import {intakeTarget,mechanismProgress} from './intake-target.js';
 import {createTargetIndicator} from './target-bearing.js';
 import {replayPhaseMarkers} from './replay-timeline.js';
@@ -136,7 +136,8 @@ function toggleRecordingPause(){
 $('auto-test-restart').onclick=restartAutoTest;
 $('auto-test-pause').onclick=toggleRecordingPause;
 $('auto-test-finish').onclick=()=>{
-  if(autoTest.mode!=='segment'){exitAutoTest(autoTest.mode==='full'?'apply':'insert');return;}
+  if(autoTest.mode==='full'){saveRecordedAuto(true);return;}
+  if(autoTest.mode!=='segment'){exitAutoTest('insert');return;}
   const command=autoTest.run.recordedCommand;
   if(!command)return;
   input.clear();accumulator=0;
@@ -144,16 +145,20 @@ $('auto-test-finish').onclick=()=>{
 };
 $('auto-test-save').onclick=()=>{
   if(autoTest?.mode!=='full'){exitAutoTest('preset');return;}
-  const command=autoTest.run.recordedCommand;
+  saveRecordedAuto(false);
+};
+function saveRecordedAuto(use){
+  const recording=autoTest,command=recording.run.recordedCommand;
   if(!command)return;
   input.clear();accumulator=0;
-  autoEditor.saveFullRecording(command,persisted=>{
-    const picker=autoTest.returnScreen==='setup'?'setup-auto-preset':'multiplayer-auto-preset';
+  autoEditor.saveFullRecording(command,use,persisted=>{
+    if(autoTest!==recording)return;
+    const picker=recording.returnScreen==='setup'?'setup-auto-preset':'multiplayer-auto-preset';
     exitAutoTest('saved');
     $(picker).querySelector('summary').focus();
-    toast(persisted?'Preset saved.':'Preset saved for this visit.');
+    toast(use?(persisted?'Preset saved and selected.':'Preset selected for this visit.'):(persisted?'Preset saved.':'Preset saved for this visit.'));
   });
-};
+}
 for(const dialog of [fullAutoSaveDialog,sequenceNameDialog]){
   dialog.addEventListener('close',()=>{if(autoTest&&!dialog.open){input.clear();$('viewport').focus();}});
 }
@@ -588,6 +593,7 @@ function updateUI(){
   $('session-mode').textContent=autoTest?s.alliance.toUpperCase():replay?'REPLAY':online?(s.mode==='sandbox'?'ALLIANCE PRACTICE / ':'MULTIPLAYER / ')+s.alliance.toUpperCase():sessionMode==='sandbox'?'SINGLEPLAYER / SANDBOX':'SINGLEPLAYER / MATCH';$('active-robot').textContent=p.name;$('drive-description').textContent=p.drive==='swerve'?'Camera-relative swerve':'Tank / differential drive';$('move-hint').textContent=p.drive==='swerve'?'CAMERA DRIVE':'W/S DRIVE';
 
   $('camera-button').disabled=storm;
+  $('camera-button').title=DRIVER_CAMERA_LABELS[autoTest?'follow':effectiveCamera(s,'game',cameraMode)];
   $('score-key-hint').textContent=status.defenseShot?'SHOOT CARGO':status.manualShip?'RELEASE CARGO':r.held==='cargo'&&status.port?.structure==='ship'?'SHOOT CARGO':'ALIGN & SCORE';
   $('blind-veil').hidden=!(storm&&s.sandstormView==='blind');
   const heldIcon=$('held-icon'),heldKind=r.held||'empty';
@@ -648,11 +654,11 @@ function updateKeyHints(){
  for(const id of ['target-hint','buddy-status','climb-hint'])$(id).textContent=$(id).textContent.replace(/\b(Space|Tab|E|Q|H|B)\b/g,v=>keyName(settings.get().keys[names[v.toUpperCase()]]));
  const pairs=['KeyW','KeyS'].map(k=>keyName(settings.get().keys[k])).join('/');$('move-hint').textContent=profileFor(visibleState()).drive==='tank'?pairs+' DRIVE':'CAMERA DRIVE';
 }
-function readController(){
+function readController(recordingDialogOpen){
  let pad=null;try{pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);}catch{}
  settings.controllerStatus(pad?'Connected: '+pad.id:'No controller detected. Connect it and press a button.');
  const sample=gamepadInput(pad,settings.get()),pressed=new Set(sample.actions);
- const active=screen==='game'&&!pauseActive&&!starting()&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!abortDialog.open;
+ const active=screen==='game'&&!pauseActive&&!starting()&&!document.hidden&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!recordingDialogOpen&&!abortDialog.open;
  if(active)for(const code of pressed)if(!padPrevious.has(code)){if(replay){if(code==='Tab')setCamera(cameras[(cameras.indexOf(cameraMode)+1)%cameras.length]);}else performAction(code);}
  padPrevious=pressed;return active&&!replay?sample:{forward:0,strafe:0,turn:0};
 }
@@ -673,8 +679,8 @@ try{scene=createScene($('viewport'),state);robotPhotos=scene.thumbnails(PROFILES
 updateHangar();updateUI();let previous=performance.now(),lastRenderAt=0,accumulator=0,uiElapsed=0,settleUntil=0;
 function frame(now){
   const delta=Math.min((now-previous)/1000,.1);previous=now;if(!document.hidden)pacer.observe(now);
-  const pad=readController();
   const recordingDialogOpen=autoExitDialog.open||fullAutoSaveDialog.open||sequenceNameDialog.open;
+  const pad=readController(recordingDialogOpen);
   if(online){onlineInput={...combinedInput(pad),referenceHeading:scene?.driveHeading()};multiplayer.wake();accumulator=0;}
   else if(replay){if(replayPlaying&&!settings.isOpen()&&!$('controls-dialog').open){replayClock=Math.min(replay.frames.at(-1).time,replayClock+delta*replaySpeed);while(replayIndex<replay.frames.length-1&&replay.frames[replayIndex+1].time<=replayClock)replayIndex++;if(replayIndex===replay.frames.length-1)replayPlaying=false;}replayVisual=replaySampler(replayIndex,replayClock);accumulator=0;}
   else if(screen==='game'&&!pauseActive&&!autoTest?.run.paused&&!document.hidden&&!$('controls-dialog').open&&!$('exit-dialog').open&&!recordingDialogOpen&&!settings.isOpen()){

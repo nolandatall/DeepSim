@@ -67,6 +67,7 @@
 :is(#save-auto-path-dialog,#save-full-auto-dialog,#name-auto-sequence-dialog) input{width:100%;padding:.6rem;background:#14233a;color:inherit;border:1px solid #506b96;border-radius:.35rem;font:inherit}
 :is(#save-full-auto-dialog,#name-auto-sequence-dialog){padding:1rem}
 :is(#save-full-auto-dialog,#name-auto-sequence-dialog) .exit-actions{margin-top:1rem;flex-wrap:wrap}
+#save-full-auto-dialog [role=alert]{margin:.65rem 0 0;color:#ff9eab}
 #auto-test-dock{position:absolute;z-index:3;left:50%;bottom:env(safe-area-inset-bottom,0px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px)}
 #auto-test-dock .touch-controls{position:static;width:max-content;margin:0 0 .5rem;pointer-events:auto}
 #auto-test-controls{pointer-events:auto;display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;padding:.65rem .8rem;background:#101b33f5;border:1px solid #506b96;border-radius:.5rem .5rem 0 0}

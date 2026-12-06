@@ -1,4 +1,5 @@
-export const DRIVER_CAMERAS=['follow','stable'];
+export const DRIVER_CAMERAS=['follow','stable','robot'];
+export const DRIVER_CAMERA_LABELS={follow:'Follow',stable:'Stable follow',robot:'Robot camera'};
 export function effectiveCamera(s,screen='game',selected='follow'){
   if(screen!=='game')return 'overview';
   if(s.mode==='match'&&s.phase==='sandstorm')return 'robot';

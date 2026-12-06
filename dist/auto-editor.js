@@ -40,6 +40,8 @@ export function createAutoEditor(dialog){
     pathForm=pathDialog.querySelector('form'),pathName=pathForm.elements.pathName;
   const fullAutoDialog=document.getElementById('save-full-auto-dialog'),
     fullAutoForm=fullAutoDialog.querySelector('form'),fullAutoName=fullAutoForm.elements.presetName;
+  const fullAutoSubmit=fullAutoForm.querySelector('[type="submit"]'),fullAutoCancel=fullAutoForm.querySelector('[data-cancel-full-auto]'),
+    fullAutoError=fullAutoForm.querySelector('[data-full-auto-error]');
   const sequenceDialog=document.getElementById('name-auto-sequence-dialog'),
     sequenceForm=sequenceDialog.querySelector('form'),sequenceName=sequenceForm.elements.sequenceName;
   const preview=createAutoPreview(form.querySelector('.auto-preview'),()=>form.reportValidity()?normalizeAutoPlan(read()):[]);
@@ -153,13 +155,18 @@ export function createAutoEditor(dialog){
   }
   function storePreset(label,plan){
     presets={...presets,[label]:plan};
+    return persistPresets();
+  }
+  function persistPresets(){
     try{localStorage.setItem(storageKey,JSON.stringify(presets));return true;}
     catch{return false;}
   }
-  function refreshSelectors(){
-    for(const binding of selectors)binding.refresh();
+  function refreshSelectors(preferred,applyTo){
+    for(const binding of selectors)binding.refresh(binding.onApply===applyTo?preferred:undefined);
   }
-  fullAutoDialog.querySelector('[data-cancel-full-auto]').onclick=()=>fullAutoDialog.close();
+  fullAutoCancel.onclick=()=>fullAutoDialog.close();
+  fullAutoDialog.addEventListener('cancel',event=>{if(fullAutoSubmit.disabled)event.preventDefault();});
+  fullAutoName.addEventListener('input',()=>{fullAutoError.hidden=true;});
   sequenceDialog.querySelector('[data-cancel-sequence]').onclick=()=>sequenceDialog.close();
   function nameSequence(command,onNamed){
     const names=new Set(read().map(step=>step.name));
@@ -175,18 +182,43 @@ export function createAutoEditor(dialog){
     };
     sequenceDialog.showModal();sequenceName.select();
   }
-  function saveFullRecording(command,onSaved){
+  function saveFullRecording(command,use,onSaved){
     const plan=normalizeAutoPlan([command]);
-    fullAutoForm.onsubmit=event=>{
+    const action=use?'Save and use':'Save preset';
+    fullAutoSubmit.textContent=action;
+    fullAutoDialog.setAttribute('aria-label',action);
+    fullAutoError.hidden=true;
+    fullAutoForm.onsubmit=async event=>{
       event.preventDefault();
+      if(fullAutoSubmit.disabled)return;
       const label=fullAutoName.value.trim();
       if(!label){fullAutoName.focus();return;}
+      const existing=Object.hasOwn(presets,label),previous=presets[label];
+      if(use&&existing&&label!==editingPreset){
+        fullAutoError.textContent='That preset name is already in use.';fullAutoError.hidden=false;
+        fullAutoName.focus();return;
+      }
+      if(use){
+        // Make the name available when the selected plan refreshes, then persist on success.
+        presets={...presets,[label]:plan};
+        fullAutoSubmit.disabled=fullAutoCancel.disabled=fullAutoName.disabled=true;
+        let applied=false;
+        try{applied=await apply(plan);}catch{/* Keep the recording available for retry. */}
+        finally{fullAutoSubmit.disabled=fullAutoCancel.disabled=fullAutoName.disabled=false;}
+        if(!applied){
+          if(existing)presets[label]=previous;else delete presets[label];
+          refreshSelectors();
+          fullAutoError.textContent='Could not select this auto. Try again or save it as a preset.';fullAutoError.hidden=false;
+          if(fullAutoDialog.open)fullAutoName.focus();
+          return;
+        }
+      }
       const persisted=storePreset(label,plan);
-      refreshSelectors();
+      refreshSelectors(use?label:undefined,apply);
       fullAutoDialog.close();
       onSaved(persisted);
     };
-    fullAutoName.value=nextPresetName();
+    fullAutoName.value=use&&editingPreset?editingPreset:nextPresetName();
     fullAutoDialog.showModal();fullAutoName.select();
   }
   function loadDraft(plan,label=''){
@@ -332,7 +364,6 @@ export function createAutoEditor(dialog){
         append(command);
       }
       dialog.showModal();
-      if(action==='apply'&&command){void applySequence(true);return;}
       if(mode==='segment'&&command){rows.lastElementChild.querySelector('.text-button:not(:disabled)').focus();return;}
       (command?name:mode==='test'?test:mode==='full'?(editingPreset?rerecord:full):mode==='segment'?recordSequence:record).focus();
       if(action==='preset'&&mode==='record'&&command)savePath(command.path);
@@ -358,13 +389,12 @@ export function createAutoEditor(dialog){
     event.preventDefault();
     savePreset();
   });
-  async function applySequence(recorded=false){
+  async function applySequence(){
     submit.disabled=true;
     try{
       const plan=normalizeAutoPlan(read()),label=name.value.trim();
       if(plan.length&&label&&(label===editingPreset||!Object.hasOwn(presets,label)))storePreset(label,plan);
       if(await apply(plan))dialog.close();
-      else if(recorded&&dialog.open){status.textContent='Could not apply the recording. Save it as a preset or try again.';name.focus();}
     }
     finally{update();}
   }
@@ -377,7 +407,7 @@ export function createAutoEditor(dialog){
         const plan=getPlan();
         refreshSelector(picker,plan,preferred);
       };
-      selectors.add({refresh,clearSelected:label=>getPlan()?.length&&picker.dataset.selectedPreset===label?onApply([]):true});
+      selectors.add({refresh,onApply,clearSelected:label=>getPlan()?.length&&picker.dataset.selectedPreset===label?onApply([]):true});
       const list=picker.querySelector('[data-auto-options]');
       picker.addEventListener('click',async event=>{
         const button=event.target.closest('[data-auto-select],[data-auto-action]'),value=button?.value;
