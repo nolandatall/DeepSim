@@ -54,9 +54,12 @@
 #auto-dialog select{max-width:none}
 #auto-dialog [data-auto-status]:empty{display:none}
 #auto-dialog .exit-actions{margin-top:1rem;flex-wrap:wrap}
-#save-auto-path-dialog{width:min(420px,calc(100vw - 32px))}
-#save-auto-path-dialog label{display:grid;gap:.5rem;margin:1rem 0;font-weight:650}
-#save-auto-path-dialog input{width:100%;padding:.6rem;background:#14233a;color:inherit;border:1px solid #506b96;border-radius:.35rem;font:inherit}
+#save-auto-path-dialog,#save-full-auto-dialog{width:min(420px,calc(100vw - 32px))}
+#save-auto-path-dialog label,#save-full-auto-dialog label{display:grid;gap:.5rem;font-weight:650}
+#save-auto-path-dialog label{margin:1rem 0}
+#save-auto-path-dialog input,#save-full-auto-dialog input{width:100%;padding:.6rem;background:#14233a;color:inherit;border:1px solid #506b96;border-radius:.35rem;font:inherit}
+#save-full-auto-dialog{padding:1rem}
+#save-full-auto-dialog .exit-actions{margin-top:1rem;flex-wrap:wrap}
 #auto-test-dock{position:absolute;z-index:3;left:50%;bottom:env(safe-area-inset-bottom,0px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px)}
 #auto-test-dock .touch-controls{position:static;width:max-content;margin:0 0 .5rem;pointer-events:auto}
 #auto-test-controls{pointer-events:auto;display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;padding:.65rem .8rem;background:#101b33f5;border:1px solid #506b96;border-radius:.5rem .5rem 0 0}
@@ -111,10 +114,7 @@
 #auto-dialog:has([data-preset-actions]:not([hidden])){width:fit-content;max-width:calc(100vw - 32px);padding:1rem}
 #auto-dialog .exit-actions[data-preset-actions]{margin-top:0}
 #auto-dialog h2{overflow-wrap:anywhere}
-.auto-preset-library{margin-top:1rem}
-.auto-preset-library label{display:grid;gap:.45rem;font-weight:650}
-.auto-preset-library p{margin-top:.65rem;color:#bdcce5}
 #auto-dialog [data-rerecord]{margin-top:.8rem}
-#auto-dialog:has(.auto-preset-library:not([hidden])),#delete-auto-preset-dialog{width:min(500px,calc(100vw - 32px))}
+#delete-auto-preset-dialog{width:min(500px,calc(100vw - 32px))}
 #delete-auto-preset-dialog p{line-height:1.5;overflow-wrap:anywhere;margin:.8rem 0 1rem}
 #delete-auto-preset-dialog .exit-actions{flex-wrap:wrap}

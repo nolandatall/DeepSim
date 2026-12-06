@@ -32,32 +32,28 @@ export function createAutoEditor(dialog){
     presetActions=dialog.querySelector('[data-preset-actions]'),watchButton=dialog.querySelector('[data-watch-preset]');
   const choice=dialog.querySelector('[data-auto-choice]'),program=choice.querySelector('[data-program-custom]'),
     programTools=form.querySelector('[data-program-tools]'),recordSequence=programTools.querySelector('[data-record-sequence]');
-  const editChoice=dialog.querySelector('[data-edit-choice]'),library=dialog.querySelector('[data-edit-library]'),
-    picker=library.querySelector('[data-edit-picker]'),libraryStatus=library.querySelector('[data-edit-status]'),
-    openPreset=library.querySelector('[data-open-preset]'),deletePreset=library.querySelector('[data-delete-preset]'),
-    rerecord=form.querySelector('[data-rerecord]');
+  const rerecord=form.querySelector('[data-rerecord]');
   const deleteDialog=document.getElementById('delete-auto-preset-dialog'),
     confirmDelete=deleteDialog.querySelector('[data-confirm-delete-preset]');
   const pathDialog=document.getElementById('save-auto-path-dialog'),
     pathForm=pathDialog.querySelector('form'),pathName=pathForm.elements.pathName;
+  const fullAutoDialog=document.getElementById('save-full-auto-dialog'),
+    fullAutoForm=fullAutoDialog.querySelector('form'),fullAutoName=fullAutoForm.elements.presetName;
   let presets=loadLibrary(storageKey),paths=loadLibrary(pathStorageKey),pathToSave;
   const selectors=new Set();
-  let apply,run,previewPlan,selectedPreset,preferredPreset,editingPreset,recordedLibrary,removingPreset;
+  let apply,run,previewPlan,selectedPreset,editingPreset,removingPreset;
   function read(){
     return Array.from(rows.children,row=>row.readCommand());
   }
   const minimumSeconds=commands=>commands.reduce((sum,step)=>sum+autoCommandTicks(step),0)/AUTO_TICK_RATE;
   function showView(view){
     choice.hidden=view!=='choice';
-    editChoice.hidden=view!=='edit-choice';
-    library.hidden=view!=='library';
     form.hidden=view!=='editor'&&view!=='recorded';
     programTools.hidden=view!=='editor';
     rerecord.hidden=view!=='recorded'||!editingPreset;
     title.hidden=view==='preset';
     presetActions.hidden=view!=='preset';
     title.textContent=view==='preset'?'Watch auto':view==='choice'?'Add auto':
-      view==='edit-choice'?'Edit auto':view==='library'?(recordedLibrary?'Fully recorded presets':'Programmed presets'):
       view==='recorded'?(editingPreset||'Recorded auto'):'Autonomous command sequence';
   }
   function update(){
@@ -161,22 +157,27 @@ export function createAutoEditor(dialog){
   function refreshSelectors(){
     for(const binding of selectors)binding.refresh();
   }
+  fullAutoDialog.querySelector('[data-cancel-full-auto]').onclick=()=>fullAutoDialog.close();
+  function saveFullRecording(command,onSaved){
+    const plan=normalizeAutoPlan([command]);
+    fullAutoForm.onsubmit=event=>{
+      event.preventDefault();
+      const label=fullAutoName.value.trim();
+      if(!label){fullAutoName.focus();return;}
+      const persisted=storePreset(label,plan);
+      refreshSelectors();
+      fullAutoDialog.close();
+      onSaved(persisted);
+    };
+    fullAutoName.value=nextPresetName();
+    fullAutoDialog.showModal();fullAutoName.select();
+  }
   function loadDraft(plan,label=''){
     name.value=label;
     status.textContent='';
     rows.replaceChildren();
     plan.forEach(append);
     update();
-  }
-  function showLibrary(preferred=preferredPreset||selectedPreset){
-    const labels=Object.keys(presets).filter(label=>isFullAutoRecording(normalizeAutoPlan(presets[label]))===recordedLibrary);
-    picker.replaceChildren(...labels.map(label=>new Option(label,label)));
-    if(labels.includes(preferred))picker.value=preferred;
-    picker.disabled=openPreset.disabled=deletePreset.disabled=!labels.length;
-    libraryStatus.textContent=recordedLibrary?'No fully recorded presets saved.':'No programmed presets saved.';
-    libraryStatus.hidden=!!labels.length;
-    showView('library');
-    (labels.length?picker:library.querySelector('[data-edit-back]')).focus();
   }
   function refreshSelector(picker,plan,preferred=picker.dataset.selectedPreset){
     const normalized=normalizeAutoPlan(plan),current=JSON.stringify(normalized);
@@ -260,23 +261,12 @@ export function createAutoEditor(dialog){
   form.querySelector('[data-close]').onclick=()=>dialog.close();
   choice.querySelector('[data-close-choice]').onclick=()=>dialog.close();
   program.onclick=()=>{showView('editor');add.focus();};
-  editChoice.querySelector('[data-close-edit]').onclick=()=>dialog.close();
-  editChoice.querySelector('[data-edit-recorded]').onclick=()=>{recordedLibrary=true;showLibrary();};
-  editChoice.querySelector('[data-edit-programmed]').onclick=()=>{recordedLibrary=false;showLibrary();};
-  library.querySelector('[data-edit-back]').onclick=()=>{showView('edit-choice');editChoice.querySelector('button').focus();};
-  openPreset.onclick=()=>{
-    editingPreset=picker.value;
-    loadDraft(normalizeAutoPlan(presets[editingPreset]),editingPreset);
-    showView(recordedLibrary?'recorded':'editor');
-    name.focus();
-  };
   function requestDelete(label){
     if(!Object.hasOwn(presets,label))return;
     removingPreset=label;
     deleteDialog.querySelector('p').textContent='Remove “'+label+'” from the saved autos in this browser?';
     deleteDialog.showModal();
   }
-  deletePreset.onclick=()=>requestDelete(picker.value);
   deleteDialog.querySelector('[data-keep-preset]').onclick=()=>deleteDialog.close();
   confirmDelete.onclick=async()=>{
     const label=removingPreset;
@@ -292,7 +282,6 @@ export function createAutoEditor(dialog){
       try{localStorage.setItem(storageKey,JSON.stringify(presets));}catch{/* Keep the updated library for this visit. */}
       refreshSelectors();
       deleteDialog.close();
-      if(dialog.open&&!library.hidden)showLibrary();
     }finally{confirmDelete.disabled=false;}
   };
   dialog.querySelector('[data-close-preset]').onclick=()=>dialog.close();
@@ -307,18 +296,14 @@ export function createAutoEditor(dialog){
     if(mode!=='full'&&!form.reportValidity())return;
     dialog.close();
     run(mode,mode==='full'?[]:normalizeAutoPlan(read()),(command,action)=>{
+      if(action==='saved')return;
       if(command){
         if(mode==='full'){rows.replaceChildren();showView('recorded');}
         append(command);
-        if(action==='preset'&&mode==='full'){
-          name.value=editingPreset||nextPresetName();
-          status.textContent='Name this recording, then save it as a preset.';
-        }
       }
       dialog.showModal();
       if(action==='apply'&&command){void applySequence(true);return;}
       (command?name:mode==='test'?test:mode==='full'?(editingPreset?rerecord:full):mode==='segment'?recordSequence:record).focus();
-      if(action==='preset'&&mode==='full')name.select();
       if(action==='preset'&&mode==='record'&&command)savePath(command.path);
     });
   }
@@ -354,6 +339,7 @@ export function createAutoEditor(dialog){
   }
   form.onsubmit=event=>{event.preventDefault();void applySequence();};
   return {
+    saveFullRecording,
     bindPresets(picker,getPlan,onApply,onOpen){
       const refresh=preferred=>{
         const plan=getPlan();
@@ -381,18 +367,20 @@ export function createAutoEditor(dialog){
       return refresh;
     },
     open(steps,onApply,onRun,selectedName,mode='add',targetName){
+      if(mode!=='add'&&!Object.hasOwn(presets,targetName))return;
       apply=onApply;run=onRun;
       const plan=normalizeAutoPlan(steps),current=planKey(plan);
       const matchedName=typeof selectedName==='string'&&Object.hasOwn(presets,selectedName)&&planKey(presets[selectedName])===current?selectedName:
         Object.keys(presets).find(label=>plan.length&&planKey(presets[label])===current);
       selectedPreset=matchedName;
-      preferredPreset=targetName;
-      editingPreset=null;
-      previewPlan=mode==='view'?normalizeAutoPlan(presets[targetName]):null;
-      loadDraft([]);
-      showView(mode==='view'?'preset':mode==='edit'?'edit-choice':'choice');
+      editingPreset=mode==='edit'?targetName:null;
+      const targetPlan=normalizeAutoPlan(presets[targetName]);
+      previewPlan=mode==='view'?targetPlan:null;
+      loadDraft(editingPreset?targetPlan:[],editingPreset||'');
+      showView(editingPreset?(isFullAutoRecording(targetPlan)?'recorded':'editor'):mode==='view'?'preset':'choice');
       dialog.showModal();
       if(previewPlan)watchButton.focus();
+      if(editingPreset)name.focus();
     }
   };
 }

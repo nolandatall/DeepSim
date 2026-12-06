@@ -103,6 +103,7 @@ function exitAutoTest(action){
   finish(action?run.recordedCommand:null,action);
 }
 const autoExitDialog=$('auto-exit-dialog');
+const fullAutoSaveDialog=$('save-full-auto-dialog');
 function requestAutoExit(){
   if(!autoTest||autoExitDialog.open)return;
   const recording=['full','record','segment'].includes(autoTest.mode);
@@ -125,7 +126,19 @@ function toggleRecordingPause(){
 $('auto-test-restart').onclick=restartAutoTest;
 $('auto-test-pause').onclick=toggleRecordingPause;
 $('auto-test-finish').onclick=()=>exitAutoTest(autoTest.mode==='full'?'apply':'insert');
-$('auto-test-save').onclick=()=>exitAutoTest('preset');
+$('auto-test-save').onclick=()=>{
+  if(autoTest?.mode!=='full'){exitAutoTest('preset');return;}
+  const command=autoTest.run.recordedCommand;
+  if(!command)return;
+  input.clear();accumulator=0;
+  autoEditor.saveFullRecording(command,persisted=>{
+    const picker=autoTest.returnScreen==='setup'?'setup-auto-preset':'multiplayer-auto-preset';
+    exitAutoTest('saved');
+    $(picker).querySelector('summary').focus();
+    toast(persisted?'Preset saved.':'Preset saved for this visit.');
+  });
+};
+fullAutoSaveDialog.addEventListener('close',()=>{if(autoTest&&!fullAutoSaveDialog.open){input.clear();$('viewport').focus();}});
 $('auto-test-back').onclick=()=>autoTest?.fromPreset||autoTest?.mode==='path-preview'?exitAutoTest():requestAutoExit();
 function startSession(){
   rememberSetup();
@@ -261,7 +274,7 @@ const multiplayer=createMultiplayerClient({
     const first=!online||onlineRound!==room.round;
     const oldPhase=state.phase;
     if(first){
-      autoTest=null;$('save-auto-path-dialog').close();$('auto-dialog').close();
+      autoTest=null;$('save-auto-path-dialog').close();fullAutoSaveDialog.close();$('auto-dialog').close();
       online=true;hasSession=true;sessionMode=room.practice?'sandbox':'match';pauseActive=false;replay=null;
       onlineRound=room.round;
       closeMatchDialogs();
@@ -288,7 +301,7 @@ const multiplayer=createMultiplayerClient({
     }
   },
   onLobby(){
-    autoTest=null;$('save-auto-path-dialog').close();$('auto-dialog').close();
+    autoTest=null;$('save-auto-path-dialog').close();fullAutoSaveDialog.close();$('auto-dialog').close();
     queuedServerFrame=null;
     closeMatchDialogs();online=false;hasSession=false;onlineCountdown.receive(0,performance.now());directHost=false;
     countdown.start('sandbox');setScreen('multiplayer');$('multiplayer-title').focus();
@@ -306,7 +319,7 @@ const multiplayer=createMultiplayerClient({
     },presetName,editorMode,targetName);
   },
   onEnd(message){
-    autoTest=null;$('save-auto-path-dialog').close();$('auto-dialog').close();
+    autoTest=null;$('save-auto-path-dialog').close();fullAutoSaveDialog.close();$('auto-dialog').close();
     closeMatchDialogs();openMenu();toast(message);
   },
   onConnection(message){
@@ -630,7 +643,7 @@ function frame(now){
   const pad=readController();
   if(online){onlineInput={...combinedInput(pad),referenceHeading:scene?.driveHeading()};multiplayer.wake();accumulator=0;}
   else if(replay){if(replayPlaying&&!settings.isOpen()&&!$('controls-dialog').open){replayClock=Math.min(replay.frames.at(-1).time,replayClock+delta*replaySpeed);while(replayIndex<replay.frames.length-1&&replay.frames[replayIndex+1].time<=replayClock)replayIndex++;if(replayIndex===replay.frames.length-1)replayPlaying=false;}replayVisual=replaySampler(replayIndex,replayClock);accumulator=0;}
-  else if(screen==='game'&&!pauseActive&&!autoTest?.run.paused&&!document.hidden&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!settings.isOpen()){
+  else if(screen==='game'&&!pauseActive&&!autoTest?.run.paused&&!document.hidden&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!fullAutoSaveDialog.open&&!settings.isOpen()){
     if(countdown.active){accumulator=0;liveView.reset();if(countdown.step(delta)){playCue('phase',settings.get().volume);updateUI();}}
     else{
     accumulator+=delta;
@@ -651,7 +664,7 @@ function frame(now){
     }
   }else {accumulator=0;liveView.reset();}
   if(screen==='game'&&starting())paintCountdown(now);
-  const smoothing=screen==='game'&&!replay&&!pauseActive&&!autoTest?.run.paused&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!document.hidden;
+  const smoothing=screen==='game'&&!replay&&!pauseActive&&!autoTest?.run.paused&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!fullAutoSaveDialog.open&&!document.hidden;
   if(online&&queuedServerFrame){networkView.receive(...queuedServerFrame);queuedServerFrame=null;}
   const visual=online?networkView.sample(now,onlineInput,onlineControlsActive()):smoothing?liveView.sample(state,accumulator*60):visibleState();
   if(visualChanged(visual,screen,cameraMode,scene?.revision(),innerWidth,innerHeight))settleUntil=now+550;
