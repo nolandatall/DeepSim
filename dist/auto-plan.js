@@ -44,8 +44,9 @@ export function normalizeAutoPlan(value){
         Array.isArray(event)&&Number.isInteger(event[0])&&event[0]>=0&&event[0]<length&&Object.hasOwn(AUTO_ACTIONS,event[1])
       ).map(([tick,action])=>[tick,action]).sort((a,b)=>a[0]-b[0]);
       const recordingKind=['full','drive','segment'].includes(step.recordingKind)?step.recordingKind:undefined;
+      const name=recordingKind==='segment'&&typeof step.name==='string'?step.name.trim().slice(0,40):'';
       steps.push({duration:length/AUTO_TICK_RATE,drive:'path',action,path:step.path.slice(0,length*sampleSize),
-        ...(recordingKind?{recordingKind}:{}),...(events.length?{events}:{})});
+        ...(recordingKind?{recordingKind}:{}),...(name?{name}:{}),...(events.length?{events}:{})});
       remaining-=length;
       continue;
     }

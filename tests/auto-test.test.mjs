@@ -171,7 +171,7 @@ test('watching a path starts at that command and stops at the end of the segment
 
 test('a partly recorded auto preserves its prefix and can be paused before adding more commands',()=>{
   const create=autoPlan=>createState('elevator','red',1,'match',{...settings,autoPlan});
-  const firstSegment={drive:'path',recordingKind:'segment',path:encodeAutoDrive({forward:1,turn:.5},Math.PI/2).repeat(45),events:[[0,'piece-cargo']]};
+  const firstSegment={drive:'path',recordingKind:'segment',name:'  Leave the HAB  ',path:encodeAutoDrive({forward:1,turn:.5},Math.PI/2).repeat(45),events:[[0,'piece-cargo']]};
   const commands=normalizeAutoPlan([...prefix,firstSegment]);
   const recorder=createAutoTest({mode:'segment',plan:commands,create,simulate:tick});
   const driver=recorder.reset();
@@ -194,10 +194,11 @@ test('a partly recorded auto preserves its prefix and can be paused before addin
   assert.equal(recorder.path,path);
   assert.equal(recorder.toggleRecordingPause(),true);
   recorder.step({forward:1});
-  const segment=normalizeAutoPlan([recorder.recordedCommand]);
+  const segment=normalizeAutoPlan([{...recorder.recordedCommand,name:'Drop the hatch'}]);
   assert.equal(isFullAutoRecording(segment),false);
   assert.deepEqual(segment[0].events,[[0,'drop']]);
   const plan=normalizeAutoPlan([...commands,...segment,{drive:'wait',action:'piece-hatch',untilDone:true}]);
+  assert.deepEqual(plan.filter(step=>step.drive==='path').map(step=>step.name),['Leave the HAB','Drop the hatch']);
   const playback=createAutoTest({mode:'test',plan,create,simulate:tick});
   const replayed=playback.reset();
   for(let i=0;i<60;i++)playback.step({});

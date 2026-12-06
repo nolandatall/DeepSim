@@ -1,4 +1,5 @@
 import {AUTO_ACTIONS,AUTO_DIRECTIONS,AUTO_MAX_COMMANDS,AUTO_MAX_TICKS,AUTO_TICK_RATE,autoCommandTicks,autoPathTicks,isFullAutoRecording,normalizeAutoPlan} from './auto-plan.js';
+import {createAutoPreview} from './auto-preview.js';
 
 const storageKey='deepsim-auto-presets-v1';
 const pathStorageKey='deepsim-auto-paths-v1';
@@ -24,7 +25,7 @@ function loadLibrary(key){
 
 export function createAutoEditor(dialog){
   const form=dialog.querySelector('form'),name=form.elements.presetName,rows=dialog.querySelector('.auto-steps'),
-    total=dialog.querySelector('output'),add=form.querySelector('[data-add]'),record=form.querySelector('[data-record]'),full=dialog.querySelector('[data-record-full]'),
+    total=form.querySelector('.auto-toolbar output'),add=form.querySelector('[data-add]'),record=form.querySelector('[data-record]'),full=dialog.querySelector('[data-record-full]'),
     test=form.querySelector('[data-test]'),save=form.querySelector('[data-save]'),submit=form.querySelector('[type="submit"]'),
     status=form.querySelector('[data-auto-status]'),savedPaths=form.querySelector('.saved-drive-paths'),
     pathList=savedPaths.querySelector('[data-auto-options]');
@@ -38,6 +39,10 @@ export function createAutoEditor(dialog){
     pathForm=pathDialog.querySelector('form'),pathName=pathForm.elements.pathName;
   const fullAutoDialog=document.getElementById('save-full-auto-dialog'),
     fullAutoForm=fullAutoDialog.querySelector('form'),fullAutoName=fullAutoForm.elements.presetName;
+  const sequenceDialog=document.getElementById('name-auto-sequence-dialog'),
+    sequenceForm=sequenceDialog.querySelector('form'),sequenceName=sequenceForm.elements.sequenceName;
+  const preview=createAutoPreview(form.querySelector('.auto-preview'),()=>form.reportValidity()?normalizeAutoPlan(read()):[]);
+  dialog.addEventListener('close',()=>{if(!dialog.open)preview.reset();});
   let presets=loadLibrary(storageKey),paths=loadLibrary(pathStorageKey),pathToSave;
   const selectors=new Set();
   let apply,run,selectedPreset,editingPreset,removal;
@@ -61,6 +66,7 @@ export function createAutoEditor(dialog){
     add.disabled=commands.length>=AUTO_MAX_COMMANDS||seconds+.2>maxSeconds+1e-8;
     recordSequence.disabled=record.disabled=!valid||commands.length>=AUTO_MAX_COMMANDS||maxSeconds-seconds<1/AUTO_TICK_RATE-1e-8;
     test.disabled=save.disabled=!valid||!commands.length;
+    preview.update(valid&&commands.length>0);
     submit.disabled=!valid;
     for(const button of pathList.querySelectorAll('[data-path-duration]')){
       button.disabled=!valid||commands.length>=AUTO_MAX_COMMANDS||seconds+Number(button.dataset.pathDuration)>maxSeconds+1e-8;
@@ -79,7 +85,7 @@ export function createAutoEditor(dialog){
     if(step.drive==='path'){
       const label=document.createElement('strong');
       label.className='auto-recorded-path';
-      label.textContent=step.recordingKind==='segment'?'Recorded command sequence':step.events?.length?'Recorded drive and actions':'Recorded drive path';
+      label.textContent=step.name||(step.recordingKind==='segment'?'Recorded command sequence':step.events?.length?'Recorded drive and actions':'Recorded drive path');
       if(step.events?.length){
         const actions=document.createElement('small');
         actions.textContent=step.events.map(([,action])=>AUTO_ACTIONS[action]).join(' · ');
@@ -126,7 +132,7 @@ export function createAutoEditor(dialog){
     }
     tools.append(earlier,later);
     if(step.drive==='path'){
-      const watch=control('Watch path',()=>{
+      const watch=control(step.recordingKind==='segment'?'Watch sequence':'Watch path',()=>{
         if(!form.reportValidity())return;
         const end=Array.from(rows.children).indexOf(row)+1;
         watchPath(read().slice(0,end),watch);
@@ -152,6 +158,21 @@ export function createAutoEditor(dialog){
     for(const binding of selectors)binding.refresh();
   }
   fullAutoDialog.querySelector('[data-cancel-full-auto]').onclick=()=>fullAutoDialog.close();
+  sequenceDialog.querySelector('[data-cancel-sequence]').onclick=()=>sequenceDialog.close();
+  function nameSequence(command,onNamed){
+    const names=new Set(read().map(step=>step.name));
+    let index=1;
+    while(names.has('Sequence '+index))index++;
+    sequenceName.value='Sequence '+index;
+    sequenceForm.onsubmit=event=>{
+      event.preventDefault();
+      const label=sequenceName.value.trim();
+      if(!label){sequenceName.focus();return;}
+      sequenceDialog.close();
+      onNamed({...command,name:label});
+    };
+    sequenceDialog.showModal();sequenceName.select();
+  }
   function saveFullRecording(command,onSaved){
     const plan=normalizeAutoPlan([command]);
     fullAutoForm.onsubmit=event=>{
@@ -310,6 +331,7 @@ export function createAutoEditor(dialog){
       }
       dialog.showModal();
       if(action==='apply'&&command){void applySequence(true);return;}
+      if(mode==='segment'&&command){rows.lastElementChild.querySelector('.text-button:not(:disabled)').focus();return;}
       (command?name:mode==='test'?test:mode==='full'?(editingPreset?rerecord:full):mode==='segment'?recordSequence:record).focus();
       if(action==='preset'&&mode==='record'&&command)savePath(command.path);
     });
@@ -347,6 +369,7 @@ export function createAutoEditor(dialog){
   form.onsubmit=event=>{event.preventDefault();void applySequence();};
   return {
     saveFullRecording,
+    nameSequence,
     bindPresets(picker,getPlan,onApply,onOpen){
       const refresh=preferred=>{
         const plan=getPlan();
@@ -373,11 +396,12 @@ export function createAutoEditor(dialog){
       refresh();
       return refresh;
     },
-    open(steps,onApply,onRun,selectedName,mode='add',targetName,onBack){
+    open(steps,onApply,{play,create,simulate},selectedName,mode='add',targetName,onBack){
       if(mode!=='add'&&!Object.hasOwn(presets,targetName))return;
       const targetPlan=normalizeAutoPlan(presets[targetName]);
-      if(mode==='view'){onRun('test',targetPlan,onBack,true);return;}
-      apply=onApply;run=onRun;
+      if(mode==='view'){play('test',targetPlan,onBack,true);return;}
+      apply=onApply;run=play;
+      preview.show(create,simulate);
       const plan=normalizeAutoPlan(steps),current=planKey(plan);
       const matchedName=typeof selectedName==='string'&&Object.hasOwn(presets,selectedName)&&planKey(presets[selectedName])===current?selectedName:
         Object.keys(presets).find(label=>plan.length&&planKey(presets[label])===current);

@@ -90,20 +90,24 @@ function restartAutoTest(){
   updateUI();$('viewport').focus();
 }
 function launchAutoTest(returnScreen,mode,plan,finish,create,simulate=tick,fromPreset=false){
-  autoTest={returnScreen,mode,finish,fromPreset,run:createAutoTest({mode,plan,create,simulate})};
+  autoTest={returnScreen,mode,finish,fromPreset,previewingSequence:mode==='path-preview'&&plan.at(-1)?.recordingKind==='segment',run:createAutoTest({mode,plan,create,simulate})};
   countdown.start('sandbox');cameraMode='follow';hasSession=false;
   restartAutoTest();setScreen('game');$('viewport').focus();
 }
-function exitAutoTest(action){
+function autoPlayback(returnScreen,create,simulate=tick){
+  return {create,simulate,play:(mode,plan,finish,fromPreset)=>launchAutoTest(returnScreen,mode,plan,finish,create,simulate,fromPreset)};
+}
+function exitAutoTest(action,command=autoTest?.run.recordedCommand){
   if(!autoTest)return;
-  const {returnScreen,finish,run}=autoTest;
+  const {returnScreen,finish}=autoTest;
   autoTest=null;
   clearTimeout(toastTimeout);$('toast').hidden=true;
   setScreen(returnScreen);
-  finish(action?run.recordedCommand:null,action);
+  finish(action?command:null,action);
 }
 const autoExitDialog=$('auto-exit-dialog');
 const fullAutoSaveDialog=$('save-full-auto-dialog');
+const sequenceNameDialog=$('name-auto-sequence-dialog');
 function requestAutoExit(){
   if(!autoTest||autoExitDialog.open)return;
   if(autoTest.fromPreset||autoTest.mode==='path-preview'){exitAutoTest();return;}
@@ -126,7 +130,13 @@ function toggleRecordingPause(){
 }
 $('auto-test-restart').onclick=restartAutoTest;
 $('auto-test-pause').onclick=toggleRecordingPause;
-$('auto-test-finish').onclick=()=>exitAutoTest(autoTest.mode==='full'?'apply':'insert');
+$('auto-test-finish').onclick=()=>{
+  if(autoTest.mode!=='segment'){exitAutoTest(autoTest.mode==='full'?'apply':'insert');return;}
+  const command=autoTest.run.recordedCommand;
+  if(!command)return;
+  input.clear();accumulator=0;
+  autoEditor.nameSequence(command,named=>exitAutoTest('insert',named));
+};
 $('auto-test-save').onclick=()=>{
   if(autoTest?.mode!=='full'){exitAutoTest('preset');return;}
   const command=autoTest.run.recordedCommand;
@@ -139,7 +149,13 @@ $('auto-test-save').onclick=()=>{
     toast(persisted?'Preset saved.':'Preset saved for this visit.');
   });
 };
-fullAutoSaveDialog.addEventListener('close',()=>{if(autoTest&&!fullAutoSaveDialog.open){input.clear();$('viewport').focus();}});
+for(const dialog of [fullAutoSaveDialog,sequenceNameDialog]){
+  dialog.addEventListener('close',()=>{if(autoTest&&!dialog.open){input.clear();$('viewport').focus();}});
+}
+function clearAutoTest(){
+  autoTest=null;
+  for(const dialog of [fullAutoSaveDialog,sequenceNameDialog,$('save-auto-path-dialog'),$('auto-dialog')])dialog.close();
+}
 $('auto-test-back').onclick=()=>autoTest?.fromPreset||autoTest?.mode==='path-preview'?exitAutoTest():requestAutoExit();
 function startSession(){
   rememberSetup();
@@ -222,11 +238,10 @@ const setupAutoPicker=$('setup-auto-preset');
 const refreshSetupPresets=autoEditor.bindPresets(setupAutoPicker,()=>rememberedSetup.autoPlan,applySetupAuto,openSetupAuto);
 function openSetupAuto(mode,targetName,onBack){
   const steps=mode==='add'?[]:rememberedSetup.autoPlan,presetName=setupAutoPicker.dataset.selectedPreset;
-  autoEditor.open(steps,applySetupAuto,(mode,plan,finish,fromPreset)=>{
-    const settings={...options(),shipPresets:shipPresetsByMode.match,shotSeed:1};
-    const speed=Number($('speed').value)/100,profile=selectedProfile,alliance=selectedAlliance;
-    launchAutoTest('setup',mode,plan,finish,autoPlan=>createState(profile,alliance,speed,'match',{...settings,autoPlan}),tick,fromPreset);
-  },presetName,mode,targetName,onBack);
+  const settings={...options(),shipPresets:shipPresetsByMode.match,shotSeed:1};
+  const speed=Number($('speed').value)/100,profile=selectedProfile,alliance=selectedAlliance;
+  const playback=autoPlayback('setup',autoPlan=>createState(profile,alliance,speed,'match',{...settings,autoPlan}));
+  autoEditor.open(steps,applySetupAuto,playback,presetName,mode,targetName,onBack);
 }
 $('setup-auto').onclick=()=>openSetupAuto('add');
 $('start-session').addEventListener('click',startSession);
@@ -275,7 +290,7 @@ const multiplayer=createMultiplayerClient({
     const first=!online||onlineRound!==room.round;
     const oldPhase=state.phase;
     if(first){
-      autoTest=null;$('save-auto-path-dialog').close();fullAutoSaveDialog.close();$('auto-dialog').close();
+      clearAutoTest();
       online=true;hasSession=true;sessionMode=room.practice?'sandbox':'match';pauseActive=false;replay=null;
       onlineRound=room.round;
       closeMatchDialogs();
@@ -302,7 +317,7 @@ const multiplayer=createMultiplayerClient({
     }
   },
   onLobby(){
-    autoTest=null;$('save-auto-path-dialog').close();fullAutoSaveDialog.close();$('auto-dialog').close();
+    clearAutoTest();
     queuedServerFrame=null;
     closeMatchDialogs();online=false;hasSession=false;onlineCountdown.receive(0,performance.now());directHost=false;
     countdown.start('sandbox');setScreen('multiplayer');$('multiplayer-title').focus();
@@ -311,16 +326,15 @@ const multiplayer=createMultiplayerClient({
   onChooseRobot:openHangar,
   bindAutoPresets:autoEditor.bindPresets,
   onEditAuto(player,roomSettings,steps,apply,presetName,editorMode,targetName,onBack){
-    autoEditor.open(steps,apply,(mode,plan,finish,fromPreset)=>{
-      launchAutoTest('multiplayer',mode,plan,finish,autoPlan=>{
-        const driver=createRoomMatch([{...player,autoPlan}],roomSettings).drivers[0];
-        driver.shotSeed=1;
-        return driver;
-      },(driver,command,dt)=>tickRoomMatch([driver],{[driver.playerId]:command},dt),fromPreset);
-    },presetName,editorMode,targetName,onBack);
+    const playback=autoPlayback('multiplayer',autoPlan=>{
+      const driver=createRoomMatch([{...player,autoPlan}],roomSettings).drivers[0];
+      driver.shotSeed=1;
+      return driver;
+    },(driver,command,dt)=>tickRoomMatch([driver],{[driver.playerId]:command},dt));
+    autoEditor.open(steps,apply,playback,presetName,editorMode,targetName,onBack);
   },
   onEnd(message){
-    autoTest=null;$('save-auto-path-dialog').close();fullAutoSaveDialog.close();$('auto-dialog').close();
+    clearAutoTest();
     closeMatchDialogs();openMenu();toast(message);
   },
   onConnection(message){
@@ -548,12 +562,12 @@ function updateUI(){
     back.textContent=mode==='full'?'Cancel auto recording':mode==='record'?'Cancel path recording':
       mode==='segment'?'Cancel recording':autoTest.fromPreset?'Back to presets':'Back to editor';
     back.className=watching?'text-button':'danger-button';
-    $('auto-test-finish').textContent=mode==='full'?'Save and use':mode==='segment'?'Use recorded sequence':'Use recorded path';
+    $('auto-test-finish').textContent=mode==='full'?'Save and use':mode==='segment'?'Name and add sequence':'Use recorded path';
     const note=run.paused?(mode==='full'?'Full auto recording paused':mode==='segment'?'Command recording paused':'Path recording paused'):
       run.done?(watching?'Playback complete':run.path?'Recording complete':'No time left for a recording'):
-      mode==='path-preview'?'Playing drive path':
+      mode==='path-preview'?(autoTest.previewingSequence?'Playing recorded sequence':'Playing drive path'):
       mode==='test'?(autoTest.fromPreset?'Playing saved auto':'Playing command sequence'):mode==='full'?(run.path?'Recording full auto':'Drive or use a mechanism to start recording'):
-      mode==='segment'&&run.recording?(run.path?'Recording command sequence':'Drive or use a mechanism to start recording'):
+      mode==='segment'&&run.recording?(run.path?'Recording command sequence':'Ready to record · Drive or use a mechanism'):
       run.path?'Recording drive path':run.recording?'Start driving to record':'Playing earlier commands. Get ready to drive.';
     if($('auto-test-status').textContent!==note)$('auto-test-status').textContent=note;
   }else if(counting)paintCountdown(performance.now());
@@ -642,9 +656,10 @@ updateHangar();updateUI();let previous=performance.now(),lastRenderAt=0,accumula
 function frame(now){
   const delta=Math.min((now-previous)/1000,.1);previous=now;if(!document.hidden)pacer.observe(now);
   const pad=readController();
+  const recordingDialogOpen=autoExitDialog.open||fullAutoSaveDialog.open||sequenceNameDialog.open;
   if(online){onlineInput={...combinedInput(pad),referenceHeading:scene?.driveHeading()};multiplayer.wake();accumulator=0;}
   else if(replay){if(replayPlaying&&!settings.isOpen()&&!$('controls-dialog').open){replayClock=Math.min(replay.frames.at(-1).time,replayClock+delta*replaySpeed);while(replayIndex<replay.frames.length-1&&replay.frames[replayIndex+1].time<=replayClock)replayIndex++;if(replayIndex===replay.frames.length-1)replayPlaying=false;}replayVisual=replaySampler(replayIndex,replayClock);accumulator=0;}
-  else if(screen==='game'&&!pauseActive&&!autoTest?.run.paused&&!document.hidden&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!fullAutoSaveDialog.open&&!settings.isOpen()){
+  else if(screen==='game'&&!pauseActive&&!autoTest?.run.paused&&!document.hidden&&!$('controls-dialog').open&&!$('exit-dialog').open&&!recordingDialogOpen&&!settings.isOpen()){
     if(countdown.active){accumulator=0;liveView.reset();if(countdown.step(delta)){playCue('phase',settings.get().volume);updateUI();}}
     else{
     accumulator+=delta;
@@ -665,7 +680,7 @@ function frame(now){
     }
   }else {accumulator=0;liveView.reset();}
   if(screen==='game'&&starting())paintCountdown(now);
-  const smoothing=screen==='game'&&!replay&&!pauseActive&&!autoTest?.run.paused&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!autoExitDialog.open&&!fullAutoSaveDialog.open&&!document.hidden;
+  const smoothing=screen==='game'&&!replay&&!pauseActive&&!autoTest?.run.paused&&!countdown.active&&!settings.isOpen()&&!$('controls-dialog').open&&!$('exit-dialog').open&&!recordingDialogOpen&&!document.hidden;
   if(online&&queuedServerFrame){networkView.receive(...queuedServerFrame);queuedServerFrame=null;}
   const visual=online?networkView.sample(now,onlineInput,onlineControlsActive()):smoothing?liveView.sample(state,accumulator*60):visibleState();
   if(visualChanged(visual,screen,cameraMode,scene?.revision(),innerWidth,innerHeight))settleUntil=now+550;

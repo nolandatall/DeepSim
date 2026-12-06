@@ -6,14 +6,31 @@ const HAB_SCALE=100,HAB_LEFT=16,HAB_TOP=15;
 const habOrigin=alliance=>alliance==='red'?-8.23:5.8;
 const habZ=z=>HAB_TOP+(z+1.625)*HAB_SCALE;
 
-function startRobot(color){
+export function startRobot(color,title){
   return `<g data-start-robot>
-    <title>Drag robot to reposition</title>
+    <title>${title}</title>
     <rect data-bumper x="${-HW}" y="${-HL}" width="${2*HW}" height="${2*HL}" rx=".075" fill="${color}" stroke="#ffe5a2" stroke-width=".04"/>
     <rect x="-.29" y="-.34" width=".58" height=".68" rx=".045" fill="#233047" stroke="#72859e" stroke-width=".024"/>
     <path d="M0-.22V.22 M-.14.08 0 .22 .14.08" fill="none" stroke="#fff" stroke-width=".055" stroke-linecap="round" stroke-linejoin="round"/>
   </g>`;
 }
+const rect=(x,y,w,h,fill,extra='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${extra}/>`;
+export function fieldOverviewMarkup(){
+  let field=rect(18,9,824,412,'#3b4659','rx="5" stroke="#98acc8" stroke-width="2"');
+  field+=rect(296,179.6,268,70.8,'#8591a5')+rect(428,10,4,410,'#b1c2dd');
+  for(const side of [-1,1]){
+    const color=side<0?'#ee3342':'#287aff',hab=430+side*7.015*50;
+    field+=rect(hab-60.75,133.75,121.5,162.5,color,'opacity=".42"');
+    for(const z of [-3.55,3.55])field+=`<circle cx="${430+side*2.44*50}" cy="${215+z*50}" r="25" fill="${color}" stroke="#d7e0ef" stroke-width="2"/>`;
+  }
+  for(const d of DEPOTS){
+    field+=rect(430+(d.x-d.length/2)*50,215+(d.z-d.width/2)*50,d.length*50,d.width*50,'#4b5669',`stroke="${d.side<0?'#ee3342':'#287aff'}"`);
+    for(let i=0;i<3;i++)field+=`<circle cx="${430+(d.x+(i-1)*.331)*50}" cy="${215+d.z*50}" r="8" fill="#f89b37"/>`;
+  }
+  return field;
+}
+export const fieldOverviewPoint=({x,z})=>[430+x*50,215+z*50];
+export const fieldOverviewTransform=pose=>`translate(${fieldOverviewPoint(pose).join(' ')}) rotate(${-pose.heading*180/Math.PI}) scale(50)`;
 // Give a legal footprint a little magnetic pull without allowing an L3 start.
 export function snapStartDrop(profile,alliance,pose){
   const side=alliance==='red'?-1:1,x=side*pose.x,level=x>=7?2:1;
@@ -61,7 +78,7 @@ export function createStartPicker(root,onPick){
     const fg=field.querySelector('[data-start-robot]'),hg=hab.querySelector('[data-start-robot]');
     if(!fg||!hg)return;
     const angle=-pose.heading*180/Math.PI;
-    fg.setAttribute('transform',`translate(${430+pose.x*50} ${215+pose.z*50}) rotate(${angle}) scale(50)`);
+    fg.setAttribute('transform',fieldOverviewTransform(pose));
     hg.setAttribute('transform',`translate(${HAB_LEFT+(pose.x-habOrigin(alliance))*HAB_SCALE} ${habZ(pose.z)}) rotate(${angle}) scale(${HAB_SCALE})`);
     for(const robot of [fg,hg])robot.querySelector('[data-bumper]').setAttribute('stroke',stroke);
     root.querySelector('#start-height-label').textContent=drag&&!drag.valid?'Invalid start':`HAB L${pose.level}`;
@@ -102,18 +119,10 @@ export function createStartPicker(root,onPick){
   return {render(p,a,pose){
     profile=p;alliance=a;selection=pose;const key=JSON.stringify([p.id,a,pose]);if(key===lastKey)return;lastKey=key;
     const side=a==='red'?-1:1,color=a==='red'?'#ee3342':'#287aff';
-    const rect=(x,y,w,h,fill,extra='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${extra}/>`;
     const nextBackground=JSON.stringify([p.id,p.hab2Drop,p.buddyCapacity,a,pose.heading]);
     if(nextBackground!==backgroundKey){backgroundKey=nextBackground;
-    let f=rect(18,9,824,412,'#3b4659','rx="5" stroke="#98acc8" stroke-width="2"');
-    f+=rect(296,179.6,268,70.8,'#8591a5')+rect(428,10,4,410,'#b1c2dd');
-    for(const ss of [-1,1]){
-      const c=ss<0?'#ee3342':'#287aff',hx=430+ss*7.015*50;
-      f+=rect(hx-60.75,133.75,121.5,162.5,c,'opacity=".42"');
-      for(const z of [-3.55,3.55])f+=`<circle cx="${430+ss*2.44*50}" cy="${215+z*50}" r="25" fill="${c}" stroke="#d7e0ef" stroke-width="2"/>`;
-    }
-    for(const d of DEPOTS){f+=rect(430+(d.x-d.length/2)*50,215+(d.z-d.width/2)*50,d.length*50,d.width*50,'#4b5669',`stroke="${d.side<0?'#ee3342':'#287aff'}"`);for(let i=0;i<3;i++)f+=`<circle cx="${430+(d.x+(i-1)*.331)*50}" cy="${215+d.z*50}" r="8" fill="#f89b37"/>`;}
-    field.innerHTML=f+startRobot(color);
+    const robot=startRobot(color,'Drag robot to reposition');
+    field.innerHTML=fieldOverviewMarkup()+robot;
     const mapX=x=>HAB_LEFT+(side*x-habOrigin(a))*HAB_SCALE;
     const surface=(minX,maxX,minZ,maxZ,fill,extra)=>rect(Math.min(mapX(minX),mapX(maxX)),habZ(minZ),(maxX-minX)*HAB_SCALE,(maxZ-minZ)*HAB_SCALE,fill,extra);
     let h=surface(5.8,8.23,-1.625,1.625,'#121d33','stroke="#6381ac" rx="4"');
@@ -123,7 +132,7 @@ export function createStartPicker(root,onPick){
     const deckCenter=mapX(7.615);
     h+=`<g text-anchor="middle" font-size="13" font-weight="650" fill="#223047"><text x="${mapX(6.55)}" y="37">L1</text><text x="${deckCenter}" y="37">L2</text><text x="${deckCenter}" y="182" fill="#e0e9f8">L3 · no start</text><text x="${deckCenter}" y="327">L2</text></g>`;
     if(p.buddyCapacity)for(const z of [-1.12,1.12])h+=surface(6.32-HL,6.32+HL,z-HW,z+HW,'#778497','stroke="#b9c4d4" rx="5"');
-    hab.innerHTML=h+startRobot(color);
+    hab.innerHTML=h+robot;
     }
     drawRobot();
     help.textContent=p.hab2Drop?'L1 or L2 supported starts. L2 drive-off is enabled for this robot.':'L1 supported starts. This preset does not have an L2 drive-off capability.';

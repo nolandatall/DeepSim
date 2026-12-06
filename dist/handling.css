@@ -8,6 +8,11 @@
 .chosen-robot .muted,.profile-description,#hangar-description{font-size:1rem;line-height:1.6}
 #auto-dialog{width:min(760px,calc(100vw - 32px));max-height:85vh;overflow:auto}
 #auto-dialog h2{font-size:clamp(1.25rem,3.5vw,1.65rem);font-weight:750;line-height:1.3}
+.auto-preview{margin:.75rem 0;color:#dde9ff;font-size:.9rem}
+.auto-preview figcaption{font-weight:650}
+.auto-preview svg{display:block;width:min(100%,22rem);margin:.25rem 0 .4rem;background:#121e34;border-radius:.35rem}
+.auto-preview>div{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
+.auto-preview output{overflow-wrap:anywhere}
 .auto-selection{min-width:0;container:auto-presets / inline-size;--auto-preset-row-height:3.3rem}
 .setup-options .auto-selection{padding:.8rem 0;border-bottom:1px solid var(--line)}
 .multiplayer-choices .auto-selection{grid-column:1/-1;border-top:1px solid var(--line);padding-top:.75rem}
@@ -56,12 +61,12 @@
 #auto-dialog select{max-width:none}
 #auto-dialog [data-auto-status]:empty{display:none}
 #auto-dialog .exit-actions{margin-top:1rem;flex-wrap:wrap}
-#save-auto-path-dialog,#save-full-auto-dialog{width:min(420px,calc(100vw - 32px))}
-#save-auto-path-dialog label,#save-full-auto-dialog label{display:grid;gap:.5rem;font-weight:650}
+:is(#save-auto-path-dialog,#save-full-auto-dialog,#name-auto-sequence-dialog){width:min(420px,calc(100vw - 32px))}
+:is(#save-auto-path-dialog,#save-full-auto-dialog,#name-auto-sequence-dialog) label{display:grid;gap:.5rem;font-weight:650}
 #save-auto-path-dialog label{margin:1rem 0}
-#save-auto-path-dialog input,#save-full-auto-dialog input{width:100%;padding:.6rem;background:#14233a;color:inherit;border:1px solid #506b96;border-radius:.35rem;font:inherit}
-#save-full-auto-dialog{padding:1rem}
-#save-full-auto-dialog .exit-actions{margin-top:1rem;flex-wrap:wrap}
+:is(#save-auto-path-dialog,#save-full-auto-dialog,#name-auto-sequence-dialog) input{width:100%;padding:.6rem;background:#14233a;color:inherit;border:1px solid #506b96;border-radius:.35rem;font:inherit}
+:is(#save-full-auto-dialog,#name-auto-sequence-dialog){padding:1rem}
+:is(#save-full-auto-dialog,#name-auto-sequence-dialog) .exit-actions{margin-top:1rem;flex-wrap:wrap}
 #auto-test-dock{position:absolute;z-index:3;left:50%;bottom:env(safe-area-inset-bottom,0px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px)}
 #auto-test-dock .touch-controls{position:static;width:max-content;margin:0 0 .5rem;pointer-events:auto}
 #auto-test-controls{pointer-events:auto;display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;padding:.65rem .8rem;background:#101b33f5;border:1px solid #506b96;border-radius:.5rem .5rem 0 0}
